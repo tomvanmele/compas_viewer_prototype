@@ -1,6 +1,7 @@
 """Startup settings for the window and viewport."""
 
 from dataclasses import dataclass, field
+from math import isfinite
 
 from .interaction import View
 from .theme import RGB, Appearance
@@ -20,6 +21,30 @@ class WindowConfig:
 
     width: int = 1000
     height: int = 650
+
+
+@dataclass(frozen=True, slots=True)
+class GridSettings:
+    """Visibility, scene-unit spacing, and interval count per side of the XY grid.
+
+    Examples
+    --------
+    >>> grid = GridSettings(spacing=0.5, steps=12)
+    >>> grid.spacing * grid.steps
+    6.0
+
+    """
+
+    visible: bool = True
+    spacing: float = 1.0
+    steps: int = 10
+
+    def __post_init__(self) -> None:
+        """Require a positive, finite spacing and a positive interval count."""
+        if not isfinite(self.spacing) or self.spacing <= 0:
+            raise ValueError("Grid spacing must be positive and finite.")
+        if self.steps < 1:
+            raise ValueError("The grid needs at least one interval per side.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +69,7 @@ class ViewportConfig:
     samples: int = 4
     grid_spacing: float = 1.0
     grid_steps: int = 10
+    field_of_view: float = 40.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,4 +89,4 @@ class ViewerConfig:
     appearance: Appearance = "system"
 
 
-__all__ = ["ViewerConfig", "ViewportConfig", "WindowConfig"]
+__all__ = ["GridSettings", "ViewerConfig", "ViewportConfig", "WindowConfig"]

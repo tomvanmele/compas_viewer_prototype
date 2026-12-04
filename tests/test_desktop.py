@@ -7,29 +7,46 @@ from compas.geometry import Box, Point
 from compas.scene import MeshObject, Scene
 from OpenGL import GL
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QImage, QPalette, QSurfaceFormat
+from PySide6.QtGui import QColor, QImage, QPalette, QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QColorDialog,
+    QComboBox,
+    QDialog,
     QDockWidget,
+    QDoubleSpinBox,
     QFileDialog,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMenuBar,
+    QMessageBox,
+    QPushButton,
     QScrollArea,
+    QSpinBox,
     QSplitter,
     QToolBar,
     QTreeWidget,
 )
 
-from compas_viewer_prototype import SceneDocument, View, Viewer, ViewerConfig, ViewportConfig, WindowConfig
+from compas_viewer_prototype import (
+    GridSettings,
+    SceneDocument,
+    View,
+    Viewer,
+    ViewerConfig,
+    ViewportConfig,
+    WindowConfig,
+)
 from compas_viewer_prototype.desktop.viewport import surface_format
 from compas_viewer_prototype.editor import RenameObject
-from compas_viewer_prototype.extensions import Action, Panel, WindowLayout
+from compas_viewer_prototype.extensions import Action, Menu, Panel, WindowLayout
 from compas_viewer_prototype.persistence import SceneFileStore
 from compas_viewer_prototype.rendering import MeshRenderer
+from compas_viewer_prototype.standard import register_sidebar_actions
 from compas_viewer_prototype.theme import DARK_THEME, LIGHT_THEME
 from examples.masonry_viewer import MasonryExtension, MasonryUI, wall
 
@@ -63,11 +80,11 @@ def test_default_scene_panel_tracks_editor_and_edit_menu():
 
     toolbar = window.findChild(QToolBar)
     menu_bar = window.findChild(QMenuBar)
-    _, edit, view = menu_bar.actions()
-    assert toolbar.actions() == view.menu().actions()
+    _, edit, view, _ = menu_bar.actions()
+    assert toolbar.actions() == view.menu().actions()[: len(toolbar.actions())]
     assert all(not action.icon().isNull() and action.isIconVisibleInMenu() for action in toolbar.actions())
     assert toolbar.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
-    undo, redo = edit.menu().actions()
+    undo, redo, *_ = edit.menu().actions()
     undo.trigger()
     assert obj.name == original
     assert panel.topLevelItem(0).text(0) == original
@@ -432,5 +449,202 @@ def test_native_scene_sidebar_width_split_and_scroll(application):
         QTest.qWait(50)
         assert dock.width() == width
         assert splitter.sizes() == adjusted
+    finally:
+        window.close()
+
+
+def _menu_action(viewer, menu_name, action_name):
+    menu = next(action.menu() for action in viewer.window.menuBar().actions() if action.text() == menu_name)
+    return next(action for action in menu.actions() if action.text() == action_name)
+
+
+def test_document_actions_save_and_confirm_replacement(tmp_path, monkeypatch):
+    viewer = Viewer(SceneDocument(wall()))
+    path = tmp_path / "wall.compasscene"
+    try:
+        monkeypatch.setattr(QFileDialog, "exec", lambda dialog: QDialog.DialogCode.Accepted)
+        monkeypatch.setattr(QFileDialog, "selectedFiles", lambda dialog: [str(path)])
+        _menu_action(viewer, "File", "Save Document").trigger()
+        assert viewer.document_path == path
+        assert not viewer.has_unsaved_changes
+
+        first = viewer.scene.objects[0]
+        viewer.editor.execute(RenameObject(first.guid, "Revised"))
+        assert viewer.has_unsaved_changes
+        decision = QMessageBox.StandardButton.Cancel
+        monkeypatch.setattr(QMessageBox, "question", lambda *args: decision)
+        _menu_action(viewer, "File", "New Document").trigger()
+        assert viewer.scene.objects[0] is first
+
+        decision = QMessageBox.StandardButton.Save
+        _menu_action(viewer, "File", "New Document").trigger()
+        assert viewer.scene.objects == []
+        assert viewer.document_path is None
+        assert not viewer.has_unsaved_changes
+        assert SceneFileStore().load(path).scene.objects[0].name == "Revised"
+        assert not viewer.editor.undo()
+
+        monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args, **kwargs: (str(path), ""))
+        _menu_action(viewer, "File", "Open Document…").trigger()
+        assert viewer.scene.objects[0].name == "Revised"
+        assert viewer.document_path == path
+        assert not viewer.has_unsaved_changes
+    finally:
+        viewer.window.close()
+
+
+def test_sidebar_actions_follow_the_extension_layout():
+    class TwoSidebars:
+        def register(self, registry):
+            actions = register_sidebar_actions(registry)
+            registry.add_panel(Panel("app.left", "Left", lambda viewer: QLabel("Left panel")))
+            registry.add_panel(Panel("app.right", "Right", lambda viewer: QLabel("Right panel")))
+            registry.set_layout(
+                WindowLayout(menus=(Menu("View", actions),), left_panel="app.left", right_panel="app.right")
+            )
+
+    doc = SceneDocument(Scene(context="ViewerPrototype"))
+    default = Viewer(doc)
+    custom = Viewer(doc, extensions=[TwoSidebars()])
+    try:
+        assert not _menu_action(default, "View", "Toggle Left Sidebar").isEnabled()
+        assert _menu_action(default, "View", "Toggle Right Sidebar").isEnabled()
+        for side in ("left", "right"):
+            dock = custom.window.findChild(QDockWidget, f"app.{side}")
+            action = _menu_action(custom, "View", f"Toggle {side.title()} Sidebar")
+            assert action.isEnabled() and not dock.isHidden()
+            action.trigger()
+            assert dock.isHidden()
+            action.trigger()
+            assert not dock.isHidden()
+    finally:
+        default.window.close()
+        custom.window.close()
+
+
+def test_settings_actions_commit_dialog_values_and_cancel(monkeypatch):
+    viewer = Viewer(SceneDocument(wall()), config=ViewerConfig(appearance="light"))
+
+    def configure(dialog):
+        match dialog.windowTitle():
+            case "Camera Settings":
+                dialog.findChild(QComboBox).setCurrentText("Front")
+                dialog.findChild(QDoubleSpinBox).setValue(55)
+            case "Grid Settings":
+                dialog.findChild(QDoubleSpinBox).setValue(0.25)
+                dialog.findChild(QSpinBox).setValue(20)
+                dialog.findChild(QCheckBox).setChecked(False)
+            case "Viewport Colors":
+                next(
+                    button
+                    for button in dialog.findChildren(QPushButton)
+                    if button.accessibleName() == "Choose background color"
+                ).click()
+        return result
+
+    try:
+        result = QDialog.DialogCode.Rejected
+        monkeypatch.setattr(QDialog, "exec", configure)
+        _menu_action(viewer, "View", "Camera Settings…").trigger()
+        assert viewer.view is View.PERSPECTIVE and viewer.field_of_view == 40
+        result = QDialog.DialogCode.Accepted
+        _menu_action(viewer, "View", "Camera Settings…").trigger()
+        _menu_action(viewer, "View", "Grid Settings…").trigger()
+        assert viewer.view is View.FRONT and viewer.field_of_view == 55
+        assert viewer.grid_settings == GridSettings(visible=False, spacing=0.25, steps=20)
+
+        monkeypatch.setattr(QInputDialog, "getItem", lambda *args: ("Dark", True))
+        _menu_action(viewer, "View", "Theme…").trigger()
+        assert viewer.appearance == "dark"
+        assert viewer.window.palette().color(QPalette.ColorRole.Window).name() == DARK_THEME.window.lower()
+
+        monkeypatch.setattr(QColorDialog, "getColor", lambda *args: QColor("magenta"))
+        _menu_action(viewer, "View", "Viewport Colors…").trigger()
+        assert viewer.viewport_colors.background == (1, 0, 1)
+        assert viewer.viewport_base_theme.background == DARK_THEME.background
+    finally:
+        viewer.window.close()
+
+
+def test_selection_actions_and_undo_restore_order_bindings_and_visibility(monkeypatch):
+    scene = Scene(context="ViewerPrototype")
+    mesh = Box(1, 1, 1).to_tessellation().to_mesh()
+    a = scene.add(mesh, name="First pier", color=Color.red())
+    parent = scene.add_group("Hall")
+    b = parent.add(mesh, name="Inner PIER", color=Color.blue())
+    c = parent.add(mesh, name="Inner beam", color=Color.red())
+    d = scene.add(mesh, name="Outside beam", color=Color.blue())
+    prior_order = tuple(obj.guid for obj in scene.objects)
+    viewer = Viewer(SceneDocument(scene))
+    try:
+        monkeypatch.setattr(QInputDialog, "getText", lambda *args: ("  piER ", True))
+        _menu_action(viewer, "Select", "Select by Name…").trigger()
+        assert viewer.selected_object_guids == (a.guid, b.guid)
+
+        def choose_blue(dialog):
+            combo = dialog.findChild(QComboBox)
+            combo.setCurrentText(Color.blue().hex)
+            assert not combo.itemIcon(combo.currentIndex()).isNull()
+            return QDialog.DialogCode.Accepted
+
+        monkeypatch.setattr(QDialog, "exec", choose_blue)
+        _menu_action(viewer, "Select", "Select by Color…").trigger()
+        assert viewer.selected_object_guids == (b.guid, d.guid)
+
+        monkeypatch.setattr(QInputDialog, "getItem", lambda *args: ("Group", True))
+        _menu_action(viewer, "Select", "Select by Type…").trigger()
+        assert viewer.selected_object_guids == (parent.guid,)
+        _menu_action(viewer, "Select", "Invert Selection").trigger()
+        assert viewer.selected_object_guids == (a.guid, b.guid, c.guid, d.guid)
+
+        viewer.select_objects((parent.guid, b.guid))
+        _menu_action(viewer, "Edit", "Hide Selected").trigger()
+        assert not parent.show and not b.show
+        _menu_action(viewer, "Edit", "Show All").trigger()
+        assert parent.show and b.show
+        viewer.editor.undo()
+        assert not parent.show and not b.show
+        viewer.editor.undo()
+        assert parent.show and b.show
+
+        viewer.select_objects((a.guid, parent.guid, b.guid))
+        _menu_action(viewer, "Edit", "Delete Selected").trigger()
+        assert viewer.selected_object_guids == ()
+        assert scene.objects == [d]
+        viewer.editor.undo()
+        assert tuple(obj.guid for obj in scene.objects) == prior_order
+        assert parent.children == (b, c)
+        assert scene.item_store[mesh.guid] is mesh
+        assert scene.object(b.guid) is b
+        viewer.editor.redo()
+        assert scene.objects == [d]
+    finally:
+        viewer.window.close()
+
+
+def test_native_focus_selected_frames_visible_group(application):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene(context="ViewerPrototype")
+    scene.add(Box(1, 1, 1).to_tessellation().to_mesh())
+    group = scene.add_group("Survey")
+    mesh = Box(1, 1, 1).to_tessellation().to_mesh()
+    mesh.translate([50, 0, 0])
+    target = group.add(mesh, color=Color.red())
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP)))
+    window = viewer.window
+    viewport = window.findChild(QOpenGLWidget)
+    window.show()
+    window.activateWindow()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        viewer.select_object(group.guid)
+        _menu_action(viewer, "View", "Focus Selected").trigger()
+        image = viewport.grabFramebuffer()
+        center = image.pixelColor(image.width() // 2, image.height() // 2)
+        assert center.blue() > center.red()
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().center())
+        assert viewer.selected_object_guid == target.guid
     finally:
         window.close()

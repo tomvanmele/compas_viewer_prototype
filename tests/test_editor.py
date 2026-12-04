@@ -87,3 +87,21 @@ def test_batch_attribute_edit_is_atomic_and_restores_each_value():
     assert second.color == Color.green()
     assert editor.redo()
     assert first.color == second.color == Color.blue()
+
+
+def test_saved_state_tracks_undo_redo_and_divergent_edits():
+    scene = Scene(context="ViewerPrototype")
+    group = scene.add_group("Original")
+    editor = DocumentEditor(SceneDocument(scene))
+    assert not editor.is_modified
+    assert editor.execute(RenameObject(group.guid, "Saved"))
+    editor.mark_saved()
+    assert not editor.is_modified
+    assert editor.undo() and editor.is_modified
+    assert editor.redo() and not editor.is_modified
+    assert editor.undo()
+    assert editor.execute(RenameObject(group.guid, "Different edit"))
+    assert editor.is_modified
+    editor.mark_saved()
+    editor.refresh_scene()
+    assert editor.is_modified

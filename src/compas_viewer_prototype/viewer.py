@@ -5,14 +5,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+import numpy as np
 from compas.scene import Scene
 
-from .config import ViewerConfig
+from .config import GridSettings, ViewerConfig
 from .editor import DocumentChange, DocumentEditor, DocumentStore, SceneDocument
-from .extensions import ExtensionRegistry, ViewerExtension
+from .extensions import ExtensionRegistry, Sidebar, ViewerExtension
 from .interaction import View
 from .persistence import SceneFileStore
 from .rendering import ScenePresenter
+from .theme import Appearance, Theme, ViewportColors
 
 if TYPE_CHECKING:
     from PySide6.QtCore import SignalInstance
@@ -44,6 +46,7 @@ class Viewer:
         *,
         config: ViewerConfig | None = None,
         store: DocumentStore | None = None,
+        document_path: Path | None = None,
         extensions: Iterable[ViewerExtension] | None = None,
     ) -> None:
         self.config = config if config is not None else ViewerConfig()
@@ -57,6 +60,7 @@ class Viewer:
             extension.register(registry)
         layout = registry.resolve_layout()
         self.editor = DocumentEditor(document)
+        self._document_path = document_path
         self._selected_object_guids: tuple[UUID, ...] = ()
         self._scene_renderer = registry.scene_renderer
         self._presenter = ScenePresenter(document, self._scene_renderer)
@@ -90,6 +94,48 @@ class Viewer:
     def scene(self) -> Scene:
         """The Core scene in the active document."""
         return self.editor.document.scene
+
+    @property
+    def document_path(self) -> Path | None:
+        """The file backing the current document, if it has been opened or saved."""
+        return self._document_path
+
+    @property
+    def has_unsaved_changes(self) -> bool:
+        """Whether a working document has edits or content that has never been saved."""
+        return self.editor.is_modified or (
+            self.document_path is None and bool(self.scene.objects or self.scene.annotations)
+        )
+
+    @property
+    def view(self) -> View:
+        """The camera's current view preset."""
+        return self._viewport.view
+
+    @property
+    def field_of_view(self) -> float:
+        """The camera's perspective field of view in degrees."""
+        return self._viewport.field_of_view
+
+    @property
+    def grid_settings(self) -> GridSettings:
+        """The current world grid settings."""
+        return self._viewport.grid_settings
+
+    @property
+    def appearance(self) -> Appearance:
+        """The appearance mode used for the window and default viewport colors."""
+        return self._window.appearance
+
+    @property
+    def viewport_colors(self) -> ViewportColors:
+        """The color overrides for this viewport."""
+        return self._viewport.colors
+
+    @property
+    def viewport_base_theme(self) -> Theme:
+        """The palette used as the default for viewport colors."""
+        return self._viewport.base_theme
 
     @property
     def scene_refreshed(self) -> "SignalInstance":
@@ -128,22 +174,22 @@ class Viewer:
         """Show or hide the viewport grid and axes."""
         self._viewport.toggle_grid()
 
-    def open_document(self, path: Path) -> None:
-        """Open a file and present it as a new working document."""
-        document = self.store.load(path)
-        presenter = ScenePresenter(document, self._scene_renderer)
-        self._unsubscribe_editor()
-        self.editor = DocumentEditor(document)
-        self._unsubscribe_editor = self.editor.subscribe(self._document_changed)
-        self._presenter = presenter
-        self._viewport.set_drawing(presenter.drawing)
-        self.select_object(None)
-        self.fit_scene()
-        self.scene_refreshed.emit()
+    def new_document(self) -> None:
+        """Replace the working document with an empty scene and clear the edit history."""
+        self._replace_document(SceneDocument(Scene(context=self.scene.context)), None)
 
-    def save_document(self, path: Path) -> None:
-        """Save the current working document without changing its edit history."""
+    def open_document(self, path: Path) -> None:
+        """Load and present a working document from the supplied path."""
+        self._replace_document(self.store.load(path), path)
+
+    def save_document(self, path: Path | None = None) -> None:
+        """Save to the supplied path or the file backing the current document."""
+        path = path if path is not None else self._document_path
+        if path is None:
+            raise ValueError("Choose a file path before saving a new document.")
         self.store.save(self.editor.document, path)
+        self._document_path = path
+        self.editor.mark_saved()
 
     def run_action(self, action_id: str) -> None:
         """Run a registered action, including actions without a UI control."""
@@ -153,9 +199,42 @@ class Viewer:
         """Frame the displayed meshes."""
         self._viewport.fit_scene()
 
+    def focus_selected(self) -> None:
+        """Frame the visible selected meshes and drawable descendants of selected groups."""
+        drawing = self._presenter.drawing
+        visible = self._presenter.highlighted_objects(self._selected_object_guids)
+        if visible:
+            spans = (drawing.ranges[guid] for guid in visible)
+            points = [drawing.vertices[span.start : span.stop, :3] for span in spans]
+            self._viewport.fit(np.concatenate(points))
+
     def set_view(self, view: View) -> None:
         """Choose a camera preset."""
         self._viewport.set_view(view)
+
+    def set_field_of_view(self, degrees: float) -> None:
+        """Change the perspective field of view."""
+        self._viewport.set_field_of_view(degrees)
+
+    def set_grid_settings(self, settings: GridSettings) -> None:
+        """Replace the viewport grid settings."""
+        self._viewport.set_grid_settings(settings)
+
+    def set_appearance(self, appearance: Appearance) -> None:
+        """Choose system, light, or dark mode."""
+        self._window.set_appearance(appearance)
+
+    def set_viewport_colors(self, colors: ViewportColors) -> None:
+        """Apply explicit viewport colors over the active theme."""
+        self._viewport.set_colors(colors)
+
+    def has_sidebar(self, side: Sidebar) -> bool:
+        """Whether the extension layout places a sidebar on this side."""
+        return self._window.has_sidebar(side)
+
+    def toggle_sidebar(self, side: Sidebar) -> None:
+        """Show or hide the sidebar placed on this side by the layout."""
+        self._window.toggle_sidebar(side)
 
     def refresh_scene(self) -> None:
         """Display edits made directly to the Core scene."""
@@ -167,6 +246,18 @@ class Viewer:
         self._viewport.setFocus()
         if self._app.thread().loopLevel() == 0:
             self._app.exec()
+
+    def _replace_document(self, document: SceneDocument, path: Path | None) -> None:
+        presenter = ScenePresenter(document, self._scene_renderer)
+        self._unsubscribe_editor()
+        self.editor = DocumentEditor(document)
+        self._unsubscribe_editor = self.editor.subscribe(self._document_changed)
+        self._document_path = path
+        self._presenter = presenter
+        self._viewport.set_drawing(presenter.drawing)
+        self.select_object(None)
+        self.fit_scene()
+        self.scene_refreshed.emit()
 
     def _document_changed(self, change: DocumentChange) -> None:
         if self._presenter.refresh(change):

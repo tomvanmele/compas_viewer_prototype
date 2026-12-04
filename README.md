@@ -32,9 +32,20 @@ Select one or more objects in the Scene tree to edit their name, visibility, and
 
 Visibility and base color use the editable attributes declared by the sibling COMPAS Core checkout.
 
+## Menus
+
+| Menu | Actions |
+| --- | --- |
+| File | New Document, Open Document, Save Document, and Save Document As. New and Open prompt when the current document has unsaved changes. |
+| Edit | Undo, Redo, Delete Selected, Hide Selected, and Show All. Undo restores deleted hierarchies, sibling positions, and shared item bindings. |
+| View | Camera presets, Fit Scene, Focus Selected, Toggle Grid, and sidebar toggles. Camera Settings, Grid Settings, Theme, and Viewport Colors open dialogs. |
+| Select | Select by an object name substring, a base color from the scene, or an exact scene-object type. Invert Selection selects the remaining scene objects. |
+
+Focus Selected frames the visible selected geometry, including the drawable descendants of selected groups. Hide Selected and Show All are reversible document edits. The stock Scene panel occupies the right sidebar. The left toggle is enabled in layouts that place a panel on the left.
+
 ## Configure and save
 
-Pass a `ViewerConfig` to set the initial window size and appearance (`system`, `light`, or `dark`). `ViewportConfig` sets the initial view, optional background override, grid visibility and spacing, and multisampling count (four samples by default). The XY grid defaults to one-unit spacing and extends from −10 to +10 on each axis. The standard File menu opens and saves `.compasscene` files. These files contain the Core scene description and its bound items. Custom apps can supply their own `DocumentStore` to the Viewer constructor.
+Pass a `ViewerConfig` to set the initial window size and appearance (`system`, `light`, or `dark`). `ViewportConfig` sets the initial view, optional background override, grid visibility and spacing, and multisampling count (four samples by default). Camera Settings changes the view preset and perspective field of view. Grid Settings changes visibility, spacing, and interval count. The XY grid defaults to one-unit spacing and extends from −10 to +10 on each axis. Theme sets System, Light, or Dark appearance. Viewport Colors overrides the background, grid, axes, and selection highlight, with a reset per color. These are settings for the current window. The File menu opens and saves `.compasscene` files. These files contain the Core scene description and its bound items. Custom apps can supply their own `DocumentStore` to the Viewer constructor.
 
 ## Verify the baseline
 

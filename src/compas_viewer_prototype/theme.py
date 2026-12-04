@@ -1,6 +1,6 @@
 """Colors shared by the desktop and its viewport."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 type Appearance = Literal["system", "light", "dark"]
@@ -30,6 +30,36 @@ class Theme:
     selection: RGB
 
 
+@dataclass(frozen=True, slots=True)
+class ViewportColors:
+    """Optional overrides for colors supplied by the current theme.
+
+    Examples
+    --------
+    >>> colors = ViewportColors(background=(0.1, 0.2, 0.3))
+    >>> colors.apply(LIGHT_THEME).background
+    (0.1, 0.2, 0.3)
+
+    """
+
+    background: RGB | None = None
+    grid: RGB | None = None
+    x_axis: RGB | None = None
+    y_axis: RGB | None = None
+    selection: RGB | None = None
+
+    def apply(self, theme: Theme) -> Theme:
+        """Resolve overrides against the current theme."""
+        return replace(
+            theme,
+            background=self.background or theme.background,
+            grid=self.grid or theme.grid,
+            x_axis=self.x_axis or theme.x_axis,
+            y_axis=self.y_axis or theme.y_axis,
+            selection=self.selection or theme.selection,
+        )
+
+
 LIGHT_THEME = Theme(
     window="#F1F3F5",
     panel="#FFFFFF",
@@ -55,4 +85,4 @@ DARK_THEME = Theme(
     selection=(0.36, 0.69, 1.0),
 )
 
-__all__ = ["DARK_THEME", "LIGHT_THEME", "RGB", "Appearance", "Theme"]
+__all__ = ["DARK_THEME", "LIGHT_THEME", "RGB", "Appearance", "Theme", "ViewportColors"]

@@ -1,8 +1,18 @@
 """A small desktop viewer for COMPAS scenes."""
 
-from .config import ViewerConfig, ViewportConfig, WindowConfig
+from .config import GridSettings, ViewerConfig, ViewportConfig, WindowConfig
 from .editor import SceneDocument
 from .interaction import View
+from .theme import ViewportColors
 from .viewer import Viewer
 
-__all__ = ["SceneDocument", "View", "Viewer", "ViewerConfig", "ViewportConfig", "WindowConfig"]
+__all__ = [
+    "GridSettings",
+    "SceneDocument",
+    "View",
+    "Viewer",
+    "ViewerConfig",
+    "ViewportColors",
+    "ViewportConfig",
+    "WindowConfig",
+]

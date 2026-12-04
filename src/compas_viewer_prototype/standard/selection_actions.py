@@ -1,0 +1,102 @@
+"""Match and edit scene occurrences through the shared Viewer selection."""
+
+from typing import TYPE_CHECKING
+
+from compas.scene import Group
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QComboBox, QDialog, QFormLayout, QInputDialog
+
+from ..assets import icon_resource
+from ..editor import DeleteObjects, SetObjectAttribute
+from ..extensions import Action, ExtensionRegistry
+from .dialogs import color_swatch, dialog_buttons
+
+if TYPE_CHECKING:
+    from ..viewer import Viewer
+
+
+def register_selection_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
+    """Register selection queries and inversion."""
+    actions = (
+        Action("viewer.select_by_name", "Select by Name…", _by_name, icon_resource("text")),
+        Action("viewer.select_by_color", "Select by Color…", _by_color, icon_resource("palette")),
+        Action("viewer.select_by_type", "Select by Type…", _by_type, icon_resource("type")),
+        Action("viewer.invert_selection", "Invert Selection", _invert, icon_resource("invert")),
+    )
+    for action in actions:
+        registry.add_action(action)
+    return tuple(action.id for action in actions)
+
+
+def register_object_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
+    """Register reversible edits of selected objects and scene visibility."""
+    actions = (
+        Action("viewer.delete_selected", "Delete Selected", _delete, icon_resource("delete")),
+        Action("viewer.hide_selected", "Hide Selected", _hide, icon_resource("hide")),
+        Action("viewer.show_all", "Show All", _show_all, icon_resource("show")),
+    )
+    for action in actions:
+        registry.add_action(action)
+    return tuple(action.id for action in actions)
+
+
+def _by_name(viewer: "Viewer") -> None:
+    query, accepted = QInputDialog.getText(viewer.window, "Select by Name", "Name contains")
+    query = query.strip().casefold()
+    if accepted and query:
+        viewer.select_objects(obj.guid for obj in viewer.scene.objects if query in obj.name.casefold())
+
+
+def _by_color(viewer: "Viewer") -> None:
+    color_by_object = {
+        obj.guid: obj.color.hex for obj in viewer.scene.objects if not isinstance(obj, Group) and obj.color is not None
+    }
+    colors = sorted(set(color_by_object.values()))
+    if not colors:
+        return
+
+    dialog = QDialog(viewer.window)
+    dialog.setWindowTitle("Select by Color")
+    form = QFormLayout(dialog)
+    combo = QComboBox()
+    for color in colors:
+        combo.addItem(color_swatch(QColor(color)), color)
+    form.addRow("Base color", combo)
+    form.addRow(dialog_buttons(dialog))
+    if dialog.exec() == QDialog.DialogCode.Accepted:
+        chosen = combo.currentText()
+        viewer.select_objects(guid for guid, value in color_by_object.items() if value == chosen)
+
+
+def _by_type(viewer: "Viewer") -> None:
+    objects = viewer.scene.objects
+    types = dict.fromkeys(type(obj) for obj in objects)
+    choices = {
+        cls.__name__
+        if sum(other.__name__ == cls.__name__ for other in types) == 1
+        else f"{cls.__module__}.{cls.__qualname__}": cls
+        for cls in types
+    }
+    if choices:
+        label, accepted = QInputDialog.getItem(
+            viewer.window, "Select by Type", "Scene object type", sorted(choices), 0, False
+        )
+        if accepted:
+            viewer.select_objects(obj.guid for obj in objects if type(obj) is choices[label])
+
+
+def _invert(viewer: "Viewer") -> None:
+    selected = set(viewer.selected_object_guids)
+    viewer.select_objects(obj.guid for obj in viewer.scene.objects if obj.guid not in selected)
+
+
+def _delete(viewer: "Viewer") -> None:
+    viewer.editor.execute(DeleteObjects(viewer.selected_object_guids))
+
+
+def _hide(viewer: "Viewer") -> None:
+    viewer.editor.execute(SetObjectAttribute("show", dict.fromkeys(viewer.selected_object_guids, False)))
+
+
+def _show_all(viewer: "Viewer") -> None:
+    viewer.editor.execute(SetObjectAttribute("show", {obj.guid: True for obj in viewer.scene.objects}))

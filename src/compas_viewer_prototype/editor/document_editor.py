@@ -31,7 +31,17 @@ class DocumentEditor:
         self.document = document
         self._undo: list[EditCommand] = []
         self._redo: list[EditCommand] = []
+        self._saved_depth: int | None = 0
         self._listeners: list[Callable[[DocumentChange], None]] = []
+
+    @property
+    def is_modified(self) -> bool:
+        """Whether the working document differs from the last saved state."""
+        return len(self._undo) != self._saved_depth
+
+    def mark_saved(self) -> None:
+        """Record the current history position after a successful save."""
+        self._saved_depth = len(self._undo)
 
     def subscribe(self, callback: Callable[[DocumentChange], None]) -> Callable[[], None]:
         """Observe changes and return a function to remove the subscription."""
@@ -43,6 +53,8 @@ class DocumentEditor:
         inverse = command.apply(self.document)
         if inverse is None:
             return False
+        if self._saved_depth is not None and self._saved_depth > len(self._undo):
+            self._saved_depth = None
         self._undo.append(inverse)
         self._redo.clear()
         self._notify(command.change)
@@ -58,6 +70,7 @@ class DocumentEditor:
 
     def refresh_scene(self) -> None:
         """Publish changes made directly through Core and reset edit history."""
+        self._saved_depth = None
         self._undo.clear()
         self._redo.clear()
         self._notify(DocumentChange.SCENE)

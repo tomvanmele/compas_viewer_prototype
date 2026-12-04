@@ -19,7 +19,7 @@ def main() -> None:
     args = parser.parse_args()
     store = SceneFileStore()
     document = store.load(args.document) if args.document else _example_document()
-    Viewer(document, store=store, extensions=() if args.bare else None).show()
+    Viewer(document, store=store, document_path=args.document, extensions=() if args.bare else None).show()
 
 
 def _example_document() -> SceneDocument:

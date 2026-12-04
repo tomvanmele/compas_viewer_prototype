@@ -7,7 +7,7 @@ from PySide6.QtCore import QSize, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import QApplication, QDockWidget, QMainWindow
 
-from ..extensions import ExtensionRegistry, WindowLayout
+from ..extensions import ExtensionRegistry, Sidebar, WindowLayout
 from ..theme import Appearance
 from .icons import action_icon
 from .theme import resolve_theme, window_palette
@@ -42,14 +42,33 @@ class ViewerWindow(QMainWindow):
         super().__init__()
         self._viewport = viewport
         self._appearance: Appearance = appearance
+        self._sidebars: dict[Sidebar, QDockWidget] = {}
         self._action_icons: list[tuple[QAction, Traversable]] = []
         self.setCentralWidget(viewport)
         self.setWindowTitle(title)
         self.resize(config.width, config.height)
         style_hints = QApplication.styleHints()
         self._apply_theme(style_hints.colorScheme())
-        if appearance == "system":
-            style_hints.colorSchemeChanged.connect(self._apply_theme)
+        style_hints.colorSchemeChanged.connect(self._system_theme_changed)
+
+    @property
+    def appearance(self) -> Appearance:
+        """The selected system, light, or dark appearance."""
+        return self._appearance
+
+    def set_appearance(self, appearance: Appearance) -> None:
+        """Apply the appearance to the window and viewport."""
+        self._appearance = appearance
+        self._apply_theme(QApplication.styleHints().colorScheme())
+
+    def has_sidebar(self, side: Sidebar) -> bool:
+        """Whether the layout provides a panel on this side."""
+        return side in self._sidebars
+
+    def toggle_sidebar(self, side: Sidebar) -> None:
+        """Toggle the panel assigned to this side by the layout."""
+        if dock := self._sidebars.get(side):
+            dock.setVisible(dock.isHidden())
 
     def build_layout(self, viewer: "Viewer", registry: ExtensionRegistry, layout: WindowLayout) -> None:
         """Mount registered contributions after the Viewer facade is ready."""
@@ -73,20 +92,31 @@ class ViewerWindow(QMainWindow):
             toolbar.setIconSize(QSize(20, 20))
             for key in layout.toolbar:
                 toolbar.addAction(actions[key])
-        for panel_id, area in (
-            (layout.left_panel, Qt.DockWidgetArea.LeftDockWidgetArea),
-            (layout.right_panel, Qt.DockWidgetArea.RightDockWidgetArea),
-        ):
+        sidebars: tuple[tuple[Sidebar, str | None, Qt.DockWidgetArea], ...] = (
+            ("left", layout.left_panel, Qt.DockWidgetArea.LeftDockWidgetArea),
+            ("right", layout.right_panel, Qt.DockWidgetArea.RightDockWidgetArea),
+        )
+        for side, panel_id, area in sidebars:
             if panel_id is not None:
                 panel = registry.panels[panel_id]
                 dock = QDockWidget(panel.title, self)
                 dock.setObjectName(panel_id)
                 dock.setWidget(panel.create(viewer))
+                dock.setAllowedAreas(area)
                 self.addDockWidget(area, dock)
+                self._sidebars[side] = dock
+
+        for key, action in actions.items():
+            if enabled := registry.actions[key].enabled:
+                action.setEnabled(enabled(viewer))
 
         self._apply_theme(QApplication.styleHints().colorScheme())
 
     @Slot(Qt.ColorScheme)
+    def _system_theme_changed(self, scheme: Qt.ColorScheme) -> None:
+        if self._appearance == "system":
+            self._apply_theme(scheme)
+
     def _apply_theme(self, scheme: Qt.ColorScheme) -> None:
         theme = resolve_theme(self._appearance, scheme)
         self.setPalette(window_palette(theme))

@@ -31,7 +31,7 @@ _ANGLES = {
     View.FRONT: (-90, 0),
     View.RIGHT: (0, 0),
 }
-_HALF_FOV_TAN = tan(radians(20))
+_DEFAULT_HALF_FOV = radians(20)
 
 
 class Camera:
@@ -48,12 +48,24 @@ class Camera:
 
     """
 
-    def __init__(self, view: View = View.PERSPECTIVE) -> None:
+    def __init__(self, view: View = View.PERSPECTIVE, field_of_view: float = 40.0) -> None:
         self.target = np.zeros(3)
         self.radius = 1.0
         self.distance = 3.6
         self._clip_bounds = np.empty((0, 2, 3), dtype=np.float64)
         self.set_view(view)
+        self.set_field_of_view(field_of_view)
+
+    @property
+    def field_of_view(self) -> float:
+        """The vertical perspective field of view in degrees for a landscape viewport."""
+        return self._field_of_view
+
+    def set_field_of_view(self, degrees: float) -> None:
+        """Set the perspective field of view in degrees."""
+        if not 1 <= degrees <= 179:
+            raise ValueError("Field of view must be between 1 and 179 degrees.")
+        self._field_of_view = degrees
 
     def set_view(self, view: View) -> None:
         """Align the camera with a named view."""
@@ -72,7 +84,7 @@ class Camera:
         else:
             self.target = np.zeros(3)
             self.radius = 1.0
-        self.distance = self.radius * 3.6
+        self.distance = self.radius * 3.6 * sin(_DEFAULT_HALF_FOV) / sin(self._half_fov())
 
     def set_clip_bounds(self, *point_sets: NDArray[np.float32]) -> None:
         """Set depth bounds for the visible geometry and guides without reframing the view."""
@@ -137,7 +149,10 @@ class Camera:
         return right, np.cross(back, right), back
 
     def _half_height(self, width: int, height: int) -> float:
-        return self.distance * _HALF_FOV_TAN / min(1, max(1, width) / max(1, height))
+        return self.distance * tan(self._half_fov()) / min(1, max(1, width) / max(1, height))
+
+    def _half_fov(self) -> float:
+        return radians(self.field_of_view / 2) if self.view == View.PERSPECTIVE else _DEFAULT_HALF_FOV
 
     def _depth_range(self, back: NDArray[np.float64], depth: float, perspective: bool) -> tuple[float, float]:
         near, far = depth - 2 * self.radius, depth + 2 * self.radius

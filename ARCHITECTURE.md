@@ -13,7 +13,7 @@
 | Code | Responsibility |
 | --- | --- |
 | `viewer.py` | Public Viewer and assembly point. Collects extensions and connects the document editor and scene presenter to the Qt host. |
-| `config.py` | Startup configuration for the window and viewport. |
+| `config.py` | Startup configuration for the window and viewport and the value object for grid settings. |
 | `assets/` | Runtime resources packaged with Viewer, including the built-in GLSL shaders and action icons. |
 | `editor/` | Working document, reversible commands, undo and redo, and document change notifications. |
 | `persistence/` | File adapter for opening and saving working scene documents. |
@@ -21,7 +21,7 @@
 | `desktop/` | Qt window and viewport. The window turns action and panel definitions into Qt controls. The viewport translates input and owns the OpenGL context. |
 | `interaction/` | Camera state, projection, and navigation math. |
 | `rendering/` | Holds the scene presenter, scene-object renderer pairings, CPU triangle data, and the OpenGL backend. |
-| `standard/` | Stock UI actions, Scene tree, and standard placement. |
+| `standard/` | Stock action registration, popup dialogs, Scene tree, and standard placement. |
 | `examples/masonry_viewer.py` | App-owned wall inventory and elevation action in an app-owned layout. |
 
 ## How an extension works
@@ -30,7 +30,7 @@ An extension implements `register(registry)`. Actions and panels have namespaced
 
 Features and placement can be separate extensions. The masonry example registers its elevation action and inventory panel in `MasonryExtension` and arranges them in `MasonryUI`. Viewer resolves IDs after all registrations and checks the layout before building the Qt window. Closing a window releases its GPU resources.
 
-Layouts can reuse the stock `scene_panel()` and `register_view_actions()` independently of `DefaultViewerUI`. The masonry example registers the stock navigation actions and places just Fit Scene. Plugins are explicit Python objects supplied at setup time. This keeps the set of contributions and the window composition together at the application entry point.
+Layouts can reuse the stock `scene_panel()` and `register_view_actions()` independently of `DefaultViewerUI`. The masonry example registers the stock navigation actions and places just Fit Scene. Custom layouts can also register the stock file, selection, object editing, settings, and sidebar actions independently. Sidebar actions are enabled according to the panels supplied by the layout. Plugins are explicit Python objects supplied at setup time. This keeps the set of contributions and the window composition together at the application entry point.
 
 ## Document edits and presentation
 
@@ -56,7 +56,7 @@ An extension can register its own pairing in `register(registry)` with `registry
 
 `assets/` contains files needed at runtime. `rendering/opengl_renderer.py` reads the shaders through Python package resources so a source checkout and an installed wheel use the same path.
 
-`editor/document_store.py` defines `DocumentStore`. `persistence/scene_file_store.py` implements it for `.compasscene` archives. Each archive contains `scene.json` for the reference-only Core scene and `items.json` for its serialized bindings. Opening binds those items by GUID. Saving replaces the archive atomically. The default File actions and Python use the same Viewer document operations. Viewer prepares the new presentation before it switches documents or resets the working edit history.
+`editor/document_store.py` defines `DocumentStore`. `persistence/scene_file_store.py` implements it for `.compasscene` archives. Each archive contains `scene.json` for the reference-only Core scene and `items.json` for its serialized bindings. Opening binds those items by GUID. Saving replaces the archive atomically. The default File actions and Python use the same Viewer document operations. Viewer prepares the new presentation before it switches documents or resets the working edit history. The editor tracks the saved position through undo, redo, and edits on a new branch. The File actions use this state to offer Save, Discard, or Cancel before replacing a working document.
 
 Name a module after its primary class in snake_case, such as `scene_presenter.py` and `scene_renderer.py`. Use a responsibility name for grouped definitions, such as `config.py` and `contributions.py`. Keep each package's public exports explicit in `__init__.py`.
 
@@ -64,11 +64,11 @@ Name a module after its primary class in snake_case, such as `scene_presenter.py
 
 `rendering/viewport_helpers.py` prepares the XY grid and axes independently of scene drawings. `desktop/viewport.py` controls visibility and gives the guide vertices to OpenGL alongside the scene triangles. Guides are transient. They are outside document storage, fitting, and picking. The default world grid is spaced at one scene unit and extends ten intervals in each X and Y direction. The camera calculates its depth clip planes from the bounds of the current drawing and visible guides. Zoom Extents frames only the scene drawing. Guide lines depth-test against the scene and draw the axes after the regular grid so grid intersections do not interrupt the axes.
 
-`theme.py` defines the shared light and dark colors. The Qt host resolves `ViewerConfig.appearance` and applies the window palette. It passes the same theme to the viewport background, grid, and selection tint. Core scene objects retain their authored colors. A viewport can override its background and request a multisampling count through `ViewportConfig`.
+`theme.py` defines the shared light and dark colors. The Qt host resolves `ViewerConfig.appearance` and applies the window palette. It passes the same theme to the viewport background, grid, and selection tint. Core scene objects retain their authored colors. A viewport can override its initial background and request a multisampling count through `ViewportConfig`. Runtime theme and viewport color changes stay on the current Viewer. The stock dialogs call its public operations to apply theme, camera, and grid settings.
 
 An `Action` can carry an SVG resource. Menus show it beside the label, and the toolbar uses it as the button content. The Qt host applies the current foreground color to SVGs using `currentColor`.
 
-The Viewer owns an ordered selection of transient scene-object GUIDs. The Scene tree and viewport observe that shared state. Selecting a group highlights its drawable descendants while the group remains the selected object for editing. Viewport picking intersects a camera ray with the presented triangles and resolves the nearest hit through the scene drawing's GUID ranges. Selection changes a draw pass tint without rewriting scene data or re-uploading triangles.
+The Viewer owns an ordered selection of transient scene-object GUIDs. The Scene tree and viewport observe that shared state. Selecting a group highlights its drawable descendants while the group remains the selected object for editing. Viewport picking intersects a camera ray with the presented triangles and resolves the nearest hit through the scene drawing's GUID ranges. Selection changes a draw pass tint without rewriting scene data or re-uploading triangles. Selection queries use scene occurrences and update this same selection. Focus Selected fits the visible drawing ranges for the selection. Delete Selected uses a reversible editor command with Core's ordered scene insertion to restore the same objects, item bindings, parents, and sibling positions. Hide Selected and Show All use the same visibility edit as Object Settings.
 
 ## Baseline and review point
 

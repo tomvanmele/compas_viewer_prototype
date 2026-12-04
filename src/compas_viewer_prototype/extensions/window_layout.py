@@ -1,6 +1,9 @@
 """Describe the placement of contributed widgets and actions."""
 
 from dataclasses import dataclass
+from typing import Literal
+
+type Sidebar = Literal["left", "right"]
 
 
 @dataclass(frozen=True)

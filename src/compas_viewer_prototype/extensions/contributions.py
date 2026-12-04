@@ -16,6 +16,9 @@ if TYPE_CHECKING:
 class Action:
     """A named operation that menus and toolbars can share.
 
+    The viewer calls the callback for its side effects.
+    An optional enabled predicate runs after the layout's panels are mounted.
+
     Examples
     --------
     >>> from compas_viewer_prototype.extensions import ExtensionRegistry
@@ -29,8 +32,9 @@ class Action:
 
     id: str
     title: str
-    run: Callable[["Viewer"], None]
+    run: Callable[["Viewer"], object]
     icon: "Traversable | None" = None
+    enabled: Callable[["Viewer"], bool] | None = None
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,6 @@
 """Host the OpenGL renderer and translate Qt input to camera operations."""
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -7,13 +8,16 @@ from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
+from ..config import GridSettings
 from ..interaction import Camera, View
 from ..rendering import SceneDrawing
 from ..rendering.opengl_renderer import OpenGLRenderer
 from ..rendering.viewport_helpers import grid_vertices
-from ..theme import LIGHT_THEME, Theme
+from ..theme import LIGHT_THEME, Theme, ViewportColors
 
 if TYPE_CHECKING:
+    import numpy as np
+    from numpy.typing import NDArray
     from PySide6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
 
     from ..config import ViewportConfig
@@ -53,17 +57,42 @@ class Viewport(QOpenGLWidget):
         super().__init__()
         self.setFormat(surface_format(config.samples))
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self._camera = Camera(config.initial_view)
-        self._background = config.background
-        self._theme = LIGHT_THEME
-        self._grid_spacing = config.grid_spacing
-        self._grid_steps = config.grid_steps
-        self._guides = grid_vertices(self._grid_spacing, self._grid_steps, self._theme) if config.show_grid else None
+        self._camera = Camera(config.initial_view, config.field_of_view)
+        self._colors = ViewportColors(background=config.background)
+        self._base_theme = LIGHT_THEME
+        self._theme = self._colors.apply(self._base_theme)
+        self._grid = GridSettings(config.show_grid, config.grid_spacing, config.grid_steps)
+        self._guides = self._grid_vertices()
         self._selected: frozenset[UUID] = frozenset()
         self._renderer: OpenGLRenderer | None = None
         self._last_position: QPointF | None = None
         self.set_drawing(drawing)
         self.fit_scene()
+
+    @property
+    def view(self) -> View:
+        """The current view preset used by the camera."""
+        return self._camera.view
+
+    @property
+    def field_of_view(self) -> float:
+        """The perspective field of view in degrees."""
+        return self._camera.field_of_view
+
+    @property
+    def grid_settings(self) -> GridSettings:
+        """The current world grid settings."""
+        return self._grid
+
+    @property
+    def colors(self) -> ViewportColors:
+        """The current viewport color overrides."""
+        return self._colors
+
+    @property
+    def base_theme(self) -> Theme:
+        """The current theme before per-viewport color overrides."""
+        return self._base_theme
 
     def set_drawing(self, drawing: SceneDrawing) -> None:
         """Queue new geometry for upload when Qt next paints."""
@@ -73,8 +102,12 @@ class Viewport(QOpenGLWidget):
         self.update()
 
     def fit_scene(self) -> None:
-        """Frame the current geometry."""
-        self._camera.fit(self._drawing.vertices[:, :3])
+        """Frame the current scene drawing."""
+        self.fit(self._drawing.vertices[:, :3])
+
+    def fit(self, points: "NDArray[np.float32]") -> None:
+        """Frame the supplied world-space points."""
+        self._camera.fit(points)
         self.update()
 
     def set_view(self, view: View) -> None:
@@ -82,12 +115,28 @@ class Viewport(QOpenGLWidget):
         self._camera.set_view(view)
         self.update()
 
+    def set_field_of_view(self, degrees: float) -> None:
+        """Set the perspective field of view and repaint."""
+        self._camera.set_field_of_view(degrees)
+        self.update()
+
     def set_theme(self, theme: Theme) -> None:
-        """Update viewport colors while retaining an explicit background override."""
-        self._theme = theme
-        if self._guides is not None:
-            self._guides = grid_vertices(self._grid_spacing, self._grid_steps, self._theme)
-        self._upload_pending = True
+        """Change the base theme while retaining explicit color overrides."""
+        self._base_theme = theme
+        self.set_colors(self._colors)
+
+    def set_colors(self, colors: ViewportColors) -> None:
+        """Replace viewport color overrides and apply the resulting palette."""
+        self._colors = colors
+        previous = self._theme
+        self._theme = colors.apply(self._base_theme)
+        if (previous.grid, previous.x_axis, previous.y_axis) != (
+            self._theme.grid,
+            self._theme.x_axis,
+            self._theme.y_axis,
+        ):
+            self._guides = self._grid_vertices()
+            self._upload_pending = True
         self.update()
 
     def set_selected(self, guids: tuple[UUID, ...]) -> None:
@@ -99,12 +148,16 @@ class Viewport(QOpenGLWidget):
 
     def toggle_grid(self) -> None:
         """Show or hide the world grid and axes."""
-        self._guides = (
-            grid_vertices(self._grid_spacing, self._grid_steps, self._theme) if self._guides is None else None
-        )
-        self._update_clip_bounds()
-        self._upload_pending = True
-        self.update()
+        self.set_grid_settings(replace(self._grid, visible=not self._grid.visible))
+
+    def set_grid_settings(self, settings: GridSettings) -> None:
+        """Update guides and their depth bounds without moving the camera."""
+        if settings != self._grid:
+            self._grid = settings
+            self._guides = self._grid_vertices()
+            self._update_clip_bounds()
+            self._upload_pending = True
+            self.update()
 
     def initializeGL(self) -> None:
         self.context().aboutToBeDestroyed.connect(self.release_renderer)
@@ -124,7 +177,7 @@ class Viewport(QOpenGLWidget):
             self._camera.matrix(width, height),
             round(width * ratio),
             round(height * ratio),
-            self._background if self._background is not None else self._theme.background,
+            self._theme.background,
             highlight=(spans, self._theme.selection) if spans else None,
         )
 
@@ -193,6 +246,9 @@ class Viewport(QOpenGLWidget):
             super().keyPressEvent(event)
             return
         event.accept()
+
+    def _grid_vertices(self) -> "NDArray[np.float32] | None":
+        return grid_vertices(self._grid.spacing, self._grid.steps, self._theme) if self._grid.visible else None
 
     def _update_clip_bounds(self) -> None:
         positions = self._drawing.vertices[:, :3]
