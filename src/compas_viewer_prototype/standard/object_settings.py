@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING
 
 from compas.colors import Color
-from compas.scene import SceneObject
+from compas.scene import Group, SceneObject
 from PySide6.QtCore import QSignalBlocker, Qt, Slot
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
@@ -95,6 +95,8 @@ class ObjectSettings(QGroupBox):
             for name in ("name", "show", "color")
             if editable and all(name in fields and fields[name] is None for fields in editable)
         }
+        if any(isinstance(obj, Group) for obj in objects):
+            supported.discard("color")
         self._empty.setVisible(not objects)
         self._info_group.setVisible(bool(objects))
         self._name.setVisible("name" in supported)

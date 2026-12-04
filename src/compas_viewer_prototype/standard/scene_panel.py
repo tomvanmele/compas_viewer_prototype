@@ -1,9 +1,10 @@
-"""The standard scene list, reusable in a custom layout."""
+"""The standard Scene tree and its object settings section."""
 
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from PySide6.QtCore import QItemSelectionModel, QSignalBlocker, Qt, Slot
-from PySide6.QtWidgets import QAbstractItemView, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
 from ..editor import RenameObject
 from ..extensions import Panel
@@ -13,10 +14,8 @@ if TYPE_CHECKING:
     from ..viewer import Viewer
 
 
-class _SceneList(QListWidget):
-    """Show and rename Core scene objects in a contributed panel.
-
-    Use `scene_panel()` to let the window build the list when it mounts the panel.
+class _SceneTree(QTreeWidget):
+    """Display the Core scene-object hierarchy and synchronize selection.
 
     Examples
     --------
@@ -32,56 +31,76 @@ class _SceneList(QListWidget):
     def __init__(self, viewer: "Viewer") -> None:
         super().__init__()
         self._viewer = viewer
-        viewer.scene_refreshed.connect(self.refresh)
-        viewer.selection_changed.connect(self._sync_selection)
+        self._items: dict[UUID, QTreeWidgetItem] = {}
+        self._hierarchy: tuple[tuple[UUID, UUID], ...] = ()
+        self.setHeaderHidden(True)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.itemSelectionChanged.connect(self._select)
         self.itemChanged.connect(self._rename)
+        viewer.scene_refreshed.connect(self.refresh)
+        viewer.selection_changed.connect(self._sync_selection)
         self.refresh()
 
     @Slot()
     def refresh(self) -> None:
-        objects = self._viewer.scene.objects
+        """Update names and rebuild rows when the Core hierarchy changes."""
+        scene = self._viewer.scene
+        hierarchy = tuple(
+            (node.object_guid, node.parent.object_guid) for node in scene.nodes if node.parent is not None
+        )
         with QSignalBlocker(self):
-            for row, obj in enumerate(objects):
-                item = self.item(row)
-                if item is None:
-                    item = QListWidgetItem(self)
+            if hierarchy != self._hierarchy:
+                expanded = {guid: item.isExpanded() for guid, item in self._items.items() if item.childCount()}
+                self.clear()
+                self._items.clear()
+                root = self.invisibleRootItem()
+                root_guid = scene.root_node.object_guid
+                for guid, parent_guid in hierarchy:
+                    parent = root if parent_guid == root_guid else self._items[parent_guid]
+                    item = QTreeWidgetItem(parent)
                     item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
-                item.setData(Qt.ItemDataRole.UserRole, obj.guid)
-                item.setText(obj.name)
+                    item.setData(0, Qt.ItemDataRole.UserRole, guid)
+                    self._items[guid] = item
+                for guid, item in self._items.items():
+                    if item.childCount():
+                        item.setExpanded(expanded.get(guid, True))
+                self._hierarchy = hierarchy
 
-            while self.count() > len(objects):
-                self.takeItem(self.count() - 1)
-        self._sync_selection()
+            for guid, item in self._items.items():
+                item.setText(0, scene.object(guid).name)
+        self._sync_selection(reveal=False)
 
     @Slot()
-    def _sync_selection(self) -> None:
+    def _sync_selection(self, *, reveal: bool = True) -> None:
         selected = set(self._viewer.selected_object_guids)
-        primary = self._viewer.selected_object_guid
-        current_row = -1
+        guid = self._viewer.selected_object_guid
+        current = self._items.get(guid) if guid is not None else None
         with QSignalBlocker(self):
-            for row in range(self.count()):
-                item = self.item(row)
-                guid = item.data(Qt.ItemDataRole.UserRole)
+            for guid, item in self._items.items():
                 item.setSelected(guid in selected)
-                if guid == primary:
-                    current_row = row
-            self.setCurrentRow(current_row, QItemSelectionModel.SelectionFlag.NoUpdate)
+            if current is None:
+                self.selectionModel().clearCurrentIndex()
+            else:
+                self.setCurrentItem(current, 0, QItemSelectionModel.SelectionFlag.NoUpdate)
+                if reveal:
+                    parent = current.parent()
+                    while parent is not None:
+                        parent.setExpanded(True)
+                        parent = parent.parent()
+                    self.scrollToItem(current)
 
     @Slot()
     def _select(self) -> None:
-        guids = (item.data(Qt.ItemDataRole.UserRole) for item in self.selectedItems())
-        self._viewer.select_objects(guids)
+        self._viewer.select_objects(item.data(0, Qt.ItemDataRole.UserRole) for item in self.selectedItems())
 
-    @Slot(QListWidgetItem)
-    def _rename(self, item: QListWidgetItem) -> None:
-        guid = item.data(Qt.ItemDataRole.UserRole)
-        self._viewer.editor.execute(RenameObject(guid, item.text()))
+    @Slot(QTreeWidgetItem, int)
+    def _rename(self, item: QTreeWidgetItem, column: int) -> None:
+        guid = item.data(0, Qt.ItemDataRole.UserRole)
+        self._viewer.editor.execute(RenameObject(guid, item.text(column)))
 
 
 class _ScenePanel(QWidget):
-    """Place the scene list and object settings together in the sidebar.
+    """Place the Scene tree and object settings together in the sidebar.
 
     Examples
     --------
@@ -94,7 +113,7 @@ class _ScenePanel(QWidget):
         super().__init__()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(_SceneList(viewer), 1)
+        layout.addWidget(_SceneTree(viewer), 1)
         layout.addWidget(ObjectSettings(viewer))
 
 

@@ -88,8 +88,10 @@ class Viewport(QOpenGLWidget):
 
     def set_selected(self, guids: tuple[UUID, ...]) -> None:
         """Highlight the selected scene objects."""
-        self._selected = frozenset(guids)
-        self.update()
+        selected = frozenset(guids)
+        if selected != self._selected:
+            self._selected = selected
+            self.update()
 
     def toggle_grid(self) -> None:
         """Show or hide the world grid and axes."""

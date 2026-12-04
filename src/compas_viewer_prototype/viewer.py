@@ -118,13 +118,11 @@ class Viewer:
     def select_objects(self, guids: Iterable[UUID]) -> None:
         """Set the selected objects, preserving the supplied order."""
         selection = tuple(dict.fromkeys(guids))
-        if selection == self._selected_object_guids:
-            return
-        for guid in selection:
-            self.scene.object(guid)
-        self._selected_object_guids = selection
-        self._viewport.set_selected(selection)
-        self.selection_changed.emit()
+        highlights = self._presenter.highlighted_objects(selection)
+        self._viewport.set_selected(highlights)
+        if selection != self._selected_object_guids:
+            self._selected_object_guids = selection
+            self.selection_changed.emit()
 
     def toggle_grid(self) -> None:
         """Show or hide the viewport grid and axes."""

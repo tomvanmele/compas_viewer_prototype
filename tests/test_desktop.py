@@ -17,9 +17,9 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
     QLineEdit,
-    QListWidget,
     QMenuBar,
     QToolBar,
+    QTreeWidget,
 )
 
 from compas_viewer_prototype import SceneDocument, View, Viewer, ViewerConfig, ViewportConfig, WindowConfig
@@ -49,15 +49,15 @@ def test_default_scene_panel_tracks_editor_and_edit_menu():
     scene = wall()
     viewer = Viewer(SceneDocument(scene))
     window = viewer._window
-    panel = window.findChild(QListWidget)
-    assert panel.count() == len(scene.objects)
-    assert panel.item(0).text() == scene.objects[0].name
+    panel = window.findChild(QTreeWidget)
+    assert panel.topLevelItemCount() == len(scene.objects)
+    assert panel.topLevelItem(0).text(0) == scene.objects[0].name
 
     obj = scene.objects[0]
     original = obj.name
-    panel.item(0).setText("Renamed block")
+    panel.topLevelItem(0).setText(0, "Renamed block")
     assert obj.name == "Renamed block"
-    assert panel.item(0).text() == "Renamed block"
+    assert panel.topLevelItem(0).text(0) == "Renamed block"
 
     toolbar = window.findChild(QToolBar)
     menu_bar = window.findChild(QMenuBar)
@@ -68,11 +68,49 @@ def test_default_scene_panel_tracks_editor_and_edit_menu():
     undo, redo = edit.menu().actions()
     undo.trigger()
     assert obj.name == original
-    assert panel.item(0).text() == original
+    assert panel.topLevelItem(0).text(0) == original
     redo.trigger()
     assert obj.name == "Renamed block"
-    assert panel.item(0).text() == "Renamed block"
+    assert panel.topLevelItem(0).text(0) == "Renamed block"
     window.close()
+
+
+def test_scene_tree_keeps_hierarchy_selection_and_expansion():
+    scene = Scene(context="ViewerPrototype")
+    meshes = Box(1, 1, 1).to_tessellation().to_mesh()
+    group = scene.add_group("Building")
+    branch = scene.add_group("Floor", parent=group)
+    child = branch.add(meshes, name="Inside")
+    scene.add(meshes, name="Outside")
+    viewer = Viewer(SceneDocument(scene))
+    try:
+        tree = viewer.window.findChild(QTreeWidget)
+        assert tree.topLevelItemCount() == 2
+        root_item = tree.topLevelItem(0)
+        branch_item = root_item.child(0)
+        child_item = branch_item.child(0)
+        assert (root_item.text(0), branch_item.text(0), child_item.text(0)) == ("Building", "Floor", "Inside")
+        assert tree.topLevelItem(1).text(0) == "Outside"
+        assert tuple(scene.item_store) == (meshes.guid,)
+
+        branch_item.setExpanded(False)
+        viewer.editor.execute(RenameObject(child.guid, "Renamed"))
+        assert child_item.text(0) == "Renamed"
+        assert not branch_item.isExpanded()
+
+        viewer.select_object(child.guid)
+        assert tree.currentItem() is child_item
+        assert branch_item.isExpanded()
+        branch_item.setExpanded(False)
+        group.add(meshes, name="New sibling")
+        viewer.refresh_scene()
+        new_branch = tree.topLevelItem(0).child(0)
+        assert not new_branch.isExpanded()
+        assert tree.currentItem() is new_branch.child(0)
+        assert viewer.selected_object_guid == child.guid
+        assert tree.topLevelItem(0).child(1).text(0) == "New sibling"
+    finally:
+        viewer.window.close()
 
 
 def test_object_settings_edit_multiple_selected_objects_once_per_change():
@@ -83,8 +121,8 @@ def test_object_settings_edit_multiple_selected_objects_once_per_change():
     viewer = Viewer(SceneDocument(scene))
     try:
         viewer.select_objects((first.guid, second.guid))
-        panel = viewer.window.findChild(QListWidget)
-        assert [item.text() for item in panel.selectedItems()] == [first.name, second.name]
+        panel = viewer.window.findChild(QTreeWidget)
+        assert [item.text(0) for item in panel.selectedItems()] == [first.name, second.name]
         color = viewer.window.findChild(QLineEdit, "object.color")
         visible = viewer.window.findChild(QCheckBox, "object.show")
         name = viewer.window.findChild(QLineEdit, "object.name")
@@ -185,7 +223,7 @@ def test_open_action_replaces_document_and_updates_scene_panel(tmp_path, monkeyp
 
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args, **kwargs: (str(path), ""))
     viewer.run_action("viewer.open")
-    assert viewer.window.findChild(QListWidget).count() == 12
+    assert viewer.window.findChild(QTreeWidget).topLevelItemCount() == 12
     assert len(viewer.scene.objects) == 12
 
     previous = viewer.editor
@@ -195,7 +233,7 @@ def test_open_action_replaces_document_and_updates_scene_panel(tmp_path, monkeyp
     with pytest.raises(TypeError, match="No renderer"):
         viewer.open_document(path)
     assert viewer.editor is previous
-    assert viewer.window.findChild(QListWidget).count() == 12
+    assert viewer.window.findChild(QTreeWidget).topLevelItemCount() == 12
 
     saved = tmp_path / "copy.compasscene"
 
@@ -270,14 +308,15 @@ def test_native_selection_grid_theme_and_multisampling(application, appearance, 
         pytest.skip("This check needs a native Qt desktop and OpenGL.")
 
     scene = Scene(context="ViewerPrototype")
-    block = scene.add(Box(1, 1, 1).to_tessellation().to_mesh(), color="ff0000")
+    group = scene.add_group("Assembly")
+    block = group.add(Box(1, 1, 1).to_tessellation().to_mesh(), color="ff0000")
     viewer = Viewer(
         SceneDocument(scene),
         config=ViewerConfig(appearance=appearance, viewport=ViewportConfig(initial_view=View.TOP)),
     )
     window = viewer.window
     viewport = window.findChild(QOpenGLWidget)
-    panel = window.findChild(QListWidget)
+    panel = window.findChild(QTreeWidget)
     window.show()
     window.raise_()
     window.activateWindow()
@@ -297,12 +336,18 @@ def test_native_selection_grid_theme_and_multisampling(application, appearance, 
         finally:
             viewport.doneCurrent()
 
-        row_center = panel.visualItemRect(panel.item(0)).center()
+        group_item = panel.topLevelItem(0)
+        block_item = group_item.child(0)
+        row_center = panel.visualItemRect(block_item).center()
         QTest.mouseClick(panel.viewport(), Qt.MouseButton.LeftButton, pos=row_center)
         assert viewer.selected_object_guid == block.guid
         blue = viewport.grabFramebuffer().pixelColor(center_x, center_y)
         assert blue.blue() > blue.red()
         assert block.color.rgb == (1.0, 0.0, 0.0)
+        viewer.select_object(group.guid)
+        assert panel.currentItem() is group_item
+        assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == blue
+        viewer.select_object(block.guid)
 
         color = window.findChild(QLineEdit, "object.color")
         color.selectAll()
@@ -325,9 +370,11 @@ def test_native_selection_grid_theme_and_multisampling(application, appearance, 
         assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == green
 
         viewer.select_object(None)
+        group_item.setExpanded(False)
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().center())
         assert viewer.selected_object_guid == block.guid
-        assert panel.currentRow() == 0
+        assert panel.currentItem() is block_item
+        assert group_item.isExpanded()
 
         grid = _pixels(viewport.grabFramebuffer())
         viewer.run_action("viewer.grid")
@@ -335,6 +382,6 @@ def test_native_selection_grid_theme_and_multisampling(application, appearance, 
 
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().topLeft() + QPoint(2, 2))
         assert viewer.selected_object_guid is None
-        assert panel.currentRow() == -1
+        assert panel.currentItem() is None
     finally:
         window.close()

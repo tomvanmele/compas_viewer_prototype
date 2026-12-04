@@ -32,7 +32,7 @@ def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
 
 class DefaultViewerUI:
-    """Contribute the standard menus, navigation toolbar, and scene list.
+    """Contribute the standard menus, navigation toolbar, and Scene tree.
 
     Examples
     --------

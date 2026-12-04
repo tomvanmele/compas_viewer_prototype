@@ -25,8 +25,9 @@ def main() -> None:
 def _example_document() -> SceneDocument:
     scene = Scene(context="ViewerPrototype")
     mesh = Box(1, 1, 1).to_tessellation().to_mesh()
-    scene.add(mesh, name="Blue block", color=Color.from_hex("#3A709C"))
-    second = scene.add(mesh, name="Clay block", color=Color.from_hex("#BB7654"))
+    blocks = scene.add_group("Blocks")
+    blocks.add(mesh, name="Blue block", color=Color.from_hex("#3A709C"))
+    second = blocks.add(mesh, name="Clay block", color=Color.from_hex("#BB7654"))
     second.transformation = Translation.from_vector([1.4, 0.4, 0.3])
     return SceneDocument(scene)
 

@@ -6,8 +6,9 @@ from compas.datastructures import Mesh
 from compas.geometry import Box, Point, Translation
 from compas.scene import MeshObject, Scene
 
+from compas_viewer_prototype.editor import DocumentChange, SceneDocument
 from compas_viewer_prototype.interaction import Camera, View
-from compas_viewer_prototype.rendering import MeshRenderer, SceneRenderer
+from compas_viewer_prototype.rendering import MeshRenderer, ScenePresenter, SceneRenderer
 
 
 def test_mesh_conversion_keeps_occurrence_placement_and_visibility():
@@ -80,3 +81,21 @@ def test_picking_returns_foreground_object_and_ignores_empty_pixels():
     assert drawing.pick(matrix, 50, 50, 100, 100) == front.guid
     assert drawing.pick(matrix, 5, 5, 100, 100) is None
     assert drawing.pick(matrix, -1, 50, 100, 100) is None
+
+
+def test_groups_highlight_drawable_descendants_without_own_geometry():
+    scene = Scene(context="ViewerPrototype")
+    mesh = Box(1, 1, 1).to_tessellation().to_mesh()
+    group = scene.add_group("Building")
+    branch = scene.add_group("Floor", parent=group)
+    child = branch.add(mesh, name="Child")
+    other = scene.add(mesh, name="Independent")
+    presenter = ScenePresenter(SceneDocument(scene), SceneRenderer())
+
+    assert set(presenter.drawing.ranges) == {child.guid, other.guid}
+    assert presenter.highlighted_objects((group.guid, child.guid)) == (child.guid,)
+
+    group.show = False
+    presenter.refresh(DocumentChange.SCENE)
+    assert set(presenter.drawing.ranges) == {other.guid}
+    assert presenter.highlighted_objects((group.guid, other.guid)) == (other.guid,)

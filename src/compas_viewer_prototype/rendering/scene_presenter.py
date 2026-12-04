@@ -1,5 +1,10 @@
 """Maintain the CPU render data for a displayed document."""
 
+from collections.abc import Iterable
+from uuid import UUID
+
+from compas.scene import Group
+
 from ..editor import DocumentChange, SceneDocument
 from .scene_drawing import SceneDrawing
 from .scene_renderer import SceneRenderer
@@ -36,3 +41,18 @@ class ScenePresenter:
             return False
         self._drawing = self._renderer.draw(self._document.scene)
         return True
+
+    def highlighted_objects(self, selection: Iterable[UUID]) -> tuple[UUID, ...]:
+        """Resolve selected objects and selected groups to drawable occurrence GUIDs."""
+        scene = self._document.scene
+        drawn = self._drawing.ranges
+        result = {}
+        for guid in selection:
+            obj = scene.object(guid)
+            if isinstance(obj, Group):
+                for child in obj.descendants:
+                    if child.guid in drawn:
+                        result[child.guid] = None
+            elif guid in drawn:
+                result[guid] = None
+        return tuple(result)

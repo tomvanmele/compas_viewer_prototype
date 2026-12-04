@@ -4,7 +4,7 @@ from collections.abc import Callable
 from functools import singledispatch
 
 import numpy as np
-from compas.scene import MeshObject, Scene, SceneObject
+from compas.scene import Group, MeshObject, Scene, SceneObject
 from numpy.typing import NDArray
 
 from .mesh_renderer import MeshRenderer
@@ -48,7 +48,7 @@ class SceneRenderer:
         ranges = {}
         start = 0
         for obj in scene.objects:
-            if not obj.show or any(not parent.show for parent in obj.ancestors):
+            if isinstance(obj, Group) or not obj.show or any(not parent.show for parent in obj.ancestors):
                 continue
             rows = self._draw(obj)
             if rows.dtype != np.float32:

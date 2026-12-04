@@ -21,7 +21,7 @@
 | `desktop/` | Qt window and viewport. The window turns action and panel definitions into Qt controls. The viewport translates input and owns the OpenGL context. |
 | `interaction/` | Camera state, projection, and navigation math. |
 | `rendering/` | Holds the scene presenter, scene-object renderer pairings, CPU triangle data, and the OpenGL backend. |
-| `standard/` | Stock UI actions, scene list, and standard placement. |
+| `standard/` | Stock UI actions, Scene tree, and standard placement. |
 | `examples/masonry_viewer.py` | App-owned wall inventory and elevation action in an app-owned layout. |
 
 ## How an extension works
@@ -34,9 +34,15 @@ Layouts can reuse the stock `scene_panel()` and `register_view_actions()` indepe
 
 ## Document edits and presentation
 
-`SceneDocument` holds the working Core Scene. `DocumentEditor` applies reversible commands and notifies its subscribers after changes commit. The standard Scene panel submits `RenameObject` from its list and `SetObjectAttribute` from its fixed Object Settings section. The settings section intersects the attributes declared editable by the selected Core objects and shows the fields this viewport supports. Edits use Core's `update_editable_attribute()` and store each occurrence's previous value for one reversible batch. The Edit menu contributes Undo and Redo through the same action registry as the navigation controls. Python can execute the same command through `viewer.editor`.
+`SceneDocument` holds the working Core Scene. `DocumentEditor` applies reversible commands and notifies its subscribers after changes commit. The standard Scene panel submits `RenameObject` from its tree and `SetObjectAttribute` from its fixed Object Settings section. The settings section intersects the attributes declared editable by the selected Core objects and shows the fields this viewport supports. Edits use Core's `update_editable_attribute()` and store each occurrence's previous value for one reversible batch. The Edit menu contributes Undo and Redo through the same action registry as the navigation controls. Python can execute the same command through `viewer.editor`.
 
 `ScenePresenter` owns the current CPU geometry for a document. It delegates drawing to `SceneRenderer` when a change affects the scene's render data. A rename updates the Scene panel using `viewer.scene_refreshed` and reuses the prepared triangles. The Viewer wires those notifications to the desktop. An application that edits Core data directly can call `viewer.refresh_scene()` to rebuild presentation and clear the edit history, which only tracks commands sent to the editor.
+
+## Scene hierarchy and item storage
+
+The Scene panel presents the Core hierarchy, keyed by scene-object GUID. A group or a geometry occurrence can have children. An occurrence owns its placement, visibility, and other presentation state. Several occurrences may reference the same item.
+
+Core keeps the bound items in a flat GUID-indexed store. The document adapter writes those items as a flat `items.json` list alongside the separate scene description. Tree rows and selection use scene-object GUIDs so shared items appear under the correct parents with their own settings.
 
 ## Scene-object and renderer pairing
 
@@ -62,7 +68,7 @@ Name a module after its primary class in snake_case, such as `scene_presenter.py
 
 An `Action` can carry an SVG resource. Menus show it beside the label, and the toolbar uses it as the button content. The Qt host applies the current foreground color to SVGs using `currentColor`.
 
-The Viewer owns an ordered selection of transient scene-object GUIDs. The Scene panel and viewport observe that shared state. Viewport picking intersects a camera ray with the presented triangles and resolves the nearest hit through the scene drawing's GUID ranges. Selection changes a draw pass tint without rewriting scene data or re-uploading triangles.
+The Viewer owns an ordered selection of transient scene-object GUIDs. The Scene tree and viewport observe that shared state. Selecting a group highlights its drawable descendants while the group remains the selected object for editing. Viewport picking intersects a camera ray with the presented triangles and resolves the nearest hit through the scene drawing's GUID ranges. Selection changes a draw pass tint without rewriting scene data or re-uploading triangles.
 
 ## Baseline and review point
 
