@@ -6,9 +6,12 @@ from compas.datastructures import Mesh
 from compas.geometry import Box, Point, Translation
 from compas.scene import MeshObject, Scene
 
+from compas_viewer_prototype import ViewportConfig
 from compas_viewer_prototype.editor import DocumentChange, SceneDocument
 from compas_viewer_prototype.interaction import Camera, View
 from compas_viewer_prototype.rendering import MeshRenderer, ScenePresenter, SceneRenderer
+from compas_viewer_prototype.rendering.viewport_helpers import grid_vertices
+from compas_viewer_prototype.theme import LIGHT_THEME
 
 
 def test_mesh_conversion_keeps_occurrence_placement_and_visibility():
@@ -99,3 +102,19 @@ def test_groups_highlight_drawable_descendants_without_own_geometry():
     presenter.refresh(DocumentChange.SCENE)
     assert set(presenter.drawing.ranges) == {other.guid}
     assert presenter.highlighted_objects((group.guid, other.guid)) == (other.guid,)
+
+
+def test_world_grid_has_fixed_extent_and_separate_colored_axes():
+    defaults = ViewportConfig()
+    vertices = grid_vertices(defaults.grid_spacing, defaults.grid_steps, LIGHT_THEME)
+    expected_axes = [[-10, 0], [10, 0], [0, -10], [0, 10]]
+    np.testing.assert_array_equal(vertices[-4:, :2], expected_axes)
+    np.testing.assert_allclose(vertices[-4:, 3:], [LIGHT_THEME.x_axis] * 2 + [LIGHT_THEME.y_axis] * 2)
+    regular_lines = vertices[:-4, :2].reshape(-1, 2, 2)
+    assert len(regular_lines) == 40
+    assert not np.any((regular_lines == 0).all(axis=1))
+    np.testing.assert_array_equal(vertices[:, :2].min(axis=0), [-10, -10])
+    np.testing.assert_array_equal(vertices[:, :2].max(axis=0), [10, 10])
+
+    scaled = grid_vertices(0.5, 3, LIGHT_THEME)
+    np.testing.assert_array_equal(scaled[:, :2].max(axis=0), [1.5, 1.5])

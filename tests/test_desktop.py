@@ -18,6 +18,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMenuBar,
+    QScrollArea,
+    QSplitter,
     QToolBar,
     QTreeWidget,
 )
@@ -383,5 +385,52 @@ def test_native_selection_grid_theme_and_multisampling(application, appearance, 
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().topLeft() + QPoint(2, 2))
         assert viewer.selected_object_guid is None
         assert panel.currentItem() is None
+    finally:
+        window.close()
+
+
+def test_native_scene_sidebar_width_split_and_scroll(application):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop.")
+
+    viewer = Viewer(SceneDocument(wall()), config=ViewerConfig(window=WindowConfig(height=480)))
+    window = viewer.window
+    dock = window.findChild(QDockWidget, "viewer.scene")
+    tree = dock.findChild(QTreeWidget)
+    splitter = dock.findChild(QSplitter)
+    settings = splitter.widget(1)
+    assert isinstance(settings, QScrollArea)
+    window.show()
+    window.raise_()
+    window.activateWindow()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        QTest.qWait(50)
+        width = dock.width()
+        initial = splitter.sizes()
+        assert abs(3 * initial[1] - sum(initial)) <= 3
+
+        tree.setCurrentItem(tree.topLevelItem(0))
+        QTest.qWait(50)
+        assert dock.width() == width
+        assert splitter.sizes() == initial
+        scroll = settings.verticalScrollBar()
+        assert scroll.maximum() > 0
+        scroll.setValue(scroll.maximum())
+        assert scroll.value() > 0
+
+        handle = splitter.handle(1)
+        center = handle.rect().center()
+        end = center + QPoint(0, 50)
+        QTest.mousePress(handle, Qt.MouseButton.LeftButton, pos=center)
+        QTest.mouseMove(handle, end)
+        QTest.mouseRelease(handle, Qt.MouseButton.LeftButton, pos=end)
+        adjusted = splitter.sizes()
+        assert adjusted[1] < initial[1] - 10
+
+        tree.setCurrentItem(tree.topLevelItem(1))
+        QTest.qWait(50)
+        assert dock.width() == width
+        assert splitter.sizes() == adjusted
     finally:
         window.close()

@@ -90,7 +90,12 @@ class OpenGLRenderer:
 
         if self._guide_count:
             GL.glUniform1i(self._guide_uniform, True)
-            GL.glDrawArrays(GL.GL_LINES, self._count, self._guide_count)
+            # Guides are occluded by the scene but do not occlude each other.
+            GL.glDepthMask(GL.GL_FALSE)
+            try:
+                GL.glDrawArrays(GL.GL_LINES, self._count, self._guide_count)
+            finally:
+                GL.glDepthMask(GL.GL_TRUE)
         GL.glBindVertexArray(0)
         GL.glUseProgram(0)
 

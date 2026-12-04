@@ -1,19 +1,21 @@
 """Render data for viewport guides that live outside the Core scene."""
 
-from math import floor, log10
-
 import numpy as np
 from numpy.typing import NDArray
 
 from ..theme import Theme
 
 
-def grid_vertices(radius: float, theme: Theme) -> NDArray[np.float32]:
-    """Return the world XY grid and its X and Y axes as colored line vertices."""
-    spacing = 10 ** floor(log10(radius))
-    extent = 10 * spacing
+def grid_vertices(spacing: float, steps: int, theme: Theme) -> NDArray[np.float32]:
+    """Build a world XY grid of the given spacing and step count per side.
+
+    The last two lines are the colored X and Y axes, drawn over the grid
+    at their intersections.
+
+    """
+    extent = steps * spacing
     vertices: list[tuple[float, ...]] = []
-    for index in range(-10, 11):
+    for index in range(-steps, steps + 1):
         if index == 0:
             continue
         coordinate = index * spacing

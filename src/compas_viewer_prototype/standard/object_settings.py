@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QVBoxLayout,
-    QWidget,
 )
 
 from ..editor import SetObjectAttribute
@@ -49,6 +48,7 @@ class ObjectSettings(QGroupBox):
         self._visible.setObjectName("object.show")
         self._color = QLineEdit()
         self._color.setObjectName("object.color")
+        self._color.setAccessibleName("Base color")
         choose = QPushButton("Choose…")
         choose.setAccessibleName("Choose object color")
 
@@ -62,12 +62,9 @@ class ObjectSettings(QGroupBox):
         QVBoxLayout(self._visibility_group).addWidget(self._visible)
 
         self._color_group = QGroupBox("Color")
-        color_row = QWidget()
-        color_layout = QHBoxLayout(color_row)
-        color_layout.setContentsMargins(0, 0, 0, 0)
-        color_layout.addWidget(self._color)
+        color_layout = QHBoxLayout(self._color_group)
+        color_layout.addWidget(self._color, 1)
         color_layout.addWidget(choose)
-        QFormLayout(self._color_group).addRow("Base color", color_row)
 
         self._empty = QLabel("Select objects to edit their settings.")
         self._info_group = info

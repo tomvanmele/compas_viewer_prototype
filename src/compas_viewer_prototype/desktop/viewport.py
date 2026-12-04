@@ -57,6 +57,8 @@ class Viewport(QOpenGLWidget):
         self._background = config.background
         self._theme = LIGHT_THEME
         self._show_grid = config.show_grid
+        self._grid_spacing = config.grid_spacing
+        self._grid_steps = config.grid_steps
         self._selected: frozenset[UUID] = frozenset()
         self._renderer: OpenGLRenderer | None = None
         self._last_position: QPointF | None = None
@@ -72,7 +74,6 @@ class Viewport(QOpenGLWidget):
     def fit_scene(self) -> None:
         """Frame the current geometry."""
         self._camera.fit(self._drawing.vertices[:, :3])
-        self._upload_pending = True
         self.update()
 
     def set_view(self, view: View) -> None:
@@ -108,7 +109,7 @@ class Viewport(QOpenGLWidget):
             self._upload_pending = True
         renderer = self._renderer
         if self._upload_pending:
-            guides = grid_vertices(self._camera.radius, self._theme) if self._show_grid else None
+            guides = grid_vertices(self._grid_spacing, self._grid_steps, self._theme) if self._show_grid else None
             renderer.upload(self._drawing.vertices, guides)
             self._upload_pending = False
         ratio = self.devicePixelRatioF()

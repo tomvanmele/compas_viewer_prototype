@@ -34,7 +34,7 @@ Layouts can reuse the stock `scene_panel()` and `register_view_actions()` indepe
 
 ## Document edits and presentation
 
-`SceneDocument` holds the working Core Scene. `DocumentEditor` applies reversible commands and notifies its subscribers after changes commit. The standard Scene panel submits `RenameObject` from its tree and `SetObjectAttribute` from its fixed Object Settings section. The settings section intersects the attributes declared editable by the selected Core objects and shows the fields this viewport supports. Edits use Core's `update_editable_attribute()` and store each occurrence's previous value for one reversible batch. The Edit menu contributes Undo and Redo through the same action registry as the navigation controls. Python can execute the same command through `viewer.editor`.
+`SceneDocument` holds the working Core Scene. `DocumentEditor` applies reversible commands and notifies its subscribers after changes commit. The standard Scene panel submits `RenameObject` from its tree and `SetObjectAttribute` from its Object Settings section. A vertical splitter starts with two-thirds of the sidebar for the tree and one-third for the scrollable settings. The settings contents do not determine dock width. The settings section intersects the attributes declared editable by the selected Core objects and shows the fields this viewport supports. Edits use Core's `update_editable_attribute()` and store each occurrence's previous value for one reversible batch. The Edit menu contributes Undo and Redo through the same action registry as the navigation controls. Python can execute the same command through `viewer.editor`.
 
 `ScenePresenter` owns the current CPU geometry for a document. It delegates drawing to `SceneRenderer` when a change affects the scene's render data. A rename updates the Scene panel using `viewer.scene_refreshed` and reuses the prepared triangles. The Viewer wires those notifications to the desktop. An application that edits Core data directly can call `viewer.refresh_scene()` to rebuild presentation and clear the edit history, which only tracks commands sent to the editor.
 
@@ -62,7 +62,7 @@ Name a module after its primary class in snake_case, such as `scene_presenter.py
 
 ## Viewport guides, theme, and selection
 
-`rendering/viewport_helpers.py` prepares the XY grid and axes independently of scene drawings. `desktop/viewport.py` controls visibility and gives the guide vertices to OpenGL alongside the scene triangles. Guides are transient. They are outside document storage, fitting, and picking.
+`rendering/viewport_helpers.py` prepares the XY grid and axes independently of scene drawings. `desktop/viewport.py` controls visibility and gives the guide vertices to OpenGL alongside the scene triangles. Guides are transient. They are outside document storage, fitting, and picking. The default world grid is spaced at one scene unit and extends ten intervals in each X and Y direction. Guide lines depth-test against the scene and draw the axes after the regular grid so grid intersections do not interrupt the axes.
 
 `theme.py` defines the shared light and dark colors. The Qt host resolves `ViewerConfig.appearance` and applies the window palette. It passes the same theme to the viewport background, grid, and selection tint. Core scene objects retain their authored colors. A viewport can override its background and request a multisampling count through `ViewportConfig`.
 

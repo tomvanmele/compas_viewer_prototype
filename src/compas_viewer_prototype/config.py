@@ -24,7 +24,10 @@ class WindowConfig:
 
 @dataclass(frozen=True, slots=True)
 class ViewportConfig:
-    """Initial camera, background override, grid visibility, and MSAA samples.
+    """Initial camera, background override, grid, and MSAA samples.
+
+    Grid spacing is in scene units. Grid steps count intervals from the
+    origin to each edge of the XY grid.
 
     Examples
     --------
@@ -39,6 +42,8 @@ class ViewportConfig:
     background: RGB | None = None
     show_grid: bool = True
     samples: int = 4
+    grid_spacing: float = 1.0
+    grid_steps: int = 10
 
 
 @dataclass(frozen=True, slots=True)

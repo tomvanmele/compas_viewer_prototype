@@ -4,13 +4,25 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from PySide6.QtCore import QItemSelectionModel, QSignalBlocker, Qt, Slot
-from PySide6.QtWidgets import QAbstractItemView, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QFrame,
+    QScrollArea,
+    QSizePolicy,
+    QSplitter,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ..editor import RenameObject
 from ..extensions import Panel
 from .object_settings import ObjectSettings
 
 if TYPE_CHECKING:
+    from PySide6.QtGui import QShowEvent
+
     from ..viewer import Viewer
 
 
@@ -113,8 +125,27 @@ class _ScenePanel(QWidget):
         super().__init__()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(_SceneTree(viewer), 1)
-        layout.addWidget(ObjectSettings(viewer))
+        self._splitter = QSplitter(Qt.Orientation.Vertical)
+        self._splitter.setChildrenCollapsible(False)
+        self._splitter.addWidget(_SceneTree(viewer))
+
+        settings = QScrollArea()
+        settings.setFrameShape(QFrame.Shape.NoFrame)
+        settings.setWidgetResizable(True)
+        settings.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+        settings.setWidget(ObjectSettings(viewer))
+        self._splitter.addWidget(settings)
+        layout.addWidget(self._splitter)
+        self._split_initialized = False
+
+    def showEvent(self, event: "QShowEvent") -> None:
+        """Give settings one-third of the available height on first show."""
+        super().showEvent(event)
+        if not self._split_initialized:
+            available = self._splitter.height() - self._splitter.handleWidth()
+            settings_height = available // 3
+            self._splitter.setSizes([available - settings_height, settings_height])
+            self._split_initialized = True
 
 
 def scene_panel() -> Panel:

@@ -28,13 +28,13 @@ Keyboard navigation works while the viewport has focus. The standard profile add
 
 ## Edit object settings
 
-Select one or more objects in the Scene tree to edit their name, visibility, and base color in **Object Settings** below it. Use Shift-click in the viewport to add or remove objects from the selection. Selecting a group highlights its drawable children. When selected objects have different values, the panel shows a mixed value. A change applies to the selection in one Undo/Redo step.
+Select one or more objects in the Scene tree to edit their name, visibility, and base color in **Object Settings** below it. Drag the horizontal divider to resize the settings area. The settings start at one-third of the sidebar height and scroll when needed. Use Shift-click in the viewport to add or remove objects from the selection. Selecting a group highlights its drawable children. When selected objects have different values, the panel shows a mixed value. A change applies to the selection in one Undo/Redo step.
 
 Visibility and base color use the editable attributes declared by the sibling COMPAS Core checkout.
 
 ## Configure and save
 
-Pass a `ViewerConfig` to set the initial window size and appearance (`system`, `light`, or `dark`). `ViewportConfig` sets the initial view, optional background override, grid visibility, and multisampling count (four samples by default). The standard File menu opens and saves `.compasscene` files. These files contain the Core scene description and its bound items. Custom apps can supply their own `DocumentStore` to the Viewer constructor.
+Pass a `ViewerConfig` to set the initial window size and appearance (`system`, `light`, or `dark`). `ViewportConfig` sets the initial view, optional background override, grid visibility and spacing, and multisampling count (four samples by default). The XY grid defaults to one-unit spacing and extends from −10 to +10 on each axis. The standard File menu opens and saves `.compasscene` files. These files contain the Core scene description and its bound items. Custom apps can supply their own `DocumentStore` to the Viewer constructor.
 
 ## Verify the baseline
 
