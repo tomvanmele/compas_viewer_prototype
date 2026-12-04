@@ -34,7 +34,7 @@ Layouts can reuse the stock `scene_panel()` and `register_view_actions()` indepe
 
 ## Document edits and presentation
 
-`SceneDocument` holds the working Core Scene. `DocumentEditor` applies reversible commands and notifies its subscribers after changes commit. The standard Scene panel submits `RenameObject`. The Edit menu contributes Undo and Redo through the same action registry as the navigation controls. Python can execute the same command through `viewer.editor`.
+`SceneDocument` holds the working Core Scene. `DocumentEditor` applies reversible commands and notifies its subscribers after changes commit. The standard Scene panel submits `RenameObject` from its list and `SetObjectAttribute` from its fixed Object Settings section. The settings section intersects the attributes declared editable by the selected Core objects and shows the fields this viewport supports. Edits use Core's `update_editable_attribute()` and store each occurrence's previous value for one reversible batch. The Edit menu contributes Undo and Redo through the same action registry as the navigation controls. Python can execute the same command through `viewer.editor`.
 
 `ScenePresenter` owns the current CPU geometry for a document. It delegates drawing to `SceneRenderer` when a change affects the scene's render data. A rename updates the Scene panel using `viewer.scene_refreshed` and reuses the prepared triangles. The Viewer wires those notifications to the desktop. An application that edits Core data directly can call `viewer.refresh_scene()` to rebuild presentation and clear the edit history, which only tracks commands sent to the editor.
 
@@ -62,13 +62,13 @@ Name a module after its primary class in snake_case, such as `scene_presenter.py
 
 An `Action` can carry an SVG resource. Menus show it beside the label, and the toolbar uses it as the button content. The Qt host applies the current foreground color to SVGs using `currentColor`.
 
-The Viewer owns one transient selected scene-object GUID. The Scene panel and viewport observe that shared state. Viewport picking intersects a camera ray with the presented triangles and resolves the nearest hit through the scene drawing's GUID ranges. Selection changes a draw pass tint without rewriting scene data or re-uploading triangles.
+The Viewer owns an ordered selection of transient scene-object GUIDs. The Scene panel and viewport observe that shared state. Viewport picking intersects a camera ray with the presented triangles and resolves the nearest hit through the scene drawing's GUID ranges. Selection changes a draw pass tint without rewriting scene data or re-uploading triangles.
 
 ## Baseline and review point
 
 Use the bare Viewer, then compare the standard and masonry windows. Check that the extension API reads clearly, that the three layouts share the same viewport behavior, and that the files are easy to find from their responsibilities.
 
-This slice draws visible, bound Core Mesh objects using their placement and a single color per occurrence. It establishes the setup-time extension API and a complete rename, undo, and redo path. Saved revision history and masonry calculations can each get their own small implementation once this structure has been reviewed. Keep decisions that change a boundary in this document alongside the code.
+This slice draws visible, bound Core Mesh objects using their placement and a single color per occurrence. It establishes the setup-time extension API and a complete rename, visibility, color, undo, and redo path. Saved revision history and masonry calculations can each get their own small implementation once this structure has been reviewed. Keep decisions that change a boundary in this document alongside the code.
 
 ## Where later features belong
 

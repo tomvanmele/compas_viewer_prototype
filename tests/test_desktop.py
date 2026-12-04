@@ -10,7 +10,17 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QImage, QPalette, QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDockWidget, QFileDialog, QLabel, QListWidget, QMenuBar, QToolBar
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QDockWidget,
+    QFileDialog,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QMenuBar,
+    QToolBar,
+)
 
 from compas_viewer_prototype import SceneDocument, View, Viewer, ViewerConfig, ViewportConfig, WindowConfig
 from compas_viewer_prototype.desktop.viewport import surface_format
@@ -63,6 +73,41 @@ def test_default_scene_panel_tracks_editor_and_edit_menu():
     assert obj.name == "Renamed block"
     assert panel.item(0).text() == "Renamed block"
     window.close()
+
+
+def test_object_settings_edit_multiple_selected_objects_once_per_change():
+    scene = wall()
+    first, second = scene.objects[:2]
+    previous_colors = (first.color.hex, second.color.hex)
+    second.show = False
+    viewer = Viewer(SceneDocument(scene))
+    try:
+        viewer.select_objects((first.guid, second.guid))
+        panel = viewer.window.findChild(QListWidget)
+        assert [item.text() for item in panel.selectedItems()] == [first.name, second.name]
+        color = viewer.window.findChild(QLineEdit, "object.color")
+        visible = viewer.window.findChild(QCheckBox, "object.show")
+        name = viewer.window.findChild(QLineEdit, "object.name")
+        assert color.placeholderText() == name.placeholderText() == "Mixed"
+        assert visible.checkState() == Qt.CheckState.PartiallyChecked
+
+        visible.click()
+        assert first.show is True and second.show is True
+        viewer.run_action("viewer.undo")
+        assert first.show is True and second.show is False
+        assert visible.checkState() == Qt.CheckState.PartiallyChecked
+
+        QTest.keyClicks(color, "#00ff00")
+        QTest.keyClick(color, Qt.Key.Key_Return)
+        assert first.color.hex == second.color.hex == "#00ff00"
+        viewer.run_action("viewer.undo")
+        assert (first.color.hex, second.color.hex) == previous_colors
+        assert color.placeholderText() == "Mixed"
+        viewer.run_action("viewer.redo")
+        assert first.color.hex == second.color.hex == "#00ff00"
+        assert viewer.selected_object_guids == (first.guid, second.guid)
+    finally:
+        viewer.window.close()
 
 
 def test_app_can_place_an_action_and_run_it_from_python():
@@ -258,6 +303,26 @@ def test_native_selection_grid_theme_and_multisampling(application, appearance, 
         blue = viewport.grabFramebuffer().pixelColor(center_x, center_y)
         assert blue.blue() > blue.red()
         assert block.color.rgb == (1.0, 0.0, 0.0)
+
+        color = window.findChild(QLineEdit, "object.color")
+        color.selectAll()
+        QTest.keyClicks(color, "#00ff00")
+        QTest.keyClick(color, Qt.Key.Key_Return)
+        green = viewport.grabFramebuffer().pixelColor(center_x, center_y)
+        assert block.color.hex == "#00ff00"
+        assert green.green() > blue.green()
+        viewer.run_action("viewer.undo")
+        assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == blue
+        viewer.run_action("viewer.redo")
+        assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == green
+
+        visible = window.findChild(QCheckBox, "object.show")
+        visible.click()
+        assert block.show is False
+        assert viewer.selected_object_guid == block.guid
+        assert viewport.grabFramebuffer().pixelColor(center_x, center_y) != green
+        viewer.run_action("viewer.undo")
+        assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == green
 
         viewer.select_object(None)
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().center())

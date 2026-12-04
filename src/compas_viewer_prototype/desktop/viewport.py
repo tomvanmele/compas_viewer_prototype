@@ -47,7 +47,7 @@ class Viewport(QOpenGLWidget):
 
     """
 
-    object_picked = Signal(object)
+    object_picked = Signal(object, bool)
 
     def __init__(self, drawing: SceneDrawing, config: "ViewportConfig") -> None:
         super().__init__()
@@ -57,7 +57,7 @@ class Viewport(QOpenGLWidget):
         self._background = config.background
         self._theme = LIGHT_THEME
         self._show_grid = config.show_grid
-        self._selected: UUID | None = None
+        self._selected: frozenset[UUID] = frozenset()
         self._renderer: OpenGLRenderer | None = None
         self._last_position: QPointF | None = None
         self.set_drawing(drawing)
@@ -86,9 +86,9 @@ class Viewport(QOpenGLWidget):
         self._upload_pending = True
         self.update()
 
-    def set_selected(self, guid: UUID | None) -> None:
-        """Highlight the selected scene object."""
-        self._selected = guid
+    def set_selected(self, guids: tuple[UUID, ...]) -> None:
+        """Highlight the selected scene objects."""
+        self._selected = frozenset(guids)
         self.update()
 
     def toggle_grid(self) -> None:
@@ -111,13 +111,13 @@ class Viewport(QOpenGLWidget):
             self._upload_pending = False
         ratio = self.devicePixelRatioF()
         width, height = self.width(), self.height()
-        span = self._drawing.ranges.get(self._selected) if self._selected is not None else None
+        spans = tuple(span for guid, span in self._drawing.ranges.items() if guid in self._selected)
         renderer.draw(
             self._camera.matrix(width, height),
             round(width * ratio),
             round(height * ratio),
             self._background if self._background is not None else self._theme.background,
-            highlight=(span, self._theme.selection) if span is not None else None,
+            highlight=(spans, self._theme.selection) if spans else None,
         )
 
     def release_renderer(self) -> None:
@@ -158,7 +158,7 @@ class Viewport(QOpenGLWidget):
             position = event.position()
             width, height = self.width(), self.height()
             guid = self._drawing.pick(self._camera.matrix(width, height), position.x(), position.y(), width, height)
-            self.object_picked.emit(guid)
+            self.object_picked.emit(guid, bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier))
             event.accept()
         else:
             super().mouseReleaseEvent(event)

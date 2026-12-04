@@ -7,7 +7,7 @@ A separate, small desktop project for trying an extensible Viewer architecture. 
 Use Python 3.12 or newer in an environment with a working desktop OpenGL driver.
 
 ```sh
-python -m pip install -e '.[dev]'
+python -m pip install -e ../compas -e '.[dev]'
 python -m compas_viewer_prototype
 python -m compas_viewer_prototype --bare
 python -m compas_viewer_prototype path/to/model.compasscene
@@ -25,6 +25,12 @@ python -m pytest
 | Click a mesh or Scene row | Select and highlight the mesh |
 
 Keyboard navigation works while the viewport has focus. The standard profile adds a View menu, a navigation toolbar, and an editable scene list. Double-click an object name to rename it. Undo and Redo are in the Edit menu. The masonry example supplies its own layout with a wall inventory and a Wall Elevation action and reuses the standard Fit Scene action. It uses sample blocks to demonstrate the UI extension API.
+
+## Edit object settings
+
+Select one or more objects in the Scene list to edit their name, visibility, and base color in **Object Settings** below it. Use Shift-click in the viewport to add or remove objects from the selection. When selected objects have different values, the panel shows a mixed value. A change applies to the selection in one Undo/Redo step.
+
+Visibility and base color use the editable attributes declared by the sibling COMPAS Core checkout.
 
 ## Configure and save
 

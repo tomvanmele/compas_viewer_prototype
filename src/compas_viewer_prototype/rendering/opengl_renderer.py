@@ -65,7 +65,7 @@ class OpenGLRenderer:
         height: int,
         background: RGB,
         *,
-        highlight: tuple[range, RGB] | None = None,
+        highlight: tuple[tuple[range, ...], RGB] | None = None,
     ) -> None:
         """Draw scene triangles and the independent line guides."""
         GL.glViewport(0, 0, width, height)
@@ -76,16 +76,17 @@ class OpenGLRenderer:
         GL.glBindVertexArray(self._array)
         GL.glUniform1i(self._guide_uniform, False)
         GL.glUniform1i(self._selected_uniform, False)
-        if highlight is None:
-            GL.glDrawArrays(GL.GL_TRIANGLES, 0, self._count)
-        else:
-            highlighted, selection_color = highlight
-            GL.glDrawArrays(GL.GL_TRIANGLES, 0, highlighted.start)
+        start = 0
+        if highlight is not None:
+            spans, selection_color = highlight
             GL.glUniform3f(self._selection_color, *selection_color)
-            GL.glUniform1i(self._selected_uniform, True)
-            GL.glDrawArrays(GL.GL_TRIANGLES, highlighted.start, len(highlighted))
-            GL.glUniform1i(self._selected_uniform, False)
-            GL.glDrawArrays(GL.GL_TRIANGLES, highlighted.stop, self._count - highlighted.stop)
+            for span in spans:
+                GL.glDrawArrays(GL.GL_TRIANGLES, start, span.start - start)
+                GL.glUniform1i(self._selected_uniform, True)
+                GL.glDrawArrays(GL.GL_TRIANGLES, span.start, len(span))
+                GL.glUniform1i(self._selected_uniform, False)
+                start = span.stop
+        GL.glDrawArrays(GL.GL_TRIANGLES, start, self._count - start)
 
         if self._guide_count:
             GL.glUniform1i(self._guide_uniform, True)

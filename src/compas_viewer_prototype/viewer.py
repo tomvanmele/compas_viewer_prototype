@@ -57,7 +57,7 @@ class Viewer:
             extension.register(registry)
         layout = registry.resolve_layout()
         self.editor = DocumentEditor(document)
-        self._selected_object_guid: UUID | None = None
+        self._selected_object_guids: tuple[UUID, ...] = ()
         self._scene_renderer = registry.scene_renderer
         self._presenter = ScenePresenter(document, self._scene_renderer)
 
@@ -75,7 +75,7 @@ class Viewer:
             raise TypeError("Viewer needs a Qt GUI application.")
         self._app = app
         self._viewport = Viewport(self._presenter.drawing, self.config.viewport)
-        self._viewport.object_picked.connect(self.select_object)
+        self._viewport.object_picked.connect(self._pick_object)
         self._actions = dict(registry.actions)
         self._window = ViewerWindow(self._viewport, layout.title, self.config.window, self.config.appearance)
         self._unsubscribe_editor = self.editor.subscribe(self._document_changed)
@@ -98,22 +98,32 @@ class Viewer:
 
     @property
     def selection_changed(self) -> "SignalInstance":
-        """Signal emitted when the selected scene-object GUID changes."""
+        """Signal emitted when the selected scene-object GUIDs change."""
         return self._window.selection_changed
 
     @property
+    def selected_object_guids(self) -> tuple[UUID, ...]:
+        """The selected scene-object GUIDs in selection order."""
+        return self._selected_object_guids
+
+    @property
     def selected_object_guid(self) -> UUID | None:
-        """The selected scene-object GUID, if any."""
-        return self._selected_object_guid
+        """The first selected scene-object GUID, if any."""
+        return self._selected_object_guids[0] if self._selected_object_guids else None
 
     def select_object(self, guid: UUID | None) -> None:
-        """Select an object in this scene or clear the selection."""
-        if guid == self._selected_object_guid:
+        """Select one object or clear the selection."""
+        self.select_objects((guid,) if guid is not None else ())
+
+    def select_objects(self, guids: Iterable[UUID]) -> None:
+        """Set the selected objects, preserving the supplied order."""
+        selection = tuple(dict.fromkeys(guids))
+        if selection == self._selected_object_guids:
             return
-        if guid is not None:
+        for guid in selection:
             self.scene.object(guid)
-        self._selected_object_guid = guid
-        self._viewport.set_selected(guid)
+        self._selected_object_guids = selection
+        self._viewport.set_selected(selection)
         self.selection_changed.emit()
 
     def toggle_grid(self) -> None:
@@ -163,6 +173,14 @@ class Viewer:
     def _document_changed(self, change: DocumentChange) -> None:
         if self._presenter.refresh(change):
             self._viewport.set_drawing(self._presenter.drawing)
-            if self._selected_object_guid is not None and self._selected_object_guid not in self.scene.object_store:
-                self.select_object(None)
+            self.select_objects(guid for guid in self._selected_object_guids if guid in self.scene.object_store)
         self.scene_refreshed.emit()
+
+    def _pick_object(self, guid: UUID | None, extend: bool) -> None:
+        if not extend:
+            self.select_object(guid)
+        elif guid is not None:
+            if guid in self._selected_object_guids:
+                self.select_objects(selected for selected in self._selected_object_guids if selected != guid)
+            else:
+                self.select_objects((*self._selected_object_guids, guid))

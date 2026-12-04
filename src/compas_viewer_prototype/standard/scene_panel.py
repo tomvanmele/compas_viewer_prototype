@@ -2,11 +2,12 @@
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSignalBlocker, Qt, Slot
-from PySide6.QtWidgets import QListWidget, QListWidgetItem
+from PySide6.QtCore import QItemSelectionModel, QSignalBlocker, Qt, Slot
+from PySide6.QtWidgets import QAbstractItemView, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
 
 from ..editor import RenameObject
 from ..extensions import Panel
+from .object_settings import ObjectSettings
 
 if TYPE_CHECKING:
     from ..viewer import Viewer
@@ -33,7 +34,8 @@ class _SceneList(QListWidget):
         self._viewer = viewer
         viewer.scene_refreshed.connect(self.refresh)
         viewer.selection_changed.connect(self._sync_selection)
-        self.currentItemChanged.connect(self._select)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.itemSelectionChanged.connect(self._select)
         self.itemChanged.connect(self._rename)
         self.refresh()
 
@@ -55,18 +57,22 @@ class _SceneList(QListWidget):
 
     @Slot()
     def _sync_selection(self) -> None:
-        selected = self._viewer.selected_object_guid
-        row = next(
-            (row for row in range(self.count()) if self.item(row).data(Qt.ItemDataRole.UserRole) == selected),
-            -1,
-        )
+        selected = set(self._viewer.selected_object_guids)
+        primary = self._viewer.selected_object_guid
+        current_row = -1
         with QSignalBlocker(self):
-            self.setCurrentRow(row)
+            for row in range(self.count()):
+                item = self.item(row)
+                guid = item.data(Qt.ItemDataRole.UserRole)
+                item.setSelected(guid in selected)
+                if guid == primary:
+                    current_row = row
+            self.setCurrentRow(current_row, QItemSelectionModel.SelectionFlag.NoUpdate)
 
-    @Slot(QListWidgetItem, QListWidgetItem)
-    def _select(self, item: QListWidgetItem | None, previous: QListWidgetItem | None) -> None:
-        guid = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
-        self._viewer.select_object(guid)
+    @Slot()
+    def _select(self) -> None:
+        guids = (item.data(Qt.ItemDataRole.UserRole) for item in self.selectedItems())
+        self._viewer.select_objects(guids)
 
     @Slot(QListWidgetItem)
     def _rename(self, item: QListWidgetItem) -> None:
@@ -74,6 +80,24 @@ class _SceneList(QListWidget):
         self._viewer.editor.execute(RenameObject(guid, item.text()))
 
 
+class _ScenePanel(QWidget):
+    """Place the scene list and object settings together in the sidebar.
+
+    Examples
+    --------
+    >>> scene_panel().title
+    'Scene'
+
+    """
+
+    def __init__(self, viewer: "Viewer") -> None:
+        super().__init__()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(_SceneList(viewer), 1)
+        layout.addWidget(ObjectSettings(viewer))
+
+
 def scene_panel() -> Panel:
-    """Return the stock Scene panel without adding a window layout."""
-    return Panel("viewer.scene", "Scene", _SceneList)
+    """Return the stock Scene panel with its object settings section."""
+    return Panel("viewer.scene", "Scene", _ScenePanel)

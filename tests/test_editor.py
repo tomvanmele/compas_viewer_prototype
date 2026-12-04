@@ -1,10 +1,17 @@
 """Exercise the document command path without Qt or OpenGL."""
 
 import pytest
+from compas.colors import Color
 from compas.geometry import Point
 from compas.scene import Scene
 
-from compas_viewer_prototype.editor import DocumentChange, DocumentEditor, RenameObject, SceneDocument
+from compas_viewer_prototype.editor import (
+    DocumentChange,
+    DocumentEditor,
+    RenameObject,
+    SceneDocument,
+    SetObjectAttribute,
+)
 
 
 def test_rename_is_undoable_and_publishes_only_committed_changes():
@@ -57,3 +64,26 @@ def test_failed_edit_leaves_history_intact():
         editor.execute(RenameObject(scene.guid, "Other object"))
     assert editor.undo()
     assert marker.name == "Marker"
+
+
+def test_batch_attribute_edit_is_atomic_and_restores_each_value():
+    scene = Scene(context="ViewerPrototype")
+    first = scene.add(Point(0, 0, 0), color=Color.red())
+    second = scene.add(Point(1, 0, 0), color=Color.green())
+    editor = DocumentEditor(SceneDocument(scene))
+    command = SetObjectAttribute("color", {first.guid: Color.blue(), second.guid: "invalid"})
+
+    with pytest.raises(ValueError):
+        editor.execute(command)
+    assert first.color == Color.red()
+    assert second.color == Color.green()
+    assert not editor.undo()
+
+    command = SetObjectAttribute("color", {first.guid: Color.blue(), second.guid: Color.blue()})
+    assert editor.execute(command)
+    assert first.color == second.color == Color.blue()
+    assert editor.undo()
+    assert first.color == Color.red()
+    assert second.color == Color.green()
+    assert editor.redo()
+    assert first.color == second.color == Color.blue()

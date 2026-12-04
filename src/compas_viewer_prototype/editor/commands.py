@@ -1,7 +1,9 @@
 """Reversible operations on a scene document."""
 
+from collections.abc import Mapping
+from copy import deepcopy
 from dataclasses import dataclass
-from typing import ClassVar, Protocol
+from typing import Protocol
 from uuid import UUID
 
 from .scene_document import DocumentChange, SceneDocument
@@ -18,8 +20,10 @@ class EditCommand(Protocol):
 
     """
 
-    change: ClassVar[DocumentChange]
-    """The part of the document affected by this edit."""
+    @property
+    def change(self) -> DocumentChange:
+        """The part of the document affected by this edit."""
+        ...
 
     def apply(self, document: SceneDocument) -> "EditCommand | None":
         """Apply the edit. Return the inverse, or None when nothing changes."""
@@ -47,7 +51,11 @@ class RenameObject:
 
     object_guid: UUID
     name: str
-    change: ClassVar[DocumentChange] = DocumentChange.OBJECT_NAME
+
+    @property
+    def change(self) -> DocumentChange:
+        """A rename changes the object name."""
+        return DocumentChange.OBJECT_NAME
 
     def apply(self, document: SceneDocument) -> "RenameObject | None":
         """Rename the object and capture its previous name."""
@@ -55,5 +63,57 @@ class RenameObject:
         if target.name == self.name:
             return None
         previous_name = target.name
-        target.name = self.name
+        target.update_editable_attribute("name", self.name)
         return RenameObject(self.object_guid, previous_name)
+
+
+@dataclass(frozen=True, slots=True)
+class SetObjectAttribute:
+    """Set a Core editable attribute on selected scene objects as one edit.
+
+    Examples
+    --------
+    >>> from compas.geometry import Point
+    >>> from compas.scene import Scene
+    >>> document = SceneDocument(Scene(context="ViewerPrototype"))
+    >>> marker = document.scene.add(Point(0, 0, 0))
+    >>> _ = SetObjectAttribute("name", {marker.guid: "Control point"}).apply(document)
+    >>> marker.name
+    'Control point'
+
+    """
+
+    attribute: str
+    values: Mapping[UUID, object]
+
+    @property
+    def change(self) -> DocumentChange:
+        """Names are metadata. Other editable attributes can affect drawing."""
+        return DocumentChange.OBJECT_NAME if self.attribute == "name" else DocumentChange.SCENE
+
+    def apply(self, document: SceneDocument) -> "SetObjectAttribute | None":
+        """Apply changes atomically and record each object's previous value."""
+        updates = []
+        previous = {}
+        for guid, value in self.values.items():
+            target = document.scene.object(guid)
+            if target.editable_attributes()[self.attribute] is not None:
+                raise ValueError(f"{self.attribute!r} needs a dedicated reversible command.")
+            current = getattr(target, self.attribute)
+            if current != value:
+                previous[guid] = deepcopy(current)
+                updates.append((target, deepcopy(value)))
+
+        if not updates:
+            return None
+
+        applied = []
+        try:
+            for target, value in updates:
+                target.update_editable_attribute(self.attribute, value)
+                applied.append(target)
+        except Exception:
+            for target in reversed(applied):
+                target.update_editable_attribute(self.attribute, previous[target.guid])
+            raise
+        return SetObjectAttribute(self.attribute, previous)
