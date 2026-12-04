@@ -8,6 +8,7 @@ from OpenGL import GL
 from OpenGL.GL.shaders import compileProgram, compileShader
 
 from ..assets import shader_source
+from ..theme import RGB
 
 
 class OpenGLRenderer:
@@ -31,9 +32,13 @@ class OpenGLRenderer:
             validate=False,  # Draw-state validation requires a bound vertex array.
         )
         self._transform = GL.glGetUniformLocation(self._program, "transform")
+        self._guide_uniform = GL.glGetUniformLocation(self._program, "guides")
+        self._selected_uniform = GL.glGetUniformLocation(self._program, "selected")
+        self._selection_color = GL.glGetUniformLocation(self._program, "selection_color")
         self._array = int(GL.glGenVertexArrays(1))
         self._buffer = int(GL.glGenBuffers(1))
         self._count = 0
+        self._guide_count = 0
         GL.glBindVertexArray(self._array)
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self._buffer)
         stride = 6 * np.dtype(np.float32).itemsize
@@ -42,27 +47,51 @@ class OpenGLRenderer:
             GL.glVertexAttribPointer(location, 3, GL.GL_FLOAT, GL.GL_FALSE, stride, c_void_p(offset))
         GL.glBindVertexArray(0)
         GL.glEnable(GL.GL_DEPTH_TEST)
+        GL.glEnable(GL.GL_MULTISAMPLE)
 
-    def upload(self, vertices: NDArray[np.float32]) -> None:
-        """Replace the current mesh data."""
+    def upload(self, vertices: NDArray[np.float32], guides: NDArray[np.float32] | None = None) -> None:
+        """Replace the mesh and viewport guide data."""
         self._count = len(vertices)
+        self._guide_count = 0 if guides is None else len(guides)
+        if guides is not None:
+            vertices = np.concatenate((vertices, guides))
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self._buffer)
         GL.glBufferData(GL.GL_ARRAY_BUFFER, vertices.nbytes, vertices, GL.GL_STATIC_DRAW)
 
     def draw(
-        self, matrix: NDArray[np.float32], width: int, height: int, background: tuple[float, float, float]
+        self,
+        matrix: NDArray[np.float32],
+        width: int,
+        height: int,
+        background: RGB,
+        *,
+        highlight: tuple[range, RGB] | None = None,
     ) -> None:
-        """Clear the framebuffer and draw the current meshes."""
+        """Draw scene triangles and the independent line guides."""
         GL.glViewport(0, 0, width, height)
         GL.glClearColor(*background, 1.0)
         GL.glClear(int(GL.GL_COLOR_BUFFER_BIT) | int(GL.GL_DEPTH_BUFFER_BIT))
-        if self._count:
-            GL.glUseProgram(self._program)
-            GL.glUniformMatrix4fv(self._transform, 1, GL.GL_FALSE, np.ascontiguousarray(matrix.T))
-            GL.glBindVertexArray(self._array)
+        GL.glUseProgram(self._program)
+        GL.glUniformMatrix4fv(self._transform, 1, GL.GL_FALSE, np.ascontiguousarray(matrix.T))
+        GL.glBindVertexArray(self._array)
+        GL.glUniform1i(self._guide_uniform, False)
+        GL.glUniform1i(self._selected_uniform, False)
+        if highlight is None:
             GL.glDrawArrays(GL.GL_TRIANGLES, 0, self._count)
-            GL.glBindVertexArray(0)
-            GL.glUseProgram(0)
+        else:
+            highlighted, selection_color = highlight
+            GL.glDrawArrays(GL.GL_TRIANGLES, 0, highlighted.start)
+            GL.glUniform3f(self._selection_color, *selection_color)
+            GL.glUniform1i(self._selected_uniform, True)
+            GL.glDrawArrays(GL.GL_TRIANGLES, highlighted.start, len(highlighted))
+            GL.glUniform1i(self._selected_uniform, False)
+            GL.glDrawArrays(GL.GL_TRIANGLES, highlighted.stop, self._count - highlighted.stop)
+
+        if self._guide_count:
+            GL.glUniform1i(self._guide_uniform, True)
+            GL.glDrawArrays(GL.GL_LINES, self._count, self._guide_count)
+        GL.glBindVertexArray(0)
+        GL.glUseProgram(0)
 
     def close(self) -> None:
         """Release resources while their context is current."""

@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 
 from .interaction import View
+from .theme import RGB, Appearance
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +24,7 @@ class WindowConfig:
 
 @dataclass(frozen=True, slots=True)
 class ViewportConfig:
-    """Initial camera orientation and viewport background.
+    """Initial camera, background override, grid visibility, and MSAA samples.
 
     Examples
     --------
@@ -35,7 +36,9 @@ class ViewportConfig:
     """
 
     initial_view: View = View.PERSPECTIVE
-    background: tuple[float, float, float] = (0.92, 0.93, 0.94)
+    background: RGB | None = None
+    show_grid: bool = True
+    samples: int = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +55,7 @@ class ViewerConfig:
 
     window: WindowConfig = field(default_factory=WindowConfig)
     viewport: ViewportConfig = field(default_factory=ViewportConfig)
+    appearance: Appearance = "system"
 
 
 __all__ = ["ViewerConfig", "ViewportConfig", "WindowConfig"]

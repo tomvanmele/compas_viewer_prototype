@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from importlib.resources.abc import Traversable
+
     from PySide6.QtWidgets import QWidget
 
     from ..viewer import Viewer
@@ -17,8 +19,9 @@ class Action:
     Examples
     --------
     >>> from compas_viewer_prototype.extensions import ExtensionRegistry
+    >>> from compas_viewer_prototype.assets import icon_resource
     >>> registry = ExtensionRegistry()
-    >>> registry.add_action(Action("app.fit", "Fit Model", lambda viewer: viewer.fit_scene()))
+    >>> registry.add_action(Action("app.fit", "Fit Model", lambda viewer: viewer.fit_scene(), icon_resource("fit")))
     >>> registry.actions["app.fit"].title
     'Fit Model'
 
@@ -27,6 +30,7 @@ class Action:
     id: str
     title: str
     run: Callable[["Viewer"], None]
+    icon: "Traversable | None" = None
 
 
 @dataclass(frozen=True)

@@ -3,20 +3,22 @@
 import numpy as np
 import pytest
 from compas.colors import Color
-from compas.geometry import Point
+from compas.geometry import Box, Point
 from compas.scene import MeshObject, Scene
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QSurfaceFormat
+from OpenGL import GL
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QImage, QPalette, QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDockWidget, QFileDialog, QLabel, QListWidget, QMenuBar, QToolBar
 
-from compas_viewer_prototype import SceneDocument, Viewer, ViewerConfig, ViewportConfig, WindowConfig
+from compas_viewer_prototype import SceneDocument, View, Viewer, ViewerConfig, ViewportConfig, WindowConfig
 from compas_viewer_prototype.desktop.viewport import surface_format
 from compas_viewer_prototype.editor import RenameObject
 from compas_viewer_prototype.extensions import Action, Panel, WindowLayout
 from compas_viewer_prototype.persistence import SceneFileStore
 from compas_viewer_prototype.rendering import MeshRenderer
+from compas_viewer_prototype.theme import DARK_THEME, LIGHT_THEME
 from examples.masonry_viewer import MasonryExtension, MasonryUI, wall
 
 
@@ -51,6 +53,8 @@ def test_default_scene_panel_tracks_editor_and_edit_menu():
     menu_bar = window.findChild(QMenuBar)
     _, edit, view = menu_bar.actions()
     assert toolbar.actions() == view.menu().actions()
+    assert all(not action.icon().isNull() and action.isIconVisibleInMenu() for action in toolbar.actions())
+    assert toolbar.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
     undo, redo = edit.menu().actions()
     undo.trigger()
     assert obj.name == original
@@ -185,18 +189,20 @@ def test_native_viewport_draws_and_changes_view(profile, application):
     window = viewer._window
     viewport = window.findChild(QOpenGLWidget)
     window.show()
+    window.raise_()
+    window.activateWindow()
     try:
         assert QTest.qWaitForWindowExposed(window, 4000)
-        before = _pixels(viewport.grabFramebuffer())
-        assert _shows_clay(before)
-        np.testing.assert_allclose(before[0, :3], np.array(background) * 255, atol=1)
-        for _ in range(5):
+        for _ in range(10):
             QTest.qWait(100)
             image = window.screen().grabWindow(window.winId()).toImage()
             if not image.isNull() and _shows_clay(_pixels(image)):
                 break
         else:
             pytest.fail("The composed window does not show the rendered wall.")
+        before = _pixels(viewport.grabFramebuffer())
+        assert _shows_clay(before)
+        assert np.any(np.all(np.abs(before[:, :3] - np.array(background) * 255) <= 1, axis=1))
 
         if profile == "bare":
             assert window.findChild(QToolBar) is None
@@ -209,5 +215,61 @@ def test_native_viewport_draws_and_changes_view(profile, application):
         after = _pixels(viewport.grabFramebuffer())
         assert _shows_clay(after)
         assert np.count_nonzero(before != after) > 1000
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize(("appearance", "theme"), [("light", LIGHT_THEME), ("dark", DARK_THEME)], ids=["light", "dark"])
+def test_native_selection_grid_theme_and_multisampling(application, appearance, theme):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene(context="ViewerPrototype")
+    block = scene.add(Box(1, 1, 1).to_tessellation().to_mesh(), color="ff0000")
+    viewer = Viewer(
+        SceneDocument(scene),
+        config=ViewerConfig(appearance=appearance, viewport=ViewportConfig(initial_view=View.TOP)),
+    )
+    window = viewer.window
+    viewport = window.findChild(QOpenGLWidget)
+    panel = window.findChild(QListWidget)
+    window.show()
+    window.raise_()
+    window.activateWindow()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        assert window.palette().color(QPalette.ColorRole.Window).name() == theme.window.lower()
+        image = viewport.grabFramebuffer()
+        assert np.any(np.all(np.abs(_pixels(image)[:, :3] - np.array(theme.background) * 255) <= 1, axis=1))
+        center_x, center_y = image.width() // 2, image.height() // 2
+        red = image.pixelColor(center_x, center_y)
+        assert red.red() > red.blue()
+
+        viewport.makeCurrent()
+        try:
+            assert int(GL.glGetIntegerv(GL.GL_SAMPLES)) > 1
+            assert GL.glIsEnabled(GL.GL_MULTISAMPLE)
+        finally:
+            viewport.doneCurrent()
+
+        row_center = panel.visualItemRect(panel.item(0)).center()
+        QTest.mouseClick(panel.viewport(), Qt.MouseButton.LeftButton, pos=row_center)
+        assert viewer.selected_object_guid == block.guid
+        blue = viewport.grabFramebuffer().pixelColor(center_x, center_y)
+        assert blue.blue() > blue.red()
+        assert block.color.rgb == (1.0, 0.0, 0.0)
+
+        viewer.select_object(None)
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().center())
+        assert viewer.selected_object_guid == block.guid
+        assert panel.currentRow() == 0
+
+        grid = _pixels(viewport.grabFramebuffer())
+        viewer.run_action("viewer.grid")
+        assert np.count_nonzero(grid != _pixels(viewport.grabFramebuffer())) > 500
+
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().topLeft() + QPoint(2, 2))
+        assert viewer.selected_object_guid is None
+        assert panel.currentRow() == -1
     finally:
         window.close()

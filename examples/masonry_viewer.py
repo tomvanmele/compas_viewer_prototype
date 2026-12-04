@@ -6,6 +6,7 @@ from compas.scene import Scene
 from PySide6.QtWidgets import QLabel
 
 from compas_viewer_prototype import SceneDocument, View, Viewer
+from compas_viewer_prototype.assets import icon_resource
 from compas_viewer_prototype.extensions import Action, ExtensionRegistry, Panel, WindowLayout
 from compas_viewer_prototype.standard import register_view_actions
 
@@ -36,7 +37,7 @@ class MasonryExtension:
     """
 
     def register(self, registry: ExtensionRegistry) -> None:
-        registry.add_action(Action("masonry.elevation", "Wall Elevation", inspect_elevation))
+        registry.add_action(Action("masonry.elevation", "Wall Elevation", inspect_elevation, icon_resource("front")))
         registry.add_panel(Panel("masonry.inventory", "Wall Inventory", inventory))
 
 

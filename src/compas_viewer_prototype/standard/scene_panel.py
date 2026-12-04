@@ -32,6 +32,8 @@ class _SceneList(QListWidget):
         super().__init__()
         self._viewer = viewer
         viewer.scene_refreshed.connect(self.refresh)
+        viewer.selection_changed.connect(self._sync_selection)
+        self.currentItemChanged.connect(self._select)
         self.itemChanged.connect(self._rename)
         self.refresh()
 
@@ -49,6 +51,22 @@ class _SceneList(QListWidget):
 
             while self.count() > len(objects):
                 self.takeItem(self.count() - 1)
+        self._sync_selection()
+
+    @Slot()
+    def _sync_selection(self) -> None:
+        selected = self._viewer.selected_object_guid
+        row = next(
+            (row for row in range(self.count()) if self.item(row).data(Qt.ItemDataRole.UserRole) == selected),
+            -1,
+        )
+        with QSignalBlocker(self):
+            self.setCurrentRow(row)
+
+    @Slot(QListWidgetItem, QListWidgetItem)
+    def _select(self, item: QListWidgetItem | None, previous: QListWidgetItem | None) -> None:
+        guid = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+        self._viewer.select_object(guid)
 
     @Slot(QListWidgetItem)
     def _rename(self, item: QListWidgetItem) -> None:

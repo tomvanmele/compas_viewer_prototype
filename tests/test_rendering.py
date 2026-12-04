@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from compas.datastructures import Mesh
 from compas.geometry import Box, Point, Translation
 from compas.scene import MeshObject, Scene
 
@@ -17,7 +18,7 @@ def test_mesh_conversion_keeps_occurrence_placement_and_visibility():
     visible.transformation = Translation.from_vector([2, 0, 0])
     scene.add(mesh, show=False)
 
-    vertices = SceneRenderer().draw(scene)
+    vertices = SceneRenderer().draw(scene).vertices
     assert vertices.shape == (72, 6)
     np.testing.assert_allclose(vertices[:36, :3] + [2, 0, 0], vertices[36:, :3])
     assert mesh.number_of_faces() == 12
@@ -41,7 +42,7 @@ def test_dispatch_prefers_specific_registration_and_keeps_it_local():
     mesh = Box(1, 1, 1).to_tessellation().to_mesh()
     wall = WallObject(item=mesh)
     scene.add_object(wall)
-    fallback = SceneRenderer().draw(scene)
+    fallback = SceneRenderer().draw(scene).vertices
 
     def draw_wall(target: WallObject):
         assert target is wall
@@ -51,8 +52,8 @@ def test_dispatch_prefers_specific_registration_and_keeps_it_local():
 
     renderer = SceneRenderer()
     renderer.register(WallObject, draw_wall)
-    np.testing.assert_allclose(renderer.draw(scene)[:, 3:], np.broadcast_to([0, 1, 0], (36, 3)))
-    np.testing.assert_allclose(SceneRenderer().draw(scene), fallback)
+    np.testing.assert_allclose(renderer.draw(scene).vertices[:, 3:], np.broadcast_to([0, 1, 0], (36, 3)))
+    np.testing.assert_allclose(SceneRenderer().draw(scene).vertices, fallback)
 
     with pytest.raises(ValueError, match="Renderer already registered for WallObject"):
         renderer.register(WallObject, draw_wall)
@@ -65,4 +66,17 @@ def test_unsupported_visible_objects_report_the_scene_object_type():
         SceneRenderer().draw(scene)
 
     target.show = False
-    assert SceneRenderer().draw(scene).shape == (0, 6)
+    assert SceneRenderer().draw(scene).vertices.shape == (0, 6)
+
+
+def test_picking_returns_foreground_object_and_ignores_empty_pixels():
+    scene = Scene(context="ViewerPrototype")
+    triangle = Mesh.from_vertices_and_faces([[-0.5, -0.5, 0], [0.5, -0.5, 0], [0, 0.5, 0]], [[0, 1, 2]])
+    scene.add(triangle, name="Back")
+    front = scene.add(triangle, name="Front")
+    front.transformation = Translation.from_vector([0, 0, -0.5])
+    drawing = SceneRenderer().draw(scene)
+    matrix = np.eye(4, dtype=np.float32)
+    assert drawing.pick(matrix, 50, 50, 100, 100) == front.guid
+    assert drawing.pick(matrix, 5, 5, 100, 100) is None
+    assert drawing.pick(matrix, -1, 50, 100, 100) is None

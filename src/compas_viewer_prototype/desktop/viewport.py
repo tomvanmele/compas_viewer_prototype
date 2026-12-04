@@ -1,28 +1,31 @@
 """Host the OpenGL renderer and translate Qt input to camera operations."""
 
 from typing import TYPE_CHECKING
+from uuid import UUID
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
 from ..interaction import Camera, View
+from ..rendering import SceneDrawing
 from ..rendering.opengl_renderer import OpenGLRenderer
+from ..rendering.viewport_helpers import grid_vertices
+from ..theme import LIGHT_THEME, Theme
 
 if TYPE_CHECKING:
-    import numpy as np
-    from numpy.typing import NDArray
     from PySide6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
 
     from ..config import ViewportConfig
 
 
-def surface_format() -> QSurfaceFormat:
+def surface_format(samples: int = 4) -> QSurfaceFormat:
     """Use the same core profile for the viewport and Qt's compositor."""
     fmt = QSurfaceFormat()
     fmt.setVersion(3, 3)
     fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
     fmt.setDepthBufferSize(24)
+    fmt.setSamples(samples)
     return fmt
 
 
@@ -38,36 +41,60 @@ class Viewport(QOpenGLWidget):
     >>> if app is None:
     ...     QSurfaceFormat.setDefaultFormat(surface_format())
     ...     app = QApplication([])
-    >>> viewport = Viewport(np.empty((0, 6), dtype=np.float32), ViewportConfig())
+    >>> drawing = SceneDrawing(np.empty((0, 6), dtype=np.float32), {})
+    >>> viewport = Viewport(drawing, ViewportConfig())
     >>> viewport.set_view(View.TOP)
 
     """
 
-    def __init__(self, vertices: "NDArray[np.float32]", config: "ViewportConfig") -> None:
+    object_picked = Signal(object)
+
+    def __init__(self, drawing: SceneDrawing, config: "ViewportConfig") -> None:
         super().__init__()
-        self.setFormat(surface_format())
+        self.setFormat(surface_format(config.samples))
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._camera = Camera(config.initial_view)
         self._background = config.background
+        self._theme = LIGHT_THEME
+        self._show_grid = config.show_grid
+        self._selected: UUID | None = None
         self._renderer: OpenGLRenderer | None = None
         self._last_position: QPointF | None = None
-        self.set_vertices(vertices)
+        self.set_drawing(drawing)
         self.fit_scene()
 
-    def set_vertices(self, vertices: "NDArray[np.float32]") -> None:
+    def set_drawing(self, drawing: SceneDrawing) -> None:
         """Queue new geometry for upload when Qt next paints."""
-        self._vertices = vertices
+        self._drawing = drawing
         self._upload_pending = True
         self.update()
 
     def fit_scene(self) -> None:
         """Frame the current geometry."""
-        self._camera.fit(self._vertices[:, :3])
+        self._camera.fit(self._drawing.vertices[:, :3])
+        self._upload_pending = True
         self.update()
 
     def set_view(self, view: View) -> None:
         """Change the camera orientation."""
         self._camera.set_view(view)
+        self.update()
+
+    def set_theme(self, theme: Theme) -> None:
+        """Update viewport colors while retaining an explicit background override."""
+        self._theme = theme
+        self._upload_pending = True
+        self.update()
+
+    def set_selected(self, guid: UUID | None) -> None:
+        """Highlight the selected scene object."""
+        self._selected = guid
+        self.update()
+
+    def toggle_grid(self) -> None:
+        """Show or hide the world grid and axes."""
+        self._show_grid = not self._show_grid
+        self._upload_pending = True
         self.update()
 
     def initializeGL(self) -> None:
@@ -79,11 +106,19 @@ class Viewport(QOpenGLWidget):
             self._upload_pending = True
         renderer = self._renderer
         if self._upload_pending:
-            renderer.upload(self._vertices)
+            guides = grid_vertices(self._camera.radius, self._theme) if self._show_grid else None
+            renderer.upload(self._drawing.vertices, guides)
             self._upload_pending = False
         ratio = self.devicePixelRatioF()
         width, height = self.width(), self.height()
-        renderer.draw(self._camera.matrix(width, height), round(width * ratio), round(height * ratio), self._background)
+        span = self._drawing.ranges.get(self._selected) if self._selected is not None else None
+        renderer.draw(
+            self._camera.matrix(width, height),
+            round(width * ratio),
+            round(height * ratio),
+            self._background if self._background is not None else self._theme.background,
+            highlight=(span, self._theme.selection) if span is not None else None,
+        )
 
     def release_renderer(self) -> None:
         """Dispose of GPU resources before the Qt surface goes away."""
@@ -118,6 +153,12 @@ class Viewport(QOpenGLWidget):
     def mouseReleaseEvent(self, event: "QMouseEvent") -> None:
         if self._last_position is not None:
             self._last_position = None
+            event.accept()
+        elif event.button() == Qt.MouseButton.LeftButton:
+            position = event.position()
+            width, height = self.width(), self.height()
+            guid = self._drawing.pick(self._camera.matrix(width, height), position.x(), position.y(), width, height)
+            self.object_picked.emit(guid)
             event.accept()
         else:
             super().mouseReleaseEvent(event)

@@ -3,13 +3,18 @@
 from functools import partial
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QCloseEvent
-from PySide6.QtWidgets import QDockWidget, QMainWindow
+from PySide6.QtWidgets import QApplication, QDockWidget, QMainWindow
 
 from ..extensions import ExtensionRegistry, WindowLayout
+from ..theme import Appearance
+from .icons import action_icon
+from .theme import resolve_theme, window_palette
 
 if TYPE_CHECKING:
+    from importlib.resources.abc import Traversable
+
     from ..config import WindowConfig
     from ..viewer import Viewer
     from .viewport import Viewport
@@ -31,13 +36,20 @@ class ViewerWindow(QMainWindow):
     """
 
     scene_refreshed = Signal()
+    selection_changed = Signal()
 
-    def __init__(self, viewport: "Viewport", title: str, config: "WindowConfig") -> None:
+    def __init__(self, viewport: "Viewport", title: str, config: "WindowConfig", appearance: Appearance) -> None:
         super().__init__()
         self._viewport = viewport
+        self._appearance: Appearance = appearance
+        self._action_icons: list[tuple[QAction, Traversable]] = []
         self.setCentralWidget(viewport)
         self.setWindowTitle(title)
         self.resize(config.width, config.height)
+        style_hints = QApplication.styleHints()
+        self._apply_theme(style_hints.colorScheme())
+        if appearance == "system":
+            style_hints.colorSchemeChanged.connect(self._apply_theme)
 
     def build_layout(self, viewer: "Viewer", registry: ExtensionRegistry, layout: WindowLayout) -> None:
         """Mount registered contributions after the Viewer facade is ready."""
@@ -48,12 +60,17 @@ class ViewerWindow(QMainWindow):
             action = QAction(definition.title, self)
             action.triggered.connect(partial(viewer.run_action, key))
             actions[key] = action
+            if definition.icon is not None:
+                self._action_icons.append((action, definition.icon))
+                action.setIconVisibleInMenu(True)
         for definition in layout.menus:
             menu = self.menuBar().addMenu(definition.title)
             for key in definition.actions:
                 menu.addAction(actions[key])
         if layout.toolbar:
             toolbar = self.addToolBar("Tools")
+            toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+            toolbar.setIconSize(QSize(20, 20))
             for key in layout.toolbar:
                 toolbar.addAction(actions[key])
         for panel_id, area in (
@@ -66,6 +83,16 @@ class ViewerWindow(QMainWindow):
                 dock.setObjectName(panel_id)
                 dock.setWidget(panel.create(viewer))
                 self.addDockWidget(area, dock)
+
+        self._apply_theme(QApplication.styleHints().colorScheme())
+
+    @Slot(Qt.ColorScheme)
+    def _apply_theme(self, scheme: Qt.ColorScheme) -> None:
+        theme = resolve_theme(self._appearance, scheme)
+        self.setPalette(window_palette(theme))
+        self._viewport.set_theme(theme)
+        for action, source in self._action_icons:
+            action.setIcon(action_icon(source, theme.text))
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._viewport.release_renderer()

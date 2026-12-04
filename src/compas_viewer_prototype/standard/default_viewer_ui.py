@@ -2,6 +2,7 @@
 
 from typing import TYPE_CHECKING
 
+from ..assets import icon_resource
 from ..extensions import Action, ExtensionRegistry, Menu, WindowLayout
 from ..interaction import View
 from .file_actions import register_file_actions
@@ -14,9 +15,17 @@ if TYPE_CHECKING:
 def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
     """Register camera presets and Fit Scene and return their action IDs."""
     actions = tuple(
-        Action(f"viewer.{view.name.lower()}", view.value, lambda viewer, view=view: viewer.set_view(view))
+        Action(
+            f"viewer.{view.name.lower()}",
+            view.value,
+            lambda viewer, view=view: viewer.set_view(view),
+            icon_resource(view.name.lower()),
+        )
         for view in View
-    ) + (Action("viewer.fit", "Fit Scene", lambda viewer: viewer.fit_scene()),)
+    ) + (
+        Action("viewer.fit", "Fit Scene", lambda viewer: viewer.fit_scene(), icon_resource("fit")),
+        Action("viewer.grid", "Toggle Grid", lambda viewer: viewer.toggle_grid(), icon_resource("grid")),
+    )
     for action in actions:
         registry.add_action(action)
     return tuple(action.id for action in actions)
@@ -37,8 +46,8 @@ class DefaultViewerUI:
     def register(self, registry: ExtensionRegistry) -> None:
         file_actions = register_file_actions(registry)
         view_actions = register_view_actions(registry)
-        registry.add_action(Action("viewer.undo", "Undo", _undo))
-        registry.add_action(Action("viewer.redo", "Redo", _redo))
+        registry.add_action(Action("viewer.undo", "Undo", _undo, icon_resource("undo")))
+        registry.add_action(Action("viewer.redo", "Redo", _redo, icon_resource("redo")))
         registry.add_panel(scene_panel())
         registry.set_layout(
             WindowLayout(

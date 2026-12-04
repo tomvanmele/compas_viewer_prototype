@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
+from ..assets import icon_resource
 from ..extensions import Action, ExtensionRegistry
 
 if TYPE_CHECKING:
@@ -14,8 +15,8 @@ if TYPE_CHECKING:
 def register_file_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
     """Register the default document actions and return their IDs."""
     actions = (
-        Action("viewer.open", "Open Scene…", _open_scene),
-        Action("viewer.save_as", "Save Scene As…", _save_scene_as),
+        Action("viewer.open", "Open Scene…", _open_scene, icon_resource("open")),
+        Action("viewer.save_as", "Save Scene As…", _save_scene_as, icon_resource("save")),
     )
     for action in actions:
         registry.add_action(action)

@@ -8,6 +8,7 @@ from compas.scene import MeshObject, Scene, SceneObject
 from numpy.typing import NDArray
 
 from .mesh_renderer import MeshRenderer
+from .scene_drawing import SceneDrawing
 
 
 def _unsupported(target: SceneObject) -> NDArray[np.float32]:
@@ -26,7 +27,7 @@ class SceneRenderer:
     >>> renderer.register(WallObject, MeshRenderer.draw)
     >>> scene = Scene(context="ViewerPrototype")
     >>> _ = scene.add_object(WallObject(item=Box(1, 1, 1).to_tessellation().to_mesh()))
-    >>> renderer.draw(scene).shape
+    >>> renderer.draw(scene).vertices.shape
     (36, 6)
 
     """
@@ -41,9 +42,22 @@ class SceneRenderer:
             raise ValueError(f"Renderer already registered for {scene_object_type.__name__}.")
         self._draw.register(scene_object_type, draw)
 
-    def draw(self, scene: Scene) -> NDArray[np.float32]:
-        """Build world-space triangles with position and RGB in each row."""
-        batches = [
-            self._draw(obj) for obj in scene.objects if obj.show and all(parent.show for parent in obj.ancestors)
-        ]
-        return np.concatenate(batches) if batches else np.empty((0, 6), dtype=np.float32)
+    def draw(self, scene: Scene) -> SceneDrawing:
+        """Build world-space triangles and retain the owning object GUIDs."""
+        batches = []
+        ranges = {}
+        start = 0
+        for obj in scene.objects:
+            if not obj.show or any(not parent.show for parent in obj.ancestors):
+                continue
+            rows = self._draw(obj)
+            if rows.dtype != np.float32:
+                raise TypeError(f"Renderer for {obj.name!r} must return float32 triangle data.")
+            if rows.shape != (len(rows), 6) or len(rows) % 3:
+                raise ValueError(f"Renderer for {obj.name!r} must return complete triangles with XYZ and RGB.")
+            if len(rows):
+                batches.append(rows)
+                ranges[obj.guid] = range(start, start + len(rows))
+                start += len(rows)
+        vertices = np.concatenate(batches) if batches else np.empty((0, 6), dtype=np.float32)
+        return SceneDrawing(vertices, ranges)

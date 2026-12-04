@@ -22,12 +22,13 @@ python -m pytest
 | Scroll | Zoom |
 | 1, 2, 3, 4 | Perspective, Top, Front, Right |
 | H | Fit Scene |
+| Click a mesh or Scene row | Select and highlight the mesh |
 
 Keyboard navigation works while the viewport has focus. The standard profile adds a View menu, a navigation toolbar, and an editable scene list. Double-click an object name to rename it. Undo and Redo are in the Edit menu. The masonry example supplies its own layout with a wall inventory and a Wall Elevation action and reuses the standard Fit Scene action. It uses sample blocks to demonstrate the UI extension API.
 
 ## Configure and save
 
-Pass a `ViewerConfig` to set the initial window size, view, and viewport background. The standard File menu opens and saves `.compasscene` files. These files contain the Core scene description and its bound items. Custom apps can supply their own `DocumentStore` to the Viewer constructor.
+Pass a `ViewerConfig` to set the initial window size and appearance (`system`, `light`, or `dark`). `ViewportConfig` sets the initial view, optional background override, grid visibility, and multisampling count (four samples by default). The standard File menu opens and saves `.compasscene` files. These files contain the Core scene description and its bound items. Custom apps can supply their own `DocumentStore` to the Viewer constructor.
 
 ## Verify the baseline
 

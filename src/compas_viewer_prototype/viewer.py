@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from compas.scene import Scene
 
@@ -56,6 +57,7 @@ class Viewer:
             extension.register(registry)
         layout = registry.resolve_layout()
         self.editor = DocumentEditor(document)
+        self._selected_object_guid: UUID | None = None
         self._scene_renderer = registry.scene_renderer
         self._presenter = ScenePresenter(document, self._scene_renderer)
 
@@ -67,14 +69,15 @@ class Viewer:
 
         app = QApplication.instance()
         if app is None:
-            QSurfaceFormat.setDefaultFormat(surface_format())
+            QSurfaceFormat.setDefaultFormat(surface_format(self.config.viewport.samples))
             app = QApplication([])
         if not isinstance(app, QApplication):
             raise TypeError("Viewer needs a Qt GUI application.")
         self._app = app
-        self._viewport = Viewport(self._presenter.vertices, self.config.viewport)
+        self._viewport = Viewport(self._presenter.drawing, self.config.viewport)
+        self._viewport.object_picked.connect(self.select_object)
         self._actions = dict(registry.actions)
-        self._window = ViewerWindow(self._viewport, layout.title, self.config.window)
+        self._window = ViewerWindow(self._viewport, layout.title, self.config.window, self.config.appearance)
         self._unsubscribe_editor = self.editor.subscribe(self._document_changed)
         self._window.build_layout(self, registry, layout)
 
@@ -93,6 +96,30 @@ class Viewer:
         """Signal emitted after Viewer has applied a document change."""
         return self._window.scene_refreshed
 
+    @property
+    def selection_changed(self) -> "SignalInstance":
+        """Signal emitted when the selected scene-object GUID changes."""
+        return self._window.selection_changed
+
+    @property
+    def selected_object_guid(self) -> UUID | None:
+        """The selected scene-object GUID, if any."""
+        return self._selected_object_guid
+
+    def select_object(self, guid: UUID | None) -> None:
+        """Select an object in this scene or clear the selection."""
+        if guid == self._selected_object_guid:
+            return
+        if guid is not None:
+            self.scene.object(guid)
+        self._selected_object_guid = guid
+        self._viewport.set_selected(guid)
+        self.selection_changed.emit()
+
+    def toggle_grid(self) -> None:
+        """Show or hide the viewport grid and axes."""
+        self._viewport.toggle_grid()
+
     def open_document(self, path: Path) -> None:
         """Open a file and present it as a new working document."""
         document = self.store.load(path)
@@ -101,7 +128,8 @@ class Viewer:
         self.editor = DocumentEditor(document)
         self._unsubscribe_editor = self.editor.subscribe(self._document_changed)
         self._presenter = presenter
-        self._viewport.set_vertices(presenter.vertices)
+        self._viewport.set_drawing(presenter.drawing)
+        self.select_object(None)
         self.fit_scene()
         self.scene_refreshed.emit()
 
@@ -134,5 +162,7 @@ class Viewer:
 
     def _document_changed(self, change: DocumentChange) -> None:
         if self._presenter.refresh(change):
-            self._viewport.set_vertices(self._presenter.vertices)
+            self._viewport.set_drawing(self._presenter.drawing)
+            if self._selected_object_guid is not None and self._selected_object_guid not in self.scene.object_store:
+                self.select_object(None)
         self.scene_refreshed.emit()
