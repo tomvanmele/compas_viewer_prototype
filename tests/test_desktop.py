@@ -6,7 +6,7 @@ from compas.colors import Color
 from compas.geometry import Box, Point
 from compas.scene import MeshObject, Scene
 from OpenGL import GL
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QPalette, QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtTest import QTest
@@ -456,6 +456,24 @@ def test_native_scene_sidebar_width_split_and_scroll(application):
 def _menu_action(viewer, menu_name, action_name):
     menu = next(action.menu() for action in viewer.window.menuBar().actions() if action.text() == menu_name)
     return next(action for action in menu.actions() if action.text() == action_name)
+
+
+def test_theme_switch_updates_toolbar_and_native_menu_icons():
+    viewer = Viewer(SceneDocument(wall()), config=ViewerConfig(appearance="light"))
+    toolbar = viewer.window.findChild(QToolBar)
+    toolbar_action = toolbar.actions()[0]
+    menu_action = _menu_action(viewer, "File", "Open Document…")
+    try:
+        for appearance, theme in (("light", LIGHT_THEME), ("dark", DARK_THEME), ("light", LIGHT_THEME)):
+            viewer.set_appearance(appearance)
+            color = QColor(theme.text).getRgb()
+            for action in (toolbar_action, menu_action):
+                icon = action.icon()
+                assert icon.isMask()
+                pixels = _pixels(icon.pixmap(QSize(20, 20), 2.0).toImage())
+                assert np.any(np.all(pixels == color, axis=1))
+    finally:
+        viewer.window.close()
 
 
 def test_document_actions_save_and_confirm_replacement(tmp_path, monkeypatch):

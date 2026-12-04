@@ -8,8 +8,15 @@ from PySide6.QtSvg import QSvgRenderer
 
 
 def action_icon(source: Traversable, foreground: str) -> QIcon:
-    """Render an SVG using the window theme's foreground for currentColor."""
-    data = source.read_bytes().replace(b"currentColor", foreground.encode("ascii"))
+    """Render an action SVG with the window foreground.
+
+    SVGs using `currentColor` are symbolic. Native menus can tint them
+    against their own background.
+
+    """
+    data = source.read_bytes()
+    symbolic = b"currentColor" in data
+    data = data.replace(b"currentColor", foreground.encode("ascii"))
     svg = QSvgRenderer(QByteArray(data))
     icon = QIcon()
     for ratio in (1, 2):
@@ -22,4 +29,5 @@ def action_icon(source: Traversable, foreground: str) -> QIcon:
             painter.end()
         pixmap.setDevicePixelRatio(ratio)
         icon.addPixmap(pixmap)
+    icon.setIsMask(symbolic)
     return icon
