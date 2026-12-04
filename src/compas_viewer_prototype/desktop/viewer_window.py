@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QDockWidget, QMainWindow
 from ..extensions import ExtensionRegistry, WindowLayout
 
 if TYPE_CHECKING:
+    from ..config import WindowConfig
     from ..viewer import Viewer
     from .viewport import Viewport
 
@@ -19,12 +20,12 @@ class ViewerWindow(QMainWindow):
 
     scene_refreshed = Signal()
 
-    def __init__(self, viewport: "Viewport", title: str) -> None:
+    def __init__(self, viewport: "Viewport", title: str, config: "WindowConfig") -> None:
         super().__init__()
         self._viewport = viewport
         self.setCentralWidget(viewport)
         self.setWindowTitle(title)
-        self.resize(1000, 650)
+        self.resize(config.width, config.height)
 
     def build_layout(self, viewer: "Viewer", registry: ExtensionRegistry, layout: WindowLayout) -> None:
         """Mount registered contributions after the Viewer facade is ready."""

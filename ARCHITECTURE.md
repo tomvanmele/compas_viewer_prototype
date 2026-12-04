@@ -6,14 +6,17 @@
 2. The base Viewer displays a COMPAS Core Scene and provides camera navigation. An application chooses the controls and their placement.
 3. The bundled standard UI is an extension. It uses the same registration and layout API as the masonry example. Passing no extension argument loads the standard UI. Passing an empty collection builds the bare viewport. Supplying a collection builds from those contributions.
 4. Core owns the scene hierarchy, bindings, placement, and authored appearance. The Viewer converts scene data to graphics resources. If a future slice exposes a poor fit in Core's scene-object contract, changing Core is an available design option. Evaluate that change at the Core boundary and update the affected tests and examples with it.
-5. Add packages when they have work to do. This slice deliberately includes one scene converter and one graphics backend. It provides the smallest example that exercises scene display, navigation, and application composition.
+5. Add packages when they have work to do. Each package has a role in the running Viewer. Keep the first implementation of each boundary small, then extend it in place.
 
 ## What lives where
 
 | Code | Responsibility |
 | --- | --- |
 | `viewer.py` | Public Viewer and assembly point. Collects extensions and connects the document editor and scene presenter to the Qt host. |
+| `config.py` | Startup configuration for the window and viewport. |
+| `assets/` | Runtime resources packaged with Viewer, including the built-in GLSL shaders. |
 | `editor/` | Working document, reversible commands, undo and redo, and document change notifications. |
+| `persistence/` | File adapter for opening and saving working scene documents. |
 | `extensions/` | Public UI and rendering contributions, setup-time registry, and layout definitions. One registry and one layout per Viewer. |
 | `desktop/` | Qt window and viewport. The window turns action and panel definitions into Qt controls. The viewport translates input and owns the OpenGL context. |
 | `interaction/` | Camera state, projection, and navigation math. |
@@ -37,21 +40,31 @@ Layouts can reuse the stock `scene_panel()` and `register_view_actions()` indepe
 
 ## Scene-object and renderer pairing
 
-Core pairs an item with its scene object, for example a `Mesh` with a `MeshObject`. The Viewer pairs the scene object with a drawing implementation. `rendering/scene_renderer.py` registers `MeshObject → MeshRenderer.draw` and chooses the most specific registered type for each visible object. `rendering/mesh.py` prepares the mesh's position and color data. `OpenGLRenderer` draws those triangle rows.
+Core pairs an item with its scene object, for example a `Mesh` with a `MeshObject`. The Viewer pairs the scene object with a drawing implementation. `rendering/scene_renderer.py` registers `MeshObject → MeshRenderer.draw` and chooses the most specific registered type for each visible object. `rendering/mesh_renderer.py` prepares the mesh's position and color data. `OpenGLRenderer` draws those triangle rows.
 
 An extension can register its own pairing in `register(registry)` with `registry.scene_renderer.register(WallObject, WallRenderer.draw)`. Each Viewer has its own registrations. Duplicate registrations for the same type raise an error. The current renderer contract returns a float32 array with six columns per triangle vertex, three for world position and three for RGB.
+
+## Configuration, assets, and storage
+
+`ViewerConfig` supplies initial window size, camera orientation, and background. The host and viewport consume their own settings. Layout placement stays with the UI extension. Configuration and camera state belong to the Viewer instance.
+
+`assets/` contains files needed at runtime. `rendering/opengl_renderer.py` reads the shaders through Python package resources so a source checkout and an installed wheel use the same path.
+
+`editor/document_store.py` defines `DocumentStore`. `persistence/scene_file_store.py` implements it for `.compasscene` archives. Each archive contains `scene.json` for the reference-only Core scene and `items.json` for its serialized bindings. Opening binds those items by GUID. Saving replaces the archive atomically. The default File actions and Python use the same Viewer document operations. Viewer prepares the new presentation before it switches documents or resets the working edit history.
+
+Name a module after its primary class in snake_case, such as `scene_presenter.py` and `scene_renderer.py`. Use a responsibility name for grouped definitions, such as `config.py` and `contributions.py`. Keep each package's public exports explicit in `__init__.py`.
 
 ## Baseline and review point
 
 Use the bare Viewer, then compare the standard and masonry windows. Check that the extension API reads clearly, that the three layouts share the same viewport behavior, and that the files are easy to find from their responsibilities.
 
-This slice draws visible, bound Core Mesh objects using their placement and a single color per occurrence. It establishes the setup-time extension API and a complete rename, undo, and redo path. Selection, picking, persistence, and masonry calculations can each get their own small implementation once this structure has been reviewed. Keep decisions that change a boundary in this document alongside the code.
+This slice draws visible, bound Core Mesh objects using their placement and a single color per occurrence. It establishes the setup-time extension API and a complete rename, undo, and redo path. Selection, picking, saved revision history, and masonry calculations can each get their own small implementation once this structure has been reviewed. Keep decisions that change a boundary in this document alongside the code.
 
 ## Where later features belong
 
 The target follows Document–View for window composition, Ports and Adapters between the editor and its hosts, and the Command pattern for undoable edits. The rendering boundary follows the usual visualization pipeline from domain data to drawable primitives to a graphics backend.
 
 - Add document edits and shared selection under `editor/`. A Qt control and a Python caller use the same editor operation. A persistence adapter will handle saved revisions alongside the working document's undo history.
-- Put file and revision adapters in `persistence/` when the prototype needs them. Keep Scene item references and their identity in Core.
+- Add revision storage through the document storage boundary. Keep Scene item references and their identity in Core.
 - Put new drawing implementations in `rendering/` and register them by scene-object type. Review the typed Core pairing before adding a Viewer-side workaround.
 - Keep a masonry assessment application separate. Its analysis stays callable from Python. Its Viewer integration contributes actions, panels, and later result visualization through the public extension API.

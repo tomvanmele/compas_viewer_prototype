@@ -10,6 +10,7 @@ Use Python 3.12 or newer in an environment with a working desktop OpenGL driver.
 python -m pip install -e '.[dev]'
 python -m compas_viewer_prototype
 python -m compas_viewer_prototype --bare
+python -m compas_viewer_prototype path/to/model.compasscene
 python examples/masonry_viewer.py
 python -m pytest
 ```
@@ -23,6 +24,10 @@ python -m pytest
 | H | Fit Scene |
 
 Keyboard navigation works while the viewport has focus. The standard profile adds a View menu, a navigation toolbar, and an editable scene list. Double-click an object name to rename it. Undo and Redo are in the Edit menu. The masonry example supplies its own layout with a wall inventory and a Wall Elevation action and reuses the standard Fit Scene action. It uses sample blocks to demonstrate the UI extension API.
+
+## Configure and save
+
+Pass a `ViewerConfig` to set the initial window size, view, and viewport background. The standard File menu opens and saves `.compasscene` files. These files contain the Core scene description and its bound items. Custom apps can supply their own `DocumentStore` to the Viewer constructor.
 
 ## Verify the baseline
 

@@ -1,17 +1,21 @@
 """Public Viewer facade and assembly point."""
 
 from collections.abc import Iterable
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from compas.scene import Scene
 
-from .editor import DocumentChange, DocumentEditor, SceneDocument
+from .config import ViewerConfig
+from .editor import DocumentChange, DocumentEditor, DocumentStore, SceneDocument
 from .extensions import ExtensionRegistry, ViewerExtension
 from .interaction import View
+from .persistence import SceneFileStore
 from .rendering import ScenePresenter
 
 if TYPE_CHECKING:
     from PySide6.QtCore import SignalInstance
+    from PySide6.QtWidgets import QMainWindow
 
 
 class Viewer:
@@ -22,7 +26,16 @@ class Viewer:
 
     """
 
-    def __init__(self, document: SceneDocument, *, extensions: Iterable[ViewerExtension] | None = None) -> None:
+    def __init__(
+        self,
+        document: SceneDocument,
+        *,
+        config: ViewerConfig | None = None,
+        store: DocumentStore | None = None,
+        extensions: Iterable[ViewerExtension] | None = None,
+    ) -> None:
+        self.config = config if config is not None else ViewerConfig()
+        self.store = store if store is not None else SceneFileStore()
         if extensions is None:
             from .standard import DefaultViewerUI
 
@@ -32,13 +45,14 @@ class Viewer:
             extension.register(registry)
         layout = registry.resolve_layout()
         self.editor = DocumentEditor(document)
-        self._presenter = ScenePresenter(document, registry.scene_renderer)
+        self._scene_renderer = registry.scene_renderer
+        self._presenter = ScenePresenter(document, self._scene_renderer)
 
         from PySide6.QtGui import QSurfaceFormat
         from PySide6.QtWidgets import QApplication
 
+        from .desktop.viewer_window import ViewerWindow
         from .desktop.viewport import Viewport, surface_format
-        from .desktop.window import ViewerWindow
 
         app = QApplication.instance()
         if app is None:
@@ -47,11 +61,16 @@ class Viewer:
         if not isinstance(app, QApplication):
             raise TypeError("Viewer needs a Qt GUI application.")
         self._app = app
-        self._viewport = Viewport(self._presenter.vertices)
+        self._viewport = Viewport(self._presenter.vertices, self.config.viewport)
         self._actions = dict(registry.actions)
-        self._window = ViewerWindow(self._viewport, layout.title)
-        self.editor.subscribe(self._document_changed)
+        self._window = ViewerWindow(self._viewport, layout.title, self.config.window)
+        self._unsubscribe_editor = self.editor.subscribe(self._document_changed)
         self._window.build_layout(self, registry, layout)
+
+    @property
+    def window(self) -> "QMainWindow":
+        """The main window, suitable as the parent for extension dialogs."""
+        return self._window
 
     @property
     def scene(self) -> Scene:
@@ -62,6 +81,22 @@ class Viewer:
     def scene_refreshed(self) -> "SignalInstance":
         """Signal emitted after Viewer has applied a document change."""
         return self._window.scene_refreshed
+
+    def open_document(self, path: Path) -> None:
+        """Open a file and present it as a new working document."""
+        document = self.store.load(path)
+        presenter = ScenePresenter(document, self._scene_renderer)
+        self._unsubscribe_editor()
+        self.editor = DocumentEditor(document)
+        self._unsubscribe_editor = self.editor.subscribe(self._document_changed)
+        self._presenter = presenter
+        self._viewport.set_vertices(presenter.vertices)
+        self.fit_scene()
+        self.scene_refreshed.emit()
+
+    def save_document(self, path: Path) -> None:
+        """Save the current working document without changing its edit history."""
+        self.store.save(self.editor.document, path)
 
     def run_action(self, action_id: str) -> None:
         """Run a registered action, including actions without a UI control."""

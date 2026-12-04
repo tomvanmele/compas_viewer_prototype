@@ -7,7 +7,7 @@ import numpy as np
 from compas.scene import MeshObject, Scene, SceneObject
 from numpy.typing import NDArray
 
-from .mesh import MeshRenderer
+from .mesh_renderer import MeshRenderer
 
 
 def _unsupported(target: SceneObject) -> NDArray[np.float32]:

@@ -3,17 +3,19 @@
 import numpy as np
 import pytest
 from compas.colors import Color
+from compas.geometry import Point
 from compas.scene import MeshObject, Scene
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDockWidget, QLabel, QListWidget, QMenuBar, QToolBar
+from PySide6.QtWidgets import QApplication, QDockWidget, QFileDialog, QLabel, QListWidget, QMenuBar, QToolBar
 
-from compas_viewer_prototype import SceneDocument, Viewer
+from compas_viewer_prototype import SceneDocument, Viewer, ViewerConfig, ViewportConfig, WindowConfig
 from compas_viewer_prototype.desktop.viewport import surface_format
 from compas_viewer_prototype.editor import RenameObject
 from compas_viewer_prototype.extensions import Action, Panel, WindowLayout
+from compas_viewer_prototype.persistence import SceneFileStore
 from compas_viewer_prototype.rendering import MeshRenderer
 from examples.masonry_viewer import MasonryExtension, MasonryUI, wall
 
@@ -47,8 +49,9 @@ def test_default_scene_panel_tracks_editor_and_edit_menu():
 
     toolbar = window.findChild(QToolBar)
     menu_bar = window.findChild(QMenuBar)
-    assert toolbar.actions() == menu_bar.actions()[0].menu().actions()
-    undo, redo = menu_bar.actions()[1].menu().actions()
+    _, edit, view = menu_bar.actions()
+    assert toolbar.actions() == view.menu().actions()
+    undo, redo = edit.menu().actions()
     undo.trigger()
     assert obj.name == original
     assert panel.item(0).text() == original
@@ -122,6 +125,42 @@ def test_example_has_custom_controls_and_reuses_fit_scene():
     window.close()
 
 
+def test_open_action_replaces_document_and_updates_scene_panel(tmp_path, monkeypatch):
+    initial = Scene(name="Initial", context="ViewerPrototype")
+    path = tmp_path / "wall.compasscene"
+    SceneFileStore().save(SceneDocument(wall()), path)
+    config = ViewerConfig(window=WindowConfig(width=900, height=540))
+    viewer = Viewer(SceneDocument(initial), config=config)
+    assert viewer.window.width() == 900
+    assert viewer.window.height() == 540
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args, **kwargs: (str(path), ""))
+    viewer.run_action("viewer.open")
+    assert viewer.window.findChild(QListWidget).count() == 12
+    assert len(viewer.scene.objects) == 12
+
+    previous = viewer.editor
+    unsupported = Scene(context="ViewerPrototype")
+    unsupported.add(Point(0, 0, 0))
+    SceneFileStore().save(SceneDocument(unsupported), path)
+    with pytest.raises(TypeError, match="No renderer"):
+        viewer.open_document(path)
+    assert viewer.editor is previous
+    assert viewer.window.findChild(QListWidget).count() == 12
+
+    saved = tmp_path / "copy.compasscene"
+
+    def choose_save(dialog):
+        assert dialog.defaultSuffix() == "compasscene"
+        return QFileDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(QFileDialog, "exec", choose_save)
+    monkeypatch.setattr(QFileDialog, "selectedFiles", lambda dialog: [str(saved)])
+    viewer.run_action("viewer.save_as")
+    assert len(SceneFileStore().load(saved).scene.objects) == 12
+    viewer.window.close()
+
+
 def _pixels(image):
     assert not image.isNull()
     rgba = image.convertToFormat(QImage.Format.Format_RGBA8888)
@@ -140,7 +179,9 @@ def test_native_viewport_draws_and_changes_view(profile, application):
     scene = wall()
     scene.objects[0].color = Color.from_hex("#DD6622")
     extensions = {"bare": (), "standard": None, "masonry": (MasonryExtension(), MasonryUI())}[profile]
-    viewer = Viewer(SceneDocument(scene), extensions=extensions)
+    background = (0.12, 0.18, 0.32)
+    config = ViewerConfig(viewport=ViewportConfig(background=background))
+    viewer = Viewer(SceneDocument(scene), config=config, extensions=extensions)
     window = viewer._window
     viewport = window.findChild(QOpenGLWidget)
     window.show()
@@ -148,6 +189,7 @@ def test_native_viewport_draws_and_changes_view(profile, application):
         assert QTest.qWaitForWindowExposed(window, 4000)
         before = _pixels(viewport.grabFramebuffer())
         assert _shows_clay(before)
+        np.testing.assert_allclose(before[0, :3], np.array(background) * 255, atol=1)
         for _ in range(5):
             QTest.qWait(100)
             image = window.screen().grabWindow(window.winId()).toImage()

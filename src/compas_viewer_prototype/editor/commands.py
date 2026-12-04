@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import ClassVar, Protocol
 from uuid import UUID
 
-from .document import DocumentChange, SceneDocument
+from .scene_document import DocumentChange, SceneDocument
 
 
 class EditCommand(Protocol):

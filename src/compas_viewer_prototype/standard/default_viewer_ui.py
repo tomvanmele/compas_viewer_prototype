@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from ..extensions import Action, ExtensionRegistry, Menu, WindowLayout
 from ..interaction import View
+from .file_actions import register_file_actions
 from .scene_panel import scene_panel
 
 if TYPE_CHECKING:
@@ -25,13 +26,18 @@ class DefaultViewerUI:
     """Contribute the standard menus, navigation toolbar, and scene list."""
 
     def register(self, registry: ExtensionRegistry) -> None:
+        file_actions = register_file_actions(registry)
         view_actions = register_view_actions(registry)
         registry.add_action(Action("viewer.undo", "Undo", _undo))
         registry.add_action(Action("viewer.redo", "Redo", _redo))
         registry.add_panel(scene_panel())
         registry.set_layout(
             WindowLayout(
-                menus=(Menu("View", view_actions), Menu("Edit", ("viewer.undo", "viewer.redo"))),
+                menus=(
+                    Menu("File", file_actions),
+                    Menu("Edit", ("viewer.undo", "viewer.redo")),
+                    Menu("View", view_actions),
+                ),
                 toolbar=view_actions,
                 right_panel="viewer.scene",
             )

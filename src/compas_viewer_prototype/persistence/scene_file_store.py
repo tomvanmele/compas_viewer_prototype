@@ -1,0 +1,45 @@
+"""Store a Core scene and its independently serialized bindings in one file."""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
+
+from compas.data import Data, DecoderError, json_dumps, json_loads
+from compas.scene import Scene
+
+from ..editor import SceneDocument
+
+
+class SceneFileStore:
+    """Read and write .compasscene archives."""
+
+    suffix = ".compasscene"
+
+    def load(self, path: Path) -> SceneDocument:
+        """Load a scene and bind its stored items by GUID."""
+        try:
+            with ZipFile(path) as archive:
+                scene = json_loads(archive.read("scene.json").decode("utf-8"))
+                items = json_loads(archive.read("items.json").decode("utf-8"))
+        except (BadZipFile, KeyError) as error:
+            raise ValueError(f"Invalid COMPAS scene archive: {path.name}.") from error
+        except DecoderError as error:
+            raise ValueError(f"Could not decode {path.name}: {error}") from error
+        if not isinstance(scene, Scene):
+            raise TypeError("The archive member scene.json must contain a Core Scene.")
+        if not isinstance(items, list) or not all(isinstance(item, Data) for item in items):
+            raise TypeError("The archive member items.json must contain a list of COMPAS Data objects.")
+        scene.bind_many(items)
+        return SceneDocument(scene)
+
+    def save(self, document: SceneDocument, path: Path) -> None:
+        """Atomically replace the file with a scene archive."""
+        scene = document.scene
+        description = json_dumps(scene)
+        bindings = json_dumps(list(scene.item_store.values()))
+        with TemporaryDirectory(dir=path.parent) as directory:
+            staged = Path(directory) / path.name
+            with ZipFile(staged, "w", compression=ZIP_DEFLATED) as archive:
+                archive.writestr("scene.json", description)
+                archive.writestr("items.json", bindings)
+            staged.replace(path)

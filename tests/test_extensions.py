@@ -14,10 +14,11 @@ def test_bare_and_standard_layouts_use_the_same_registry():
     DefaultViewerUI().register(standard)
     layout = standard.resolve_layout()
     assert layout.right_panel == "viewer.scene"
-    view_menu, edit_menu = layout.menus
+    file_menu, edit_menu, view_menu = layout.menus
     assert layout.toolbar == view_menu.actions
+    assert file_menu.actions == ("viewer.open", "viewer.save_as")
     assert edit_menu.actions == ("viewer.undo", "viewer.redo")
-    assert set(standard.actions) == set(view_menu.actions + edit_menu.actions)
+    assert set(standard.actions) == set(file_menu.actions + edit_menu.actions + view_menu.actions)
 
 
 def test_layout_may_precede_its_contributions():

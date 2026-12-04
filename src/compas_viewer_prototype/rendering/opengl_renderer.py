@@ -7,29 +7,7 @@ from numpy.typing import NDArray
 from OpenGL import GL
 from OpenGL.GL.shaders import compileProgram, compileShader
 
-_VERTEX = """#version 330 core
-layout (location = 0) in vec3 position;
-layout (location = 1) in vec3 color;
-uniform mat4 transform;
-out vec3 world_position;
-out vec3 object_color;
-void main() {
-    world_position = position;
-    object_color = color;
-    gl_Position = transform * vec4(position, 1.0);
-}
-"""
-
-_FRAGMENT = """#version 330 core
-in vec3 world_position;
-in vec3 object_color;
-out vec4 fragment_color;
-void main() {
-    vec3 normal = normalize(cross(dFdx(world_position), dFdy(world_position)));
-    float light = 0.55 + 0.45 * abs(dot(normal, normalize(vec3(0.4, -0.5, 1.0))));
-    fragment_color = vec4(light * object_color, 1.0);
-}
-"""
+from ..assets import shader_source
 
 
 class OpenGLRenderer:
@@ -37,8 +15,8 @@ class OpenGLRenderer:
 
     def __init__(self) -> None:
         self._program = compileProgram(
-            compileShader(_VERTEX, GL.GL_VERTEX_SHADER),
-            compileShader(_FRAGMENT, GL.GL_FRAGMENT_SHADER),
+            compileShader(shader_source("mesh.vert"), GL.GL_VERTEX_SHADER),
+            compileShader(shader_source("mesh.frag"), GL.GL_FRAGMENT_SHADER),
             validate=False,  # Draw-state validation requires a bound vertex array.
         )
         self._transform = GL.glGetUniformLocation(self._program, "transform")
@@ -60,10 +38,12 @@ class OpenGLRenderer:
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self._buffer)
         GL.glBufferData(GL.GL_ARRAY_BUFFER, vertices.nbytes, vertices, GL.GL_STATIC_DRAW)
 
-    def draw(self, matrix: NDArray[np.float32], width: int, height: int) -> None:
+    def draw(
+        self, matrix: NDArray[np.float32], width: int, height: int, background: tuple[float, float, float]
+    ) -> None:
         """Clear the framebuffer and draw the current meshes."""
         GL.glViewport(0, 0, width, height)
-        GL.glClearColor(0.92, 0.93, 0.94, 1.0)
+        GL.glClearColor(*background, 1.0)
         GL.glClear(int(GL.GL_COLOR_BUFFER_BIT) | int(GL.GL_DEPTH_BUFFER_BIT))
         if self._count:
             GL.glUseProgram(self._program)

@@ -28,11 +28,11 @@ _HALF_FOV_TAN = tan(radians(20))
 class Camera:
     """Maintain one viewport's orientation, target, and zoom."""
 
-    def __init__(self) -> None:
+    def __init__(self, view: View = View.PERSPECTIVE) -> None:
         self.target = np.zeros(3)
         self.radius = 1.0
         self.distance = 3.6
-        self.set_view(View.PERSPECTIVE)
+        self.set_view(view)
 
     def set_view(self, view: View) -> None:
         """Align the camera with a named view."""

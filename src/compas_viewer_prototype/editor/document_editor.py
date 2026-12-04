@@ -4,7 +4,7 @@ from collections.abc import Callable
 from functools import partial
 
 from .commands import EditCommand
-from .document import DocumentChange, SceneDocument
+from .scene_document import DocumentChange, SceneDocument
 
 
 class DocumentEditor:

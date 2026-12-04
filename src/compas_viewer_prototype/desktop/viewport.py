@@ -7,12 +7,14 @@ from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
 from ..interaction import Camera, View
-from ..rendering.opengl import OpenGLRenderer
+from ..rendering.opengl_renderer import OpenGLRenderer
 
 if TYPE_CHECKING:
     import numpy as np
     from numpy.typing import NDArray
     from PySide6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
+
+    from ..config import ViewportConfig
 
 
 def surface_format() -> QSurfaceFormat:
@@ -27,11 +29,12 @@ def surface_format() -> QSurfaceFormat:
 class Viewport(QOpenGLWidget):
     """Draw mesh data and handle viewport navigation independently of the window layout."""
 
-    def __init__(self, vertices: "NDArray[np.float32]") -> None:
+    def __init__(self, vertices: "NDArray[np.float32]", config: "ViewportConfig") -> None:
         super().__init__()
         self.setFormat(surface_format())
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self._camera = Camera()
+        self._camera = Camera(config.initial_view)
+        self._background = config.background
         self._renderer: OpenGLRenderer | None = None
         self._last_position: QPointF | None = None
         self.set_vertices(vertices)
@@ -66,7 +69,7 @@ class Viewport(QOpenGLWidget):
             self._upload_pending = False
         ratio = self.devicePixelRatioF()
         width, height = self.width(), self.height()
-        renderer.draw(self._camera.matrix(width, height), round(width * ratio), round(height * ratio))
+        renderer.draw(self._camera.matrix(width, height), round(width * ratio), round(height * ratio), self._background)
 
     def release_renderer(self) -> None:
         """Dispose of GPU resources before the Qt surface goes away."""
