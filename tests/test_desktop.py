@@ -449,6 +449,22 @@ def test_native_scene_sidebar_width_split_and_scroll(application):
         QTest.qWait(50)
         assert dock.width() == width
         assert splitter.sizes() == adjusted
+
+        viewport = window.centralWidget()
+        window_width = window.width()
+        target = window.windowHandle()
+        for delta in (-60, 60):
+            divider_width = dock.geometry().left() - viewport.geometry().right() - 1
+            assert divider_width >= 6
+            center = QPoint(dock.geometry().left() - divider_width // 2, viewport.geometry().center().y())
+            end = center + QPoint(delta, 0)
+            previous_width = dock.width()
+            QTest.mouseMove(target, center)
+            QTest.mousePress(target, Qt.MouseButton.LeftButton, pos=center)
+            QTest.mouseMove(target, end)
+            QTest.mouseRelease(target, Qt.MouseButton.LeftButton, pos=end)
+            assert abs(dock.width() - (previous_width - delta)) <= 2
+            assert window.width() == window_width
     finally:
         window.close()
 

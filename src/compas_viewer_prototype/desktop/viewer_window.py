@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QDockWidget, QMainWindow
 from ..extensions import ExtensionRegistry, Sidebar, WindowLayout
 from ..theme import Appearance
 from .icons import action_icon
-from .theme import resolve_theme, window_palette
+from .theme import dock_separator_style, resolve_theme, window_palette
 
 if TYPE_CHECKING:
     from importlib.resources.abc import Traversable
@@ -120,6 +120,8 @@ class ViewerWindow(QMainWindow):
     def _apply_theme(self, scheme: Qt.ColorScheme) -> None:
         theme = resolve_theme(self._appearance, scheme)
         self.setPalette(window_palette(theme))
+        if self._sidebars:
+            self.setStyleSheet(dock_separator_style(theme))
         self._viewport.set_theme(theme)
         for action, source in self._action_icons:
             action.setIcon(action_icon(source, theme.text))

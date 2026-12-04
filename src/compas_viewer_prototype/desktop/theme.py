@@ -30,3 +30,17 @@ def window_palette(theme: Theme) -> QPalette:
     ):
         palette.setColor(role, QColor(color))
     return palette
+
+
+def dock_separator_style(theme: Theme) -> str:
+    """Give Qt's sidebar resize handle a visible hit area and hover state."""
+    return f"""
+        QMainWindow::separator {{
+            width: 7px;
+            height: 7px;
+            background: {theme.divider};
+        }}
+        QMainWindow::separator:hover {{
+            background: {theme.accent};
+        }}
+    """

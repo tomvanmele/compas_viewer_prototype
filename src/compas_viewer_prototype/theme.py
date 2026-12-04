@@ -28,6 +28,7 @@ class Theme:
     x_axis: RGB
     y_axis: RGB
     selection: RGB
+    divider: str = "#8792A1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +84,7 @@ DARK_THEME = Theme(
     x_axis=(0.82, 0.42, 0.44),
     y_axis=(0.38, 0.68, 0.49),
     selection=(0.36, 0.69, 1.0),
+    divider="#718199",
 )
 
 __all__ = ["DARK_THEME", "LIGHT_THEME", "RGB", "Appearance", "Theme", "ViewportColors"]
