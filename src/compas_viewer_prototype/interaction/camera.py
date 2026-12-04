@@ -40,7 +40,9 @@ class Camera:
     Examples
     --------
     >>> camera = Camera(View.TOP)
-    >>> camera.fit(np.array([[-2, -1, 0], [2, 1, 0]], dtype=np.float32))
+    >>> points = np.array([[-2, -1, 0], [2, 1, 0]], dtype=np.float32)
+    >>> camera.fit(points)
+    >>> camera.set_clip_bounds(points)
     >>> camera.matrix(800, 600).shape
     (4, 4)
 
@@ -50,6 +52,7 @@ class Camera:
         self.target = np.zeros(3)
         self.radius = 1.0
         self.distance = 3.6
+        self._clip_bounds = np.empty((0, 2, 3), dtype=np.float64)
         self.set_view(view)
 
     def set_view(self, view: View) -> None:
@@ -71,6 +74,11 @@ class Camera:
             self.radius = 1.0
         self.distance = self.radius * 3.6
 
+    def set_clip_bounds(self, *point_sets: NDArray[np.float32]) -> None:
+        """Set depth bounds for the visible geometry and guides without reframing the view."""
+        bounds = [(points.min(axis=0), points.max(axis=0)) for points in point_sets if len(points)]
+        self._clip_bounds = np.asarray(bounds, dtype=np.float64).reshape(-1, 2, 3)
+
     def orbit(self, dx: float, dy: float) -> None:
         """Rotate about the target using viewport drag distances."""
         self.yaw -= dx * 0.008
@@ -86,7 +94,14 @@ class Camera:
     def zoom(self, steps: float) -> None:
         """Move the camera toward or away from its target."""
         distance = self.distance * exp(-0.15 * float(np.clip(steps, -20, 20)))
-        self.distance = float(np.clip(distance, self.radius * 0.02, self.radius * 1_000))
+        radius = self.radius
+        if len(self._clip_bounds):
+            low = self._clip_bounds[:, 0, :].min(axis=0)
+            high = self._clip_bounds[:, 1, :].max(axis=0)
+            radius = max(radius, float(np.linalg.norm(high - low) / 2))
+        # A smaller visible extent should not snap the current zoom.
+        maximum_distance = max(self.distance, radius * 1_000)
+        self.distance = float(np.clip(distance, self.radius * 0.02, maximum_distance))
 
     def matrix(self, width: int, height: int) -> NDArray[np.float32]:
         """Return the world-to-clip transform."""
@@ -100,8 +115,7 @@ class Camera:
 
         top = self._half_height(width, height)
         side = top * max(1, width) / max(1, height)
-        near = max(self.radius * 0.001, depth - self.radius * 2)
-        far = depth + self.radius * 2
+        near, far = self._depth_range(back, depth, perspective)
         projection = np.zeros((4, 4))
         if perspective:
             projection[0, 0] = depth / side
@@ -124,3 +138,20 @@ class Camera:
 
     def _half_height(self, width: int, height: int) -> float:
         return self.distance * _HALF_FOV_TAN / min(1, max(1, width) / max(1, height))
+
+    def _depth_range(self, back: NDArray[np.float64], depth: float, perspective: bool) -> tuple[float, float]:
+        near, far = depth - 2 * self.radius, depth + 2 * self.radius
+        if len(self._clip_bounds):
+            # Project each bounding box onto the viewing axis, measured from the eye.
+            offsets = (self.target - self._clip_bounds) * back
+            near = depth + float(offsets.min(axis=1).sum(axis=1).min())
+            far = depth + float(offsets.max(axis=1).sum(axis=1).max())
+
+        minimum_near = depth * 0.001
+        margin = max((far - near) * 0.01, minimum_near)
+        near -= margin
+        far += margin
+        if perspective:
+            near = max(near, minimum_near)
+            far = max(far, near + margin)
+        return near, far

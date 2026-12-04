@@ -56,9 +56,9 @@ class Viewport(QOpenGLWidget):
         self._camera = Camera(config.initial_view)
         self._background = config.background
         self._theme = LIGHT_THEME
-        self._show_grid = config.show_grid
         self._grid_spacing = config.grid_spacing
         self._grid_steps = config.grid_steps
+        self._guides = grid_vertices(self._grid_spacing, self._grid_steps, self._theme) if config.show_grid else None
         self._selected: frozenset[UUID] = frozenset()
         self._renderer: OpenGLRenderer | None = None
         self._last_position: QPointF | None = None
@@ -68,6 +68,7 @@ class Viewport(QOpenGLWidget):
     def set_drawing(self, drawing: SceneDrawing) -> None:
         """Queue new geometry for upload when Qt next paints."""
         self._drawing = drawing
+        self._update_clip_bounds()
         self._upload_pending = True
         self.update()
 
@@ -84,6 +85,8 @@ class Viewport(QOpenGLWidget):
     def set_theme(self, theme: Theme) -> None:
         """Update viewport colors while retaining an explicit background override."""
         self._theme = theme
+        if self._guides is not None:
+            self._guides = grid_vertices(self._grid_spacing, self._grid_steps, self._theme)
         self._upload_pending = True
         self.update()
 
@@ -96,7 +99,10 @@ class Viewport(QOpenGLWidget):
 
     def toggle_grid(self) -> None:
         """Show or hide the world grid and axes."""
-        self._show_grid = not self._show_grid
+        self._guides = (
+            grid_vertices(self._grid_spacing, self._grid_steps, self._theme) if self._guides is None else None
+        )
+        self._update_clip_bounds()
         self._upload_pending = True
         self.update()
 
@@ -109,8 +115,7 @@ class Viewport(QOpenGLWidget):
             self._upload_pending = True
         renderer = self._renderer
         if self._upload_pending:
-            guides = grid_vertices(self._grid_spacing, self._grid_steps, self._theme) if self._show_grid else None
-            renderer.upload(self._drawing.vertices, guides)
+            renderer.upload(self._drawing.vertices, self._guides)
             self._upload_pending = False
         ratio = self.devicePixelRatioF()
         width, height = self.width(), self.height()
@@ -188,3 +193,10 @@ class Viewport(QOpenGLWidget):
             super().keyPressEvent(event)
             return
         event.accept()
+
+    def _update_clip_bounds(self) -> None:
+        positions = self._drawing.vertices[:, :3]
+        if self._guides is None:
+            self._camera.set_clip_bounds(positions)
+        else:
+            self._camera.set_clip_bounds(positions, self._guides[:, :3])

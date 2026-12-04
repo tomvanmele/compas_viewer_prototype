@@ -62,7 +62,7 @@ Name a module after its primary class in snake_case, such as `scene_presenter.py
 
 ## Viewport guides, theme, and selection
 
-`rendering/viewport_helpers.py` prepares the XY grid and axes independently of scene drawings. `desktop/viewport.py` controls visibility and gives the guide vertices to OpenGL alongside the scene triangles. Guides are transient. They are outside document storage, fitting, and picking. The default world grid is spaced at one scene unit and extends ten intervals in each X and Y direction. Guide lines depth-test against the scene and draw the axes after the regular grid so grid intersections do not interrupt the axes.
+`rendering/viewport_helpers.py` prepares the XY grid and axes independently of scene drawings. `desktop/viewport.py` controls visibility and gives the guide vertices to OpenGL alongside the scene triangles. Guides are transient. They are outside document storage, fitting, and picking. The default world grid is spaced at one scene unit and extends ten intervals in each X and Y direction. The camera calculates its depth clip planes from the bounds of the current drawing and visible guides. Zoom Extents frames only the scene drawing. Guide lines depth-test against the scene and draw the axes after the regular grid so grid intersections do not interrupt the axes.
 
 `theme.py` defines the shared light and dark colors. The Qt host resolves `ViewerConfig.appearance` and applies the window palette. It passes the same theme to the viewport background, grid, and selection tint. Core scene objects retain their authored colors. A viewport can override its background and request a multisampling count through `ViewportConfig`.
 

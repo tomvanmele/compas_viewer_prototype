@@ -38,6 +38,30 @@ def test_top_view_fits_geometry_in_a_portrait_viewport():
     assert np.max(np.abs(clip[:, :2] / clip[:, 3:])) < 1
 
 
+@pytest.mark.parametrize("view", [View.PERSPECTIVE, View.FRONT])
+@pytest.mark.parametrize(("size", "zoom_events"), [(1.0, 1), (0.002, 3)])
+def test_zoom_out_keeps_the_full_world_grid_in_the_clip_volume(view, size, zoom_events):
+    camera = Camera(view)
+    center = np.array([0, 0, 4])
+    scene = np.array([center - size / 2, center + size / 2], dtype=np.float32)
+    config = ViewportConfig()
+    guides = grid_vertices(config.grid_spacing, config.grid_steps, LIGHT_THEME)[:, :3]
+    camera.fit(scene)
+    fitted_distance = camera.distance
+    camera.set_clip_bounds(scene, guides)
+    np.testing.assert_array_equal(camera.target, center)
+    assert camera.distance == fitted_distance
+
+    for _ in range(zoom_events):
+        camera.zoom(-20)
+
+    positions = np.concatenate((scene, guides))
+    points = np.column_stack((positions, np.ones(len(positions))))
+    clip = points @ camera.matrix(800, 600).T
+    assert np.all(clip[:, 3] > 0)
+    assert np.max(np.abs(clip[:, :3] / clip[:, 3:])) < 1
+
+
 def test_dispatch_prefers_specific_registration_and_keeps_it_local():
     class WallObject(MeshObject):
         pass
