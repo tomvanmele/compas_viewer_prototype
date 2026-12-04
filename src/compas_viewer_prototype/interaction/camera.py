@@ -1,0 +1,108 @@
+"""Camera math shared by mouse, keyboard, and UI actions."""
+
+from enum import StrEnum
+from math import cos, exp, pi, radians, sin, tan
+
+import numpy as np
+from numpy.typing import NDArray
+
+
+class View(StrEnum):
+    """The camera orientations available in the prototype."""
+
+    PERSPECTIVE = "Perspective"
+    TOP = "Top"
+    FRONT = "Front"
+    RIGHT = "Right"
+
+
+_ANGLES = {
+    View.PERSPECTIVE: (-55, 28),
+    View.TOP: (-90, 90),
+    View.FRONT: (-90, 0),
+    View.RIGHT: (0, 0),
+}
+_HALF_FOV_TAN = tan(radians(20))
+
+
+class Camera:
+    """Maintain one viewport's orientation, target, and zoom."""
+
+    def __init__(self) -> None:
+        self.target = np.zeros(3)
+        self.radius = 1.0
+        self.distance = 3.6
+        self.set_view(View.PERSPECTIVE)
+
+    def set_view(self, view: View) -> None:
+        """Align the camera with a named view."""
+        self.view = view
+        yaw, pitch = _ANGLES[view]
+        self.yaw = radians(yaw)
+        self.pitch = radians(pitch)
+
+    def fit(self, points: NDArray[np.float32]) -> None:
+        """Center the visible points and fit a sphere enclosing them."""
+        if len(points):
+            low = points.min(axis=0).astype(float)
+            high = points.max(axis=0).astype(float)
+            self.target = (low + high) / 2
+            self.radius = max(float(np.linalg.norm(high - low) / 2), 1e-6)
+        else:
+            self.target = np.zeros(3)
+            self.radius = 1.0
+        self.distance = self.radius * 3.6
+
+    def orbit(self, dx: float, dy: float) -> None:
+        """Rotate about the target using viewport drag distances."""
+        self.yaw -= dx * 0.008
+        limit = pi / 2 - 0.001
+        self.pitch = float(np.clip(self.pitch + dy * 0.008, -limit, limit))
+
+    def pan(self, dx: float, dy: float, width: int, height: int) -> None:
+        """Translate the target in the screen plane."""
+        right, up, _ = self._axes()
+        units_per_pixel = 2 * self._half_height(width, height) / max(1, height)
+        self.target += units_per_pixel * (dy * up - dx * right)
+
+    def zoom(self, steps: float) -> None:
+        """Move the camera toward or away from its target."""
+        distance = self.distance * exp(-0.15 * float(np.clip(steps, -20, 20)))
+        self.distance = float(np.clip(distance, self.radius * 0.02, self.radius * 1_000))
+
+    def matrix(self, width: int, height: int) -> NDArray[np.float32]:
+        """Return the world-to-clip transform."""
+        right, up, back = self._axes()
+        perspective = self.view == View.PERSPECTIVE
+        depth = self.distance if perspective else self.radius * 3.6
+        eye = self.target + depth * back
+        view = np.eye(4)
+        view[:3, :3] = [right, up, back]
+        view[:3, 3] = -(view[:3, :3] @ eye)
+
+        top = self._half_height(width, height)
+        side = top * max(1, width) / max(1, height)
+        near = max(self.radius * 0.001, depth - self.radius * 2)
+        far = depth + self.radius * 2
+        projection = np.zeros((4, 4))
+        if perspective:
+            projection[0, 0] = depth / side
+            projection[1, 1] = depth / top
+            projection[2, 2] = -(far + near) / (far - near)
+            projection[2, 3] = -2 * far * near / (far - near)
+            projection[3, 2] = -1
+        else:
+            projection[0, 0] = 1 / side
+            projection[1, 1] = 1 / top
+            projection[2, 2] = -2 / (far - near)
+            projection[2, 3] = -(far + near) / (far - near)
+            projection[3, 3] = 1
+        return (projection @ view).astype(np.float32)
+
+    def _axes(self) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+        right = np.array([-sin(self.yaw), cos(self.yaw), 0.0])
+        back = np.array([cos(self.pitch) * cos(self.yaw), cos(self.pitch) * sin(self.yaw), sin(self.pitch)])
+        return right, np.cross(back, right), back
+
+    def _half_height(self, width: int, height: int) -> float:
+        return self.distance * _HALF_FOV_TAN / min(1, max(1, width) / max(1, height))

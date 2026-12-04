@@ -1,0 +1,59 @@
+"""Build a purpose-specific Viewer with a wall inventory and its own layout."""
+
+from compas.colors import Color
+from compas.geometry import Box, Translation
+from compas.scene import Scene
+from PySide6.QtWidgets import QLabel
+
+from compas_viewer_prototype import View, Viewer
+from compas_viewer_prototype.extensions import Action, ExtensionRegistry, Panel, WindowLayout
+
+
+def inspect_elevation(viewer: Viewer) -> None:
+    """Frame the wall in elevation."""
+    viewer.set_view(View.FRONT)
+    viewer.fit_scene()
+
+
+def inventory(viewer: Viewer) -> QLabel:
+    """Build the example app's panel from its input scene."""
+    label = QLabel(f"Mesh blocks in this wall: {len(viewer.scene.objects)}")
+    label.setMargin(12)
+    return label
+
+
+class MasonryExtension:
+    """Contribute the masonry example's controls."""
+
+    def register(self, registry: ExtensionRegistry) -> None:
+        registry.add_action(Action("masonry.elevation", "Wall Elevation", inspect_elevation))
+        registry.add_panel(Panel("masonry.inventory", "Wall Inventory", inventory))
+
+
+class MasonryUI:
+    """Place the example app's contributions around the base viewport."""
+
+    def register(self, registry: ExtensionRegistry) -> None:
+        registry.set_layout(
+            WindowLayout(
+                title="Masonry Viewer Example",
+                toolbar=("masonry.elevation",),
+                left_panel="masonry.inventory",
+            )
+        )
+
+
+def wall() -> Scene:
+    """Make a small wall with shared masonry block geometry."""
+    scene = Scene(context="ViewerPrototype")
+    mesh = Box(0.96, 0.42, 0.44).to_tessellation().to_mesh()
+    colors = (Color.from_hex("#B87960"), Color.from_hex("#9E5945"), Color.from_hex("#C19067"))
+    for row in range(3):
+        for column in range(4):
+            block = scene.add(mesh, name=f"Block {row * 4 + column + 1}", color=colors[(row + column) % len(colors)])
+            block.transformation = Translation.from_vector([column + 0.5 * (row % 2), 0, row * 0.48])
+    return scene
+
+
+if __name__ == "__main__":
+    Viewer(wall(), extensions=(MasonryExtension(), MasonryUI())).show()

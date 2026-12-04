@@ -1,0 +1,57 @@
+"""Build a Qt window from registered contributions and a layout."""
+
+from functools import partial
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QCloseEvent
+from PySide6.QtWidgets import QDockWidget, QMainWindow
+
+from ..extensions import ExtensionRegistry, WindowLayout
+
+if TYPE_CHECKING:
+    from ..viewer import Viewer
+    from .viewport import Viewport
+
+
+class ViewerWindow(QMainWindow):
+    """Host the viewport and contributions belonging to one Viewer."""
+
+    def __init__(
+        self, viewer: "Viewer", viewport: "Viewport", registry: ExtensionRegistry, layout: WindowLayout
+    ) -> None:
+        super().__init__()
+        self._viewport = viewport
+        self.setCentralWidget(viewport)
+        self.setWindowTitle(layout.title)
+        self.resize(1000, 650)
+
+        used_ids = dict.fromkeys((*layout.toolbar, *(key for menu in layout.menus for key in menu.actions)))
+        actions = {}
+        for key in used_ids:
+            definition = registry.actions[key]
+            action = QAction(definition.title, self)
+            action.triggered.connect(partial(definition.run, viewer))
+            actions[key] = action
+        for definition in layout.menus:
+            menu = self.menuBar().addMenu(definition.title)
+            for key in definition.actions:
+                menu.addAction(actions[key])
+        if layout.toolbar:
+            toolbar = self.addToolBar("Tools")
+            for key in layout.toolbar:
+                toolbar.addAction(actions[key])
+        for panel_id, area in (
+            (layout.left_panel, Qt.DockWidgetArea.LeftDockWidgetArea),
+            (layout.right_panel, Qt.DockWidgetArea.RightDockWidgetArea),
+        ):
+            if panel_id is not None:
+                panel = registry.panels[panel_id]
+                dock = QDockWidget(panel.title, self)
+                dock.setObjectName(panel_id)
+                dock.setWidget(panel.create(viewer))
+                self.addDockWidget(area, dock)
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self._viewport.release_renderer()
+        super().closeEvent(event)
