@@ -5,7 +5,7 @@ from compas.geometry import Box, Translation
 from compas.scene import Scene
 from PySide6.QtWidgets import QLabel
 
-from compas_viewer_prototype import View, Viewer
+from compas_viewer_prototype import SceneDocument, View, Viewer
 from compas_viewer_prototype.extensions import Action, ExtensionRegistry, Panel, WindowLayout
 from compas_viewer_prototype.standard import register_view_actions
 
@@ -58,4 +58,4 @@ def wall() -> Scene:
 
 
 if __name__ == "__main__":
-    Viewer(wall(), extensions=(MasonryExtension(), MasonryUI())).show()
+    Viewer(SceneDocument(wall()), extensions=(MasonryExtension(), MasonryUI())).show()

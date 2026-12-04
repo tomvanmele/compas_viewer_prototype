@@ -6,7 +6,7 @@ from compas.colors import Color
 from compas.geometry import Box, Translation
 from compas.scene import Scene
 
-from . import Viewer
+from . import SceneDocument, Viewer
 
 
 def main() -> None:
@@ -20,7 +20,7 @@ def main() -> None:
     scene.add(mesh, name="Blue block", color=Color.from_hex("#3A709C"))
     second = scene.add(mesh, name="Clay block", color=Color.from_hex("#BB7654"))
     second.transformation = Translation.from_vector([1.4, 0.4, 0.3])
-    Viewer(scene, extensions=() if args.bare else None).show()
+    Viewer(SceneDocument(scene), extensions=() if args.bare else None).show()
 
 
 if __name__ == "__main__":

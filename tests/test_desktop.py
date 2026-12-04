@@ -3,16 +3,18 @@
 import numpy as np
 import pytest
 from compas.colors import Color
-from compas.scene import Scene
+from compas.scene import MeshObject, Scene
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDockWidget, QLabel, QListWidget, QMenuBar, QToolBar
 
-from compas_viewer_prototype import Viewer
+from compas_viewer_prototype import SceneDocument, Viewer
 from compas_viewer_prototype.desktop.viewport import surface_format
+from compas_viewer_prototype.editor import RenameObject
 from compas_viewer_prototype.extensions import Action, Panel, WindowLayout
+from compas_viewer_prototype.rendering import MeshRenderer
 from examples.masonry_viewer import MasonryExtension, MasonryUI, wall
 
 
@@ -29,22 +31,30 @@ def application():
         yield app
 
 
-def test_default_scene_panel_updates_after_refresh():
+def test_default_scene_panel_tracks_editor_and_edit_menu():
     scene = wall()
-    viewer = Viewer(scene)
+    viewer = Viewer(SceneDocument(scene))
     window = viewer._window
     panel = window.findChild(QListWidget)
     assert panel.count() == len(scene.objects)
     assert panel.item(0).text() == scene.objects[0].name
 
     obj = scene.objects[0]
-    obj.name = "Renamed block"
-    viewer.refresh_scene()
+    original = obj.name
+    panel.item(0).setText("Renamed block")
+    assert obj.name == "Renamed block"
     assert panel.item(0).text() == "Renamed block"
 
     toolbar = window.findChild(QToolBar)
     menu_bar = window.findChild(QMenuBar)
     assert toolbar.actions() == menu_bar.actions()[0].menu().actions()
+    undo, redo = menu_bar.actions()[1].menu().actions()
+    undo.trigger()
+    assert obj.name == original
+    assert panel.item(0).text() == original
+    redo.trigger()
+    assert obj.name == "Renamed block"
+    assert panel.item(0).text() == "Renamed block"
     window.close()
 
 
@@ -58,7 +68,7 @@ def test_app_can_place_an_action_and_run_it_from_python():
             registry.set_layout(WindowLayout(toolbar=("app.inspect",), left_panel="app.info"))
 
     scene = Scene(name="Custom test", context="ViewerPrototype")
-    viewer = Viewer(scene, extensions=[App()])
+    viewer = Viewer(SceneDocument(scene), extensions=[App()])
     window = viewer._window
     assert window.findChild(QMenuBar) is None
     dock = window.findChild(QDockWidget, "app.info")
@@ -69,12 +79,42 @@ def test_app_can_place_an_action_and_run_it_from_python():
     viewer.run_action("app.inspect")
     assert calls == [viewer, viewer]
     with pytest.raises(KeyError, match="app.inspect"):
-        Viewer(scene, extensions=[]).run_action("app.inspect")
+        Viewer(SceneDocument(scene), extensions=[]).run_action("app.inspect")
     window.close()
 
 
+def test_viewer_uses_extension_renderer_at_startup_and_refresh():
+    class WallObject(MeshObject):
+        pass
+
+    calls = []
+
+    def draw_wall(target: WallObject):
+        calls.append(target.name)
+        return MeshRenderer.draw(target)
+
+    class App:
+        def register(self, registry):
+            registry.scene_renderer.register(WallObject, draw_wall)
+
+    source = wall().objects[0]
+    scene = Scene(context="ViewerPrototype")
+    obj = WallObject(item=source.item, name="Wall")
+    scene.add_object(obj)
+    viewer = Viewer(SceneDocument(scene), extensions=[App()])
+    assert calls == ["Wall"]
+
+    viewer.editor.execute(RenameObject(obj.guid, "Renamed wall"))
+    assert calls == ["Wall"]
+
+    obj.name = "Changed through Core"
+    viewer.refresh_scene()
+    assert calls == ["Wall", "Changed through Core"]
+    viewer._window.close()
+
+
 def test_example_has_custom_controls_and_reuses_fit_scene():
-    viewer = Viewer(wall(), extensions=[MasonryExtension(), MasonryUI()])
+    viewer = Viewer(SceneDocument(wall()), extensions=[MasonryExtension(), MasonryUI()])
     window = viewer._window
     assert [action.text() for action in window.findChild(QToolBar).actions()] == ["Wall Elevation", "Fit Scene"]
     assert [dock.windowTitle() for dock in window.findChildren(QDockWidget)] == ["Wall Inventory"]
@@ -100,7 +140,7 @@ def test_native_viewport_draws_and_changes_view(profile, application):
     scene = wall()
     scene.objects[0].color = Color.from_hex("#DD6622")
     extensions = {"bare": (), "standard": None, "masonry": (MasonryExtension(), MasonryUI())}[profile]
-    viewer = Viewer(scene, extensions=extensions)
+    viewer = Viewer(SceneDocument(scene), extensions=extensions)
     window = viewer._window
     viewport = window.findChild(QOpenGLWidget)
     window.show()

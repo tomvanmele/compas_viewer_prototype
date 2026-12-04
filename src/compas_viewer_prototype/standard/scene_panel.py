@@ -2,9 +2,10 @@
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Slot
-from PySide6.QtWidgets import QAbstractItemView, QListWidget
+from PySide6.QtCore import QSignalBlocker, Qt, Slot
+from PySide6.QtWidgets import QListWidget, QListWidgetItem
 
+from ..editor import RenameObject
 from ..extensions import Panel
 
 if TYPE_CHECKING:
@@ -15,14 +16,29 @@ class _SceneList(QListWidget):
     def __init__(self, viewer: "Viewer") -> None:
         super().__init__()
         self._viewer = viewer
-        self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         viewer.scene_refreshed.connect(self.refresh)
+        self.itemChanged.connect(self._rename)
         self.refresh()
 
     @Slot()
     def refresh(self) -> None:
-        self.clear()
-        self.addItems([obj.name for obj in self._viewer.scene.objects])
+        objects = self._viewer.scene.objects
+        with QSignalBlocker(self):
+            for row, obj in enumerate(objects):
+                item = self.item(row)
+                if item is None:
+                    item = QListWidgetItem(self)
+                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+                item.setData(Qt.ItemDataRole.UserRole, obj.guid)
+                item.setText(obj.name)
+
+            while self.count() > len(objects):
+                self.takeItem(self.count() - 1)
+
+    @Slot(QListWidgetItem)
+    def _rename(self, item: QListWidgetItem) -> None:
+        guid = item.data(Qt.ItemDataRole.UserRole)
+        self._viewer.editor.execute(RenameObject(guid, item.text()))
 
 
 def scene_panel() -> Panel:

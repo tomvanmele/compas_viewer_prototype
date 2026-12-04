@@ -1,8 +1,10 @@
-"""Describe actions, panels, and a window layout before Qt builds the window."""
+"""Collect UI and rendering contributions before Qt builds the window."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
+
+from ..rendering import SceneRenderer
 
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QWidget
@@ -51,6 +53,7 @@ class ExtensionRegistry:
     """Collect the contributions for one Viewer before constructing its UI."""
 
     def __init__(self) -> None:
+        self.scene_renderer = SceneRenderer()
         self.actions: dict[str, Action] = {}
         self.panels: dict[str, Panel] = {}
         self._layout: WindowLayout | None = None

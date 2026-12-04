@@ -1,8 +1,13 @@
 """Assemble the standard UI through the public extension API."""
 
+from typing import TYPE_CHECKING
+
 from ..extensions import Action, ExtensionRegistry, Menu, WindowLayout
 from ..interaction import View
 from .scene_panel import scene_panel
+
+if TYPE_CHECKING:
+    from ..viewer import Viewer
 
 
 def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
@@ -17,15 +22,25 @@ def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
 
 class DefaultViewerUI:
-    """Contribute the standard View menu, toolbar, and scene list."""
+    """Contribute the standard menus, navigation toolbar, and scene list."""
 
     def register(self, registry: ExtensionRegistry) -> None:
         view_actions = register_view_actions(registry)
+        registry.add_action(Action("viewer.undo", "Undo", _undo))
+        registry.add_action(Action("viewer.redo", "Redo", _redo))
         registry.add_panel(scene_panel())
         registry.set_layout(
             WindowLayout(
-                menus=(Menu("View", view_actions),),
+                menus=(Menu("View", view_actions), Menu("Edit", ("viewer.undo", "viewer.redo"))),
                 toolbar=view_actions,
                 right_panel="viewer.scene",
             )
         )
+
+
+def _undo(viewer: "Viewer") -> None:
+    viewer.editor.undo()
+
+
+def _redo(viewer: "Viewer") -> None:
+    viewer.editor.redo()
