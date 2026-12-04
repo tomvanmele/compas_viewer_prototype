@@ -11,7 +11,18 @@ from ..assets import shader_source
 
 
 class OpenGLRenderer:
-    """Own the shader program and buffer of one viewport."""
+    """Own the shader program and buffer of one viewport.
+
+    Create, upload, draw, and close while the owning OpenGL context is current.
+
+    Examples
+    --------
+    >>> renderer = OpenGLRenderer()  # doctest: +SKIP
+    >>> renderer.upload(np.empty((0, 6), dtype=np.float32))  # doctest: +SKIP
+    >>> renderer.draw(np.eye(4, dtype=np.float32), 800, 600, (0.1, 0.2, 0.3))  # doctest: +SKIP
+    >>> renderer.close()  # doctest: +SKIP
+
+    """
 
     def __init__(self) -> None:
         self._program = compileProgram(

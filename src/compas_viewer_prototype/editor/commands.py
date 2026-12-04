@@ -8,7 +8,15 @@ from .scene_document import DocumentChange, SceneDocument
 
 
 class EditCommand(Protocol):
-    """An edit that can return the operation that reverses it."""
+    """An edit that can return the operation that reverses it.
+
+    Examples
+    --------
+    >>> command: EditCommand = RenameObject(UUID(int=1), "North wall")
+    >>> command.change is DocumentChange.OBJECT_NAME
+    True
+
+    """
 
     change: ClassVar[DocumentChange]
     """The part of the document affected by this edit."""
@@ -20,7 +28,22 @@ class EditCommand(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class RenameObject:
-    """Set the name of an occurrence identified by its scene-object GUID."""
+    """Set the name of an occurrence identified by its scene-object GUID.
+
+    Examples
+    --------
+    >>> from compas.geometry import Point
+    >>> from compas.scene import Scene
+    >>> document = SceneDocument(Scene(context="ViewerPrototype"))
+    >>> marker = document.scene.add(Point(0, 0, 0), name="Marker")
+    >>> inverse = RenameObject(marker.guid, "Survey marker").apply(document)
+    >>> marker.name
+    'Survey marker'
+    >>> _ = inverse.apply(document)
+    >>> marker.name
+    'Marker'
+
+    """
 
     object_guid: UUID
     name: str

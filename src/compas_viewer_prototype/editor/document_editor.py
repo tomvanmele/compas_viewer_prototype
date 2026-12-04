@@ -8,7 +8,24 @@ from .scene_document import DocumentChange, SceneDocument
 
 
 class DocumentEditor:
-    """Run edits and keep the undo and redo history for a working document."""
+    """Run edits and keep the undo and redo history for a working document.
+
+    Examples
+    --------
+    >>> from compas.geometry import Point
+    >>> from compas.scene import Scene
+    >>> from compas_viewer_prototype.editor import RenameObject
+    >>> scene = Scene(context="ViewerPrototype")
+    >>> marker = scene.add(Point(0, 0, 0), name="Marker")
+    >>> editor = DocumentEditor(SceneDocument(scene))
+    >>> editor.execute(RenameObject(marker.guid, "Control point"))
+    True
+    >>> editor.undo()
+    True
+    >>> marker.name
+    'Marker'
+
+    """
 
     def __init__(self, document: SceneDocument) -> None:
         self.document = document

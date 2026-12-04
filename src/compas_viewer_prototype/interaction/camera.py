@@ -8,7 +8,16 @@ from numpy.typing import NDArray
 
 
 class View(StrEnum):
-    """The camera orientations available in the prototype."""
+    """The camera orientations available in the prototype.
+
+    Examples
+    --------
+    >>> camera = Camera(View.TOP)
+    >>> camera.set_view(View.FRONT)
+    >>> camera.view.value
+    'Front'
+
+    """
 
     PERSPECTIVE = "Perspective"
     TOP = "Top"
@@ -26,7 +35,16 @@ _HALF_FOV_TAN = tan(radians(20))
 
 
 class Camera:
-    """Maintain one viewport's orientation, target, and zoom."""
+    """Maintain one viewport's orientation, target, and zoom.
+
+    Examples
+    --------
+    >>> camera = Camera(View.TOP)
+    >>> camera.fit(np.array([[-2, -1, 0], [2, 1, 0]], dtype=np.float32))
+    >>> camera.matrix(800, 600).shape
+    (4, 4)
+
+    """
 
     def __init__(self, view: View = View.PERSPECTIVE) -> None:
         self.target = np.zeros(3)

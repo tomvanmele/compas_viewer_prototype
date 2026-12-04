@@ -8,7 +8,19 @@ from .scene_renderer import SceneRenderer
 
 
 class ScenePresenter:
-    """Keep triangle data synchronized with changes to the working scene."""
+    """Keep triangle data synchronized with changes to the working scene.
+
+    Examples
+    --------
+    >>> from compas.scene import Scene
+    >>> document = SceneDocument(Scene(context="ViewerPrototype"))
+    >>> presenter = ScenePresenter(document, SceneRenderer())
+    >>> presenter.vertices.shape
+    (0, 6)
+    >>> presenter.refresh(DocumentChange.OBJECT_NAME)
+    False
+
+    """
 
     def __init__(self, document: SceneDocument, renderer: SceneRenderer) -> None:
         self._document = document

@@ -7,7 +7,16 @@ from .scene_document import SceneDocument
 
 
 class DocumentStore(Protocol):
-    """Read and write documents independently of the desktop."""
+    """Read and write documents independently of the desktop.
+
+    Examples
+    --------
+    >>> from compas_viewer_prototype.persistence import SceneFileStore
+    >>> store: DocumentStore = SceneFileStore()
+    >>> store.suffix
+    '.compasscene'
+
+    """
 
     @property
     def suffix(self) -> str:

@@ -27,7 +27,21 @@ def surface_format() -> QSurfaceFormat:
 
 
 class Viewport(QOpenGLWidget):
-    """Draw mesh data and handle viewport navigation independently of the window layout."""
+    """Draw mesh data and handle viewport navigation independently of the window layout.
+
+    Examples
+    --------
+    >>> from PySide6.QtWidgets import QApplication
+    >>> import numpy as np
+    >>> from compas_viewer_prototype import ViewportConfig
+    >>> app = QApplication.instance()
+    >>> if app is None:
+    ...     QSurfaceFormat.setDefaultFormat(surface_format())
+    ...     app = QApplication([])
+    >>> viewport = Viewport(np.empty((0, 6), dtype=np.float32), ViewportConfig())
+    >>> viewport.set_view(View.TOP)
+
+    """
 
     def __init__(self, vertices: "NDArray[np.float32]", config: "ViewportConfig") -> None:
         super().__init__()

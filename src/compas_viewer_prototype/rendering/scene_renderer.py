@@ -15,7 +15,21 @@ def _unsupported(target: SceneObject) -> NDArray[np.float32]:
 
 
 class SceneRenderer:
-    """Convert a scene to colored triangle rows using per-instance registrations."""
+    """Convert a scene to colored triangle rows using per-instance registrations.
+
+    Examples
+    --------
+    >>> from compas.geometry import Box
+    >>> class WallObject(MeshObject):
+    ...     pass
+    >>> renderer = SceneRenderer()
+    >>> renderer.register(WallObject, MeshRenderer.draw)
+    >>> scene = Scene(context="ViewerPrototype")
+    >>> _ = scene.add_object(WallObject(item=Box(1, 1, 1).to_tessellation().to_mesh()))
+    >>> renderer.draw(scene).shape
+    (36, 6)
+
+    """
 
     def __init__(self) -> None:
         self._draw = singledispatch(_unsupported)

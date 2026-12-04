@@ -8,13 +8,31 @@ from compas.scene import Scene
 
 @dataclass(frozen=True, slots=True)
 class SceneDocument:
-    """The working document's Core scene."""
+    """The working document's Core scene.
+
+    Examples
+    --------
+    >>> scene = Scene(name="Survey", context="ViewerPrototype")
+    >>> document = SceneDocument(scene)
+    >>> document.scene is scene
+    True
+
+    """
 
     scene: Scene
 
 
 class DocumentChange(Enum):
-    """Describe which parts of a document a change affects."""
+    """Describe which parts of a document a change affects.
+
+    Examples
+    --------
+    >>> def needs_new_triangles(change: DocumentChange) -> bool:
+    ...     return change is DocumentChange.SCENE
+    >>> needs_new_triangles(DocumentChange.OBJECT_NAME)
+    False
+
+    """
 
     OBJECT_NAME = auto()
     SCENE = auto()

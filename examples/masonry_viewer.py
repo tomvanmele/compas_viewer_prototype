@@ -24,7 +24,16 @@ def inventory(viewer: Viewer) -> QLabel:
 
 
 class MasonryExtension:
-    """Contribute the masonry example's controls."""
+    """Contribute the masonry example's controls.
+
+    Examples
+    --------
+    >>> registry = ExtensionRegistry()
+    >>> MasonryExtension().register(registry)
+    >>> registry.actions["masonry.elevation"].title
+    'Wall Elevation'
+
+    """
 
     def register(self, registry: ExtensionRegistry) -> None:
         registry.add_action(Action("masonry.elevation", "Wall Elevation", inspect_elevation))
@@ -32,7 +41,17 @@ class MasonryExtension:
 
 
 class MasonryUI:
-    """Place the example app's contributions around the base viewport."""
+    """Place the example app's contributions around the base viewport.
+
+    Examples
+    --------
+    >>> registry = ExtensionRegistry()
+    >>> MasonryExtension().register(registry)
+    >>> MasonryUI().register(registry)
+    >>> registry.resolve_layout().toolbar
+    ('masonry.elevation', 'viewer.fit')
+
+    """
 
     def register(self, registry: ExtensionRegistry) -> None:
         register_view_actions(registry)

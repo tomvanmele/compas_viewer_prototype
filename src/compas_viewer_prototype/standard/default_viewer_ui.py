@@ -23,7 +23,16 @@ def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
 
 class DefaultViewerUI:
-    """Contribute the standard menus, navigation toolbar, and scene list."""
+    """Contribute the standard menus, navigation toolbar, and scene list.
+
+    Examples
+    --------
+    >>> registry = ExtensionRegistry()
+    >>> DefaultViewerUI().register(registry)
+    >>> [menu.title for menu in registry.resolve_layout().menus]
+    ['File', 'Edit', 'View']
+
+    """
 
     def register(self, registry: ExtensionRegistry) -> None:
         file_actions = register_file_actions(registry)

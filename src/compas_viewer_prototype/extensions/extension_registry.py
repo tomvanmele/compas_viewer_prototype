@@ -6,7 +6,17 @@ from .window_layout import WindowLayout
 
 
 class ExtensionRegistry:
-    """Collect the contributions for one Viewer before constructing its UI."""
+    """Collect the contributions for one Viewer before constructing its UI.
+
+    Examples
+    --------
+    >>> registry = ExtensionRegistry()
+    >>> registry.add_action(Action("app.fit", "Fit Model", lambda viewer: viewer.fit_scene()))
+    >>> registry.set_layout(WindowLayout(toolbar=("app.fit",)))
+    >>> registry.resolve_layout().toolbar
+    ('app.fit',)
+
+    """
 
     def __init__(self) -> None:
         self.scene_renderer = SceneRenderer()

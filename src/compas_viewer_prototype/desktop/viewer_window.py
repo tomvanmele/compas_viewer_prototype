@@ -16,7 +16,19 @@ if TYPE_CHECKING:
 
 
 class ViewerWindow(QMainWindow):
-    """Host the viewport and contributions belonging to one Viewer."""
+    """Host the viewport and contributions belonging to one Viewer.
+
+    Use `Viewer.window` to get the window created for the active document.
+
+    Examples
+    --------
+    >>> from compas.scene import Scene
+    >>> from compas_viewer_prototype import SceneDocument, Viewer
+    >>> viewer = Viewer(SceneDocument(Scene(context="ViewerPrototype")), extensions=[])
+    >>> isinstance(viewer.window, ViewerWindow)
+    True
+
+    """
 
     scene_refreshed = Signal()
 

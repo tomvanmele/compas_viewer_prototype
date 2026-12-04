@@ -24,6 +24,17 @@ class Viewer:
     Omit extensions for the standard UI. Pass an empty iterable for the bare
     viewport. An explicit list supplies the contributions for this instance.
 
+    Call `show()` from a desktop Python session.
+
+    Examples
+    --------
+    >>> from compas.geometry import Box
+    >>> scene = Scene(context="ViewerPrototype")
+    >>> _ = scene.add(Box(1, 1, 1).to_tessellation().to_mesh())
+    >>> viewer = Viewer(SceneDocument(scene))
+    >>> viewer.set_view(View.TOP)
+    >>> viewer.show()  # doctest: +SKIP
+
     """
 
     def __init__(

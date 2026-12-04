@@ -11,7 +11,20 @@ from ..editor import SceneDocument
 
 
 class SceneFileStore:
-    """Read and write .compasscene archives."""
+    """Read and write .compasscene archives.
+
+    Examples
+    --------
+    >>> document = SceneDocument(Scene(name="Wall", context="ViewerPrototype"))
+    >>> store = SceneFileStore()
+    >>> with TemporaryDirectory() as directory:
+    ...     path = Path(directory) / "wall.compasscene"
+    ...     store.save(document, path)
+    ...     reopened = store.load(path)
+    >>> reopened.scene.name
+    'Wall'
+
+    """
 
     suffix = ".compasscene"
 

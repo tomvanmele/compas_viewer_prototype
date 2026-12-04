@@ -8,7 +8,17 @@ from numpy.typing import NDArray
 
 
 class MeshRenderer:
-    """Prepare triangles using the mesh occurrence's placement and color."""
+    """Prepare triangles using the mesh occurrence's placement and color.
+
+    Examples
+    --------
+    >>> from compas.geometry import Box
+    >>> mesh = Box(1, 1, 1).to_tessellation().to_mesh()
+    >>> target = MeshObject(item=mesh)
+    >>> MeshRenderer.draw(target).shape
+    (36, 6)
+
+    """
 
     @staticmethod
     def draw(target: MeshObject) -> NDArray[np.float32]:

@@ -13,6 +13,21 @@ if TYPE_CHECKING:
 
 
 class _SceneList(QListWidget):
+    """Show and rename Core scene objects in a contributed panel.
+
+    Use `scene_panel()` to let the window build the list when it mounts the panel.
+
+    Examples
+    --------
+    >>> from compas_viewer_prototype.extensions import ExtensionRegistry, WindowLayout
+    >>> registry = ExtensionRegistry()
+    >>> registry.add_panel(scene_panel())
+    >>> registry.set_layout(WindowLayout(right_panel="viewer.scene"))
+    >>> registry.resolve_layout().right_panel
+    'viewer.scene'
+
+    """
+
     def __init__(self, viewer: "Viewer") -> None:
         super().__init__()
         self._viewer = viewer
