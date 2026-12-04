@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QLabel
 
 from compas_viewer_prototype import View, Viewer
 from compas_viewer_prototype.extensions import Action, ExtensionRegistry, Panel, WindowLayout
+from compas_viewer_prototype.standard import register_view_actions
 
 
 def inspect_elevation(viewer: Viewer) -> None:
@@ -34,10 +35,11 @@ class MasonryUI:
     """Place the example app's contributions around the base viewport."""
 
     def register(self, registry: ExtensionRegistry) -> None:
+        register_view_actions(registry)
         registry.set_layout(
             WindowLayout(
                 title="Masonry Viewer Example",
-                toolbar=("masonry.elevation",),
+                toolbar=("masonry.elevation", "viewer.fit"),
                 left_panel="masonry.inventory",
             )
         )

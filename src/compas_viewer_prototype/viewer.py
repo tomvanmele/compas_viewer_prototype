@@ -1,12 +1,16 @@
 """Public Viewer facade and assembly point."""
 
 from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 from compas.scene import Scene
 
 from .extensions import ExtensionRegistry, ViewerExtension
 from .interaction import View
 from .rendering import mesh_vertices
+
+if TYPE_CHECKING:
+    from PySide6.QtCore import SignalInstance
 
 
 class Viewer:
@@ -43,7 +47,18 @@ class Viewer:
         self._app = app
         self.scene = scene
         self._viewport = Viewport(vertices)
-        self._window = ViewerWindow(self, self._viewport, registry, layout)
+        self._actions = dict(registry.actions)
+        self._window = ViewerWindow(self._viewport, layout.title)
+        self._window.build_layout(self, registry, layout)
+
+    @property
+    def scene_refreshed(self) -> "SignalInstance":
+        """Signal emitted after new scene data is ready for the viewport."""
+        return self._window.scene_refreshed
+
+    def run_action(self, action_id: str) -> None:
+        """Run a registered action, including actions without a UI control."""
+        self._actions[action_id].run(self)
 
     def fit_scene(self) -> None:
         """Frame the displayed meshes."""
@@ -56,6 +71,7 @@ class Viewer:
     def refresh_scene(self) -> None:
         """Display edits made directly to the Core scene."""
         self._viewport.set_vertices(mesh_vertices(self.scene))
+        self.scene_refreshed.emit()
 
     def show(self) -> None:
         """Show the window and run Qt when the caller has no active event loop."""

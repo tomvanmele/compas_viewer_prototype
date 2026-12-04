@@ -3,7 +3,7 @@
 from functools import partial
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import QDockWidget, QMainWindow
 
@@ -17,21 +17,23 @@ if TYPE_CHECKING:
 class ViewerWindow(QMainWindow):
     """Host the viewport and contributions belonging to one Viewer."""
 
-    def __init__(
-        self, viewer: "Viewer", viewport: "Viewport", registry: ExtensionRegistry, layout: WindowLayout
-    ) -> None:
+    scene_refreshed = Signal()
+
+    def __init__(self, viewport: "Viewport", title: str) -> None:
         super().__init__()
         self._viewport = viewport
         self.setCentralWidget(viewport)
-        self.setWindowTitle(layout.title)
+        self.setWindowTitle(title)
         self.resize(1000, 650)
 
+    def build_layout(self, viewer: "Viewer", registry: ExtensionRegistry, layout: WindowLayout) -> None:
+        """Mount registered contributions after the Viewer facade is ready."""
         used_ids = dict.fromkeys((*layout.toolbar, *(key for menu in layout.menus for key in menu.actions)))
         actions = {}
         for key in used_ids:
             definition = registry.actions[key]
             action = QAction(definition.title, self)
-            action.triggered.connect(partial(definition.run, viewer))
+            action.triggered.connect(partial(viewer.run_action, key))
             actions[key] = action
         for definition in layout.menus:
             menu = self.menuBar().addMenu(definition.title)

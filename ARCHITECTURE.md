@@ -22,13 +22,15 @@
 
 ## How an extension works
 
-An extension implements `register(registry)`. Actions and panels have namespaced IDs. An action receives the Viewer facade. A panel factory receives the same facade and returns a Qt widget. A layout places action and panel IDs around the centrally hosted viewport.
+An extension implements `register(registry)`. Actions and panels have namespaced IDs. An action receives the Viewer facade. Menus, toolbars, and Python all call it through `viewer.run_action(id)`. An action can be available to scripts without appearing in a layout. A panel factory receives the same facade and returns a Qt widget. A layout places action and panel IDs around the centrally hosted viewport.
 
 Features and placement can be separate extensions. The masonry example registers its elevation action and inventory panel in `MasonryExtension` and arranges them in `MasonryUI`. Viewer resolves IDs after all registrations and checks the layout before building the Qt window. Closing a window releases its GPU resources.
 
-Scene conversion and camera math can be exercised separately from the Qt desktop. Each viewport has its own camera. Applications can change the scene through Core and explicitly call `refresh_scene()` to rebuild the prototype geometry.
+Scene conversion and camera math can be exercised separately from the Qt desktop. Each viewport has its own camera. Applications change the scene through Core and call `refresh_scene()`. That prepares the new geometry, then emits `viewer.scene_refreshed` so panels can reread the scene. The stock Scene panel uses that same public signal.
 
-## Review point for the next slice
+Layouts can reuse the stock `scene_panel()` and `register_view_actions()` independently of `DefaultViewerUI`. The masonry example registers the stock navigation actions and places just Fit Scene. Plugins are explicit Python objects supplied at setup time. This keeps the set of contributions and the window composition together at the application entry point.
+
+## Baseline and review point
 
 Use the bare Viewer, then compare the standard and masonry windows. Check that the extension API reads clearly, that the three layouts share the same viewport behavior, and that the files are easy to find from their responsibilities.
 

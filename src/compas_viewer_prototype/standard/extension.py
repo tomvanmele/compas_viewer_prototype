@@ -1,14 +1,8 @@
 """Assemble the standard UI through the public extension API."""
 
-from typing import TYPE_CHECKING
-
-from PySide6.QtWidgets import QListWidget
-
-from ..extensions import Action, ExtensionRegistry, Menu, Panel, WindowLayout
+from ..extensions import Action, ExtensionRegistry, Menu, WindowLayout
 from ..interaction import View
-
-if TYPE_CHECKING:
-    from ..viewer import Viewer
+from .scene_panel import scene_panel
 
 
 def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
@@ -22,18 +16,12 @@ def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
     return tuple(action.id for action in actions)
 
 
-def _scene_panel(viewer: "Viewer") -> QListWidget:
-    panel = QListWidget()
-    panel.addItems([obj.name for obj in viewer.scene.objects])
-    return panel
-
-
 class DefaultViewerUI:
     """Contribute the standard View menu, toolbar, and scene list."""
 
     def register(self, registry: ExtensionRegistry) -> None:
         view_actions = register_view_actions(registry)
-        registry.add_panel(Panel("viewer.scene", "Scene", _scene_panel))
+        registry.add_panel(scene_panel())
         registry.set_layout(
             WindowLayout(
                 menus=(Menu("View", view_actions),),
