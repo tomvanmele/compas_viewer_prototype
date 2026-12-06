@@ -23,6 +23,7 @@ from ..theme import Appearance
 from .icons import action_icon
 from .theme import dock_separator_style
 from .theme import resolve_theme
+from .theme import sidebar_style
 from .theme import toolbar_style
 from .theme import window_palette
 
@@ -320,6 +321,8 @@ class ViewerWindow(QMainWindow):
         theme = resolve_theme(self._appearance, scheme)
         if self._sidebars:
             self.setStyleSheet(dock_separator_style(theme))
+            for dock in self._sidebars.values():
+                dock.setStyleSheet(sidebar_style(theme))
         if self._toolbar is not None:
             self._toolbar.setStyleSheet(toolbar_style(theme))
         self.setPalette(window_palette(theme))

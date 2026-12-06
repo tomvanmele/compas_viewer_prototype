@@ -106,6 +106,57 @@ def dock_separator_style(theme: Theme) -> str:
     """
 
 
+def sidebar_style(theme: Theme) -> str:
+    """Paint sidebar surfaces and controls with the resolved Viewer theme.
+
+    Parameters
+    ----------
+    theme
+        The resolved Viewer theme.
+
+    Returns
+    -------
+    str
+        Qt stylesheet rules scoped to a sidebar dock and its contents.
+
+    Examples
+    --------
+    ```python
+    dock.setStyleSheet(sidebar_style(LIGHT_THEME))
+    ```
+
+    """
+    return f"""
+        QDockWidget {{
+            background-color: {theme.window};
+        }}
+        QDockWidget::title {{
+            background-color: {theme.window};
+            color: {theme.text};
+        }}
+        QDockWidget QWidget {{
+            color: {theme.text};
+        }}
+        QDockWidget > QWidget, QTreeView, QScrollArea, QGroupBox, QLineEdit, QComboBox {{
+            background-color: {theme.panel};
+        }}
+        QTreeView {{
+            selection-background-color: {theme.accent};
+            selection-color: {theme.accent_text};
+        }}
+        QGroupBox {{
+            border: 1px solid {theme.divider};
+            border-radius: 4px;
+            margin-top: 0.7em;
+        }}
+        QGroupBox::title {{
+            subcontrol-origin: margin;
+            left: 6px;
+            padding: 0 3px;
+        }}
+    """
+
+
 def toolbar_style(theme: Theme) -> str:
     """Use the Viewer theme for the toolbar surface under its tinted icons.
 

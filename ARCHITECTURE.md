@@ -84,7 +84,7 @@ Name a module after its primary class in snake_case, such as `scene_presenter.py
 
 The bottom-left orientation overlay projects the positive world axes using the camera's rotation. It lives in Qt screen coordinates, follows changes to the camera orientation, and passes mouse input through to the viewport.
 
-`theme.py` defines the shared light and dark colors. The Qt host resolves `ViewerConfig.appearance` and applies the window palette. It passes the same theme to the viewport background, grid, and selection tint. Core scene objects retain their authored colors. A viewport can override its initial background and request a multisampling count through `ViewportConfig`. Runtime theme and viewport color changes stay on the current Viewer. The stock dialogs call its public operations to apply theme, camera, and grid settings.
+`theme.py` defines the shared light and dark colors. The Qt host resolves `ViewerConfig.appearance` and applies the window palette and sidebar styles. It passes the same theme to the viewport background, grid, and selection tint. Core scene objects retain their authored colors. A viewport can override its initial background and request a multisampling count through `ViewportConfig`. Runtime theme and viewport color changes stay on the current Viewer. The stock dialogs call its public operations to apply theme, camera, and grid settings.
 
 An `Action` can carry an SVG resource. Menus show it beside the label, and the toolbar uses it as the button content. Use `currentColor` for symbolic SVGs. The Qt host paints them with the window foreground. Native menus can tint those symbols to suit the system appearance. Fixed-color SVGs retain their authored colors.
 

@@ -981,6 +981,36 @@ def test_theme_switch_updates_toolbar_and_native_menu_icons():
         viewer.window.close()
 
 
+def test_native_sidebar_background_and_text_follow_theme_changes(application):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native desktop window.")
+
+    scene = Scene()
+    point = scene.add(Point(0, 0, 0), name="Survey point")
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(appearance="dark"))
+    window = viewer.window
+    dock = window.findChild(QDockWidget, "viewer.scene")
+    tree = dock.findChild(QTreeWidget)
+    settings = dock.findChild(QScrollArea)
+    viewer.select_object(point.guid)
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        for appearance, theme in (("dark", DARK_THEME), ("light", LIGHT_THEME), ("dark", DARK_THEME)):
+            viewer.set_appearance(appearance)
+            background = QColor(theme.panel).getRgb()[:3]
+            for pane in (tree.viewport(), settings.viewport()):
+                pixels = _pixels(pane.grab().toImage())[:, :3]
+                assert np.count_nonzero(np.all(pixels == background, axis=1)) > len(pixels) / 2
+
+            pixels = _pixels(settings.viewport().grab().toImage())[:, :3]
+            assert np.any(np.all(pixels == QColor(theme.text).getRgb()[:3], axis=1))
+            pixels = _pixels(tree.viewport().grab().toImage())[:, :3]
+            assert np.any(np.all(pixels == QColor(theme.accent).getRgb()[:3], axis=1))
+    finally:
+        window.close()
+
+
 def test_native_toolbar_uses_matching_background_and_icon_colors(application):
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
         pytest.skip("This check needs a composed native desktop window.")
