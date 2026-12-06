@@ -1,5 +1,8 @@
 """Display Core geometry with the stock Viewer layout."""
 
+from math import pi
+
+from compas.geometry import Arc
 from compas.geometry import Box
 from compas.geometry import Circle
 from compas.geometry import Frame
@@ -25,6 +28,7 @@ scene.add(Line([-1, -1, 0], [2, -1, 0]), name="Survey line", stroke_width=1)
 
 scene.add(Circle(2.0, frame=Frame([2, 1, 0])))
 
+scene.add(Arc(0.65, pi / 6, 4 * pi / 3, frame=Frame([-1.9, -1.5, 0])), name="Survey arc", color="9C426C", stroke_width=3, show_points=True, pointsize=9)
 scene.add(Polyline([[-3.5, -1, 0], [-3, 0, 0], [-2, -0.5, 0]]), name="Survey polyline", color="D18A34", stroke_width=3)
 scene.add(
     Polygon([[-3.5, 1, 0], [-1.5, 1, 0], [-1.5, 1.7, 0], [-2.5, 1.7, 0], [-2.5, 2.6, 0], [-3.5, 2.6, 0]]),

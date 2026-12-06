@@ -1,5 +1,7 @@
 """Exercise the bare, bundled, and app-owned layouts through the desktop host."""
 
+from math import pi
+
 import numpy as np
 import pytest
 from OpenGL import GL
@@ -45,11 +47,14 @@ from compas.datastructures import Mesh
 from compas.geometry import Arc
 from compas.geometry import Box
 from compas.geometry import Circle
+from compas.geometry import Ellipse
+from compas.geometry import Frame
 from compas.geometry import Line
 from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import Polyline
 from compas.geometry import Translation
+from compas.scene import ArcObject
 from compas.scene import CircleObject
 from compas.scene import LineObject
 from compas.scene import MeshObject
@@ -378,7 +383,7 @@ def test_open_action_replaces_document_and_updates_scene_panel(tmp_path, monkeyp
 
     previous = viewer.editor
     unsupported = Scene(context="ViewerPrototype")
-    unsupported.add(Arc(1, 0, 1))
+    unsupported.add(Ellipse(2, 1))
     SceneFileStore().save(SceneDocument(unsupported), path)
     with pytest.raises(TypeError, match="No renderer"):
         viewer.open_document(path)
@@ -681,6 +686,78 @@ def test_native_line_picks_near_thin_stroke_and_reopens_with_edited_width(applic
         assert isinstance(restored, LineObject)
         assert restored.line.guid == line.guid and restored.line == line
         assert restored.stroke_width == 5.0 and restored.color == Color.red() and restored.show
+    finally:
+        window.close()
+
+
+def test_native_arc_settings_endpoint_gap_and_archive(application, tmp_path):
+    """Exercise the analytic arc through picking, settings, and archive reopen."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    arc = Arc(0.85, pi / 6, 7 * pi / 6, frame=Frame([0.4, 0.1, 0]))
+    occurrence = scene.add(arc, name="Survey arc", color=Color.red())
+    scene.add(Point(-1.4, -0.9, 0))
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+    window.activateWindow()
+
+    def pick(point, offset=0):
+        clip = viewport._camera.matrix(viewport.width(), viewport.height()) @ np.array([*point, 1])
+        cx, cy = clip[:2] / clip[3]
+        pixel = QPoint(round((cx + 1) * viewport.width() / 2), round((1 - cy) * viewport.height() / 2) + offset)
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pixel)
+
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        pixel_color = _pixels(viewport.grabFramebuffer())[:, :3]
+        assert np.any(np.all(pixel_color == [255, 0, 0], axis=1))
+        midpoint = arc.point_at(0.5)
+        gap = arc.center - (midpoint - arc.center)
+        pick(gap)
+        assert viewer.selected_object_guid is None
+        viewer.set_render_mode(RenderMode.WIREFRAME)
+        pick(midpoint, offset=2)
+        assert viewer.selected_object_guid == occurrence.guid
+        assert window.findChild(QToolButton, "object.color") is not None
+        assert window.findChild(QCheckBox, "object.show").isChecked()
+        width = window.findChild(QLineEdit, "object.stroke_width")
+        width.selectAll()
+        QTest.keyClicks(width, "5")
+        QTest.keyClick(width, Qt.Key.Key_Return)
+        assert occurrence.stroke_width == 5
+        assert viewer.editor.undo() and occurrence.stroke_width == 1
+        assert viewer.editor.redo() and occurrence.stroke_width == 5
+
+        show_points = window.findChild(QCheckBox, "object.show_points")
+        assert not show_points.isChecked()
+        show_points.click()
+        assert occurrence.show_points
+        point_size = window.findChild(QLineEdit, "object.pointsize")
+        point_size.selectAll()
+        QTest.keyClicks(point_size, "18")
+        QTest.keyClick(point_size, Qt.Key.Key_Return)
+        assert occurrence.pointsize == 18
+        pick(arc.point_at(1), offset=7)
+        assert viewer.selected_object_guid == occurrence.guid
+        show_points.click()
+        pick(arc.point_at(1), offset=7)
+        assert viewer.selected_object_guid is None
+        assert viewer.editor.undo() and occurrence.show_points
+
+        path = tmp_path / "arc.compasscene"
+        viewer.save_document(path)
+        viewer.open_document(path)
+        restored = viewer.scene.object(occurrence.guid)
+        assert isinstance(restored, ArcObject)
+        assert restored.arc == arc and restored.arc.guid == arc.guid
+        assert restored.stroke_width == 5 and restored.color == Color.red()
+        assert restored.show_points and restored.pointsize == 18
+        pick(restored.arc.point_at(1), offset=7)
+        assert viewer.selected_object_guid == occurrence.guid
     finally:
         window.close()
 
@@ -1183,6 +1260,7 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
     group.add(Point(0, 0, 0), name="Point")
     group.add(Line([0, 0, 0], [1, 0, 0]), name="Line")
     group.add(Circle(1.0), name="Circle")
+    group.add(Arc(1, 0, pi), name="Arc")
     group.add(Polyline([[0, 0, 0], [1, 1, 0], [2, 0, 0]]), name="Polyline")
     group.add(Polygon([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), name="Polygon")
     viewer = Viewer(SceneDocument(scene))
@@ -1195,7 +1273,7 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
     try:
         assert QTest.qWaitForWindowExposed(window, 4000)
         assert branch.icon(0).isNull()
-        assert [child.text(0) for child in children] == ["Mesh", "Point", "Line", "Circle", "Polyline", "Polygon"]
+        assert [child.text(0) for child in children] == ["Mesh", "Point", "Line", "Circle", "Arc", "Polyline", "Polygon"]
         for appearance, theme in (("dark", DARK_THEME), ("light", LIGHT_THEME), ("dark", DARK_THEME)):
             viewer.set_appearance(appearance)
             masks = set()

@@ -1,11 +1,14 @@
 """Open the prototype with a small scene."""
 
 import argparse
+from math import pi
 from pathlib import Path
 
 from compas.colors import Color
+from compas.geometry import Arc
 from compas.geometry import Box
 from compas.geometry import Circle
+from compas.geometry import Frame
 from compas.geometry import Line
 from compas.geometry import Point
 from compas.geometry import Polygon
@@ -48,7 +51,7 @@ def _example_document() -> SceneDocument:
     --------
     >>> document = _example_document()
     >>> [obj.name for obj in document.scene.objects if obj.name.startswith("Survey")]
-    ['Survey point', 'Survey line', 'Survey circle', 'Survey polyline', 'Survey polygon']
+    ['Survey point', 'Survey line', 'Survey circle', 'Survey arc', 'Survey polyline', 'Survey polygon']
 
     """
     scene = Scene()
@@ -62,6 +65,14 @@ def _example_document() -> SceneDocument:
     circle = Circle(0.55)
     circle.center = [0.1, 1.6, 0.55]
     scene.add(circle, name="Survey circle", color=Color.from_hex("#008C82"), stroke_width=3.0)
+    scene.add(
+        Arc(0.6, pi / 5, 7 * pi / 5, frame=Frame([-1.9, 0.75, 0.3])),
+        name="Survey arc",
+        color=Color.from_hex("#9C426C"),
+        stroke_width=3.0,
+        show_points=True,
+        pointsize=9,
+    )
     scene.add(
         Polyline([[-2.0, -0.7, 0.3], [-1.5, -1.2, 0.3], [-0.7, -0.95, 0.3], [-0.15, -1.25, 0.3]]),
         name="Survey polyline",

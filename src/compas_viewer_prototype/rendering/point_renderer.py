@@ -1,13 +1,47 @@
-"""Draw a Core point using the viewport's marker primitive."""
+"""Draw Core points and scene-object markers."""
+
+from collections.abc import Iterable
 
 import numpy as np
 
 from compas.colors import Color
+from compas.geometry import Point
 from compas.scene import PointObject
+from compas.scene import SceneObject
 
 from .scene_drawing import ComponentDrawing
 from .scene_drawing import ObjectDrawing
 from .scene_drawing import Primitive
+
+
+def point_component(target: SceneObject, points: Iterable[Point], size: float) -> ComponentDrawing:
+    """Create markers with the occurrence's base color and placement.
+
+    Parameters
+    ----------
+    target
+        The occurrence supplying the owner GUID, world placement, and base color.
+    points
+        The marker positions in item coordinates.
+    size
+        The marker size in logical pixels.
+
+    Returns
+    -------
+    ComponentDrawing
+        The styled marker positions in world coordinates.
+
+    Examples
+    --------
+    >>> occurrence = PointObject(Point(1, 0, 0))
+    >>> point_component(occurrence, (occurrence.point,), 8).rows.shape
+    (1, 6)
+
+    """
+    transform = target.worldtransformation
+    color = target.color or Color.white()
+    rows = np.array([(*point.transformed(transform), *color.rgb) for point in points], dtype=np.float32).reshape(-1, 6)
+    return ComponentDrawing(target.guid, Primitive.POINTS, rows, size)
 
 
 def draw_point(target: PointObject) -> ObjectDrawing:
@@ -32,8 +66,5 @@ def draw_point(target: PointObject) -> ObjectDrawing:
     8.0
 
     """
-    point = target.point.transformed(target.worldtransformation)
-    color = target.color or Color.white()
-    rows = np.array([(*point, *color.rgb)], dtype=np.float32)
-    marker = ComponentDrawing(target.guid, Primitive.POINTS, rows, target.pointsize)
+    marker = point_component(target, (target.point,), target.pointsize)
     return ObjectDrawing(np.empty((0, 6), dtype=np.float32), (marker,))

@@ -25,6 +25,7 @@ from PySide6.QtWidgets import QVBoxLayout
 from PySide6.QtWidgets import QWidget
 
 from compas.datastructures import Mesh
+from compas.geometry import Arc
 from compas.geometry import Circle
 from compas.geometry import Line
 from compas.geometry import Point
@@ -53,6 +54,7 @@ _GEOMETRY_ICONS = {
     Mesh: "type",
     Point: "geometry_point",
     Line: "geometry_line",
+    Arc: "geometry_arc",
     Circle: "geometry_circle",
     Polygon: "geometry_polygon",
     Polyline: "geometry_polyline",

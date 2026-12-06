@@ -1,5 +1,8 @@
 """Check the Core Scene to viewport boundary without a graphics context."""
 
+from math import pi
+from math import tau
+
 import numpy as np
 import pytest
 
@@ -8,6 +11,8 @@ from compas.datastructures import Mesh
 from compas.geometry import Arc
 from compas.geometry import Box
 from compas.geometry import Circle
+from compas.geometry import Ellipse
+from compas.geometry import Frame
 from compas.geometry import Line
 from compas.geometry import Point
 from compas.geometry import Polygon
@@ -225,12 +230,72 @@ def test_wireframe_sample_boxes_draw_their_twelve_original_edges(example):
 
 def test_unsupported_visible_objects_report_the_scene_object_type():
     scene = Scene(context="ViewerPrototype")
-    target = scene.add(Arc(1, 0, 1), name="Survey arc")
-    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey arc'"):
+    target = scene.add(Ellipse(2, 1), name="Survey ellipse")
+    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey ellipse'"):
         SceneRenderer().draw(scene)
 
     target.show = False
     assert SceneRenderer().draw(scene).vertices.shape == (0, 6)
+
+
+@pytest.mark.parametrize(("start", "end"), [(0.2, 1.7), (1.7, 0.2), (0, tau - 1e-6), (tau, 0)])
+def test_arc_preserves_endpoints_and_sweep_under_occurrence_placement(start, end):
+    scene = Scene(context="ViewerPrototype")
+    group = scene.add_group("Survey")
+    group.transformation = Translation.from_vector([0.25, -0.15, 0.2])
+    arc = Arc(0.65, start, end, frame=Frame([0.1, 0, 0], [0, 1, 0], [-1, 0, 0]))
+    target = group.add(arc, color=Color.blue(), stroke_width=3)
+    scene.add(Arc(1, 0.5, 0.5))
+    renderer = SceneRenderer()
+    expected = [list(arc.point_at(t).transformed(target.worldtransformation)) for t in (0, 1 / 128, 1)]
+
+    for wireframe in (False, True):
+        drawing = renderer.draw(scene, wireframe=wireframe)
+        assert len(drawing.components) == 1
+        assert not len(drawing.vertices) and drawing.object_guids == {target.guid}
+        stroke = drawing.components[0]
+        assert stroke.primitive is Primitive.LINES and stroke.size == 3
+        np.testing.assert_allclose(stroke.rows[[0, 1, -1], :3], expected, atol=1e-7)
+        np.testing.assert_allclose(stroke.rows[:, 3:], np.broadcast_to(Color.blue().rgb, (len(stroke.rows), 3)))
+        if abs(end - start) == tau:
+            np.testing.assert_array_equal(stroke.rows[0], stroke.rows[-1])
+        else:
+            assert not np.array_equal(stroke.rows[0], stroke.rows[-1])
+    assert target.item is arc
+
+
+def test_arc_picks_the_open_stroke_and_leaves_the_gap_and_interior_empty():
+    scene = Scene(context="ViewerPrototype")
+    target = scene.add(Arc(0.6, 0, pi))
+    drawing = SceneRenderer().draw(scene)
+    matrix = np.eye(4, dtype=np.float32)
+
+    assert drawing.pick(matrix, 50, 20, 100, 100) == target.guid
+    assert drawing.pick(matrix, 50, 80, 100, 100) is None
+    assert drawing.pick(matrix, 50, 50, 100, 100) is None
+
+
+@pytest.mark.parametrize(("sweep", "parameters"), [(0, [0]), (pi, [0, 1]), (tau - 1e-6, [0, 1]), (tau, [0])])
+def test_arc_endpoint_markers_use_only_distinct_endpoints(sweep, parameters):
+    scene = Scene(context="ViewerPrototype")
+    group = scene.add_group("Survey")
+    group.transformation = Translation.from_vector([0.25, -0.15, 0.2])
+    arc = Arc(0.65, 0, sweep)
+    target = group.add(arc, color=Color.blue(), show_points=True, pointsize=8)
+    expected = [list(arc.point_at(t).transformed(target.worldtransformation)) for t in parameters]
+    renderer = SceneRenderer()
+
+    for wireframe in (False, True):
+        drawing = renderer.draw(scene, wireframe=wireframe)
+        markers = [batch for batch in drawing.components if batch.primitive is Primitive.POINTS]
+        assert len(markers) == 1
+        marker = markers[0]
+        assert marker.guid == target.guid and marker.size == 8
+        np.testing.assert_allclose(marker.rows[:, :3], expected, atol=1e-7)
+        np.testing.assert_allclose(marker.rows[:, 3:], np.broadcast_to(Color.blue().rgb, (len(parameters), 3)))
+
+    target.update_editable_attribute("show_points", False)
+    assert all(batch.primitive is Primitive.LINES for batch in renderer.draw(scene).components)
 
 
 def test_polyline_keeps_original_segments_and_owner_in_all_modes():

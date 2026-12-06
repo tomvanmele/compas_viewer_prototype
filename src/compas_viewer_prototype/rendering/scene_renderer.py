@@ -6,6 +6,7 @@ from uuid import UUID
 
 import numpy as np
 
+from compas.scene import ArcObject
 from compas.scene import CircleObject
 from compas.scene import Group
 from compas.scene import LineObject
@@ -22,6 +23,7 @@ from .point_renderer import draw_point
 from .polygon_renderer import draw_polygon
 from .scene_drawing import ObjectDrawing
 from .scene_drawing import SceneDrawing
+from .stroke_renderer import draw_arc
 from .stroke_renderer import draw_line
 from .stroke_renderer import draw_polyline
 
@@ -81,6 +83,7 @@ class SceneRenderer:
         self.register(MeshObject, MeshRenderer.draw)
         self.register(PointObject, draw_point)
         self.register(LineObject, draw_line)
+        self.register(ArcObject, draw_arc)
         self.register(CircleObject, draw_circle)
         self.register(PolygonObject, draw_polygon)
         self.register(PolylineObject, draw_polyline)

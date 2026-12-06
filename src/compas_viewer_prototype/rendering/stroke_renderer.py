@@ -1,4 +1,4 @@
-"""Prepare Core line geometry for the Viewer's stroke primitive."""
+"""Prepare Core paths for the Viewer's stroke primitive."""
 
 from collections.abc import Iterable
 
@@ -7,10 +7,12 @@ import numpy as np
 from compas.colors import Color
 from compas.geometry import Point
 from compas.geometry import transform_points_numpy
+from compas.scene import ArcObject
 from compas.scene import LineObject
 from compas.scene import PolylineObject
 from compas.scene import SceneObject
 
+from .point_renderer import point_component
 from .scene_drawing import ComponentDrawing
 from .scene_drawing import ObjectDrawing
 from .scene_drawing import Primitive
@@ -99,3 +101,37 @@ def draw_polyline(target: PolylineObject) -> ObjectDrawing:
     points = target.polyline.points
     components = (stroke_component(target, points, target.stroke_width),) if len(points) >= 2 else ()
     return ObjectDrawing(np.empty((0, 6), dtype=np.float32), components)
+
+
+def draw_arc(target: ArcObject) -> ObjectDrawing:
+    """Draw the bound arc stroke and its enabled endpoint markers.
+
+    Parameters
+    ----------
+    target
+        The occurrence supplying the analytic arc and its stroke and endpoint settings.
+
+    Returns
+    -------
+    ObjectDrawing
+        The arc stroke for a nonzero sweep and markers when enabled.
+
+    Examples
+    --------
+    >>> from compas.geometry import Arc
+    >>> target = ArcObject(Arc(1, 0, 1), stroke_width=2, show_points=True)
+    >>> [batch.primitive.name for batch in draw_arc(target).components]
+    ['LINES', 'POINTS']
+
+    """
+    arc = target.arc
+    points = arc.to_polyline().points if arc.angle != 0 else [arc.point_at(0)]
+    components = []
+    if len(points) > 1:
+        components.append(stroke_component(target, points, target.stroke_width))
+    if target.show_points:
+        start, end = points[0], points[-1]
+        # Compare exact coordinates so a near-full turn retains both endpoints.
+        endpoints = (start,) if tuple(start) == tuple(end) else (start, end)
+        components.append(point_component(target, endpoints, target.pointsize))
+    return ObjectDrawing(np.empty((0, 6), dtype=np.float32), tuple(components))
