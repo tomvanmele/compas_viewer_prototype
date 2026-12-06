@@ -192,7 +192,7 @@ class _ScenePanel(QWidget):
     """
 
     def __init__(self, viewer: "Viewer") -> None:
-        """Create a resizable split between the Scene tree and Object Settings.
+        """Create a resizable split with an inset around Object Settings.
 
         Parameters
         ----------
@@ -217,7 +217,12 @@ class _ScenePanel(QWidget):
         settings.setFrameShape(QFrame.Shape.NoFrame)
         settings.setWidgetResizable(True)
         settings.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
-        settings.setWidget(ObjectSettings(viewer))
+        canvas = QWidget()
+        canvas.setObjectName("viewerObjectSettingsCanvas")
+        canvas_layout = QVBoxLayout(canvas)
+        canvas_layout.setContentsMargins(8, 8, 8, 8)
+        canvas_layout.addWidget(ObjectSettings(viewer))
+        settings.setWidget(canvas)
         self._splitter.addWidget(settings)
         layout.addWidget(self._splitter)
         self._split_initialized = False

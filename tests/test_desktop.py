@@ -993,9 +993,17 @@ def test_native_sidebar_background_and_text_follow_theme_changes(application):
     tree = dock.findChild(QTreeWidget)
     settings = dock.findChild(QScrollArea)
     viewer.select_object(point.guid)
+    canvas = settings.widget()
+    group = canvas.findChild(QGroupBox)
+    name_field = group.findChild(QLineEdit, "object.name")
     window.show()
+    window.activateWindow()
     try:
         assert QTest.qWaitForWindowExposed(window, 4000)
+        assert group.title() == "Object Settings"
+        inset = canvas.rect().adjusted(8, 8, -8, -8)
+        assert group.geometry() == inset
+        settings.ensureWidgetVisible(name_field)
         for appearance, theme in (("dark", DARK_THEME), ("light", LIGHT_THEME), ("dark", DARK_THEME)):
             viewer.set_appearance(appearance)
             background = QColor(theme.panel).getRgb()[:3]
@@ -1007,6 +1015,17 @@ def test_native_sidebar_background_and_text_follow_theme_changes(application):
             assert np.any(np.all(pixels == QColor(theme.text).getRgb()[:3], axis=1))
             pixels = _pixels(tree.viewport().grab().toImage())[:, :3]
             assert np.any(np.all(pixels == QColor(theme.accent).getRgb()[:3], axis=1))
+
+            assert canvas.grab().toImage().pixelColor(2, 2) == QColor(theme.panel)
+            tree.setFocus()
+            field_image = name_field.grab().toImage()
+            center_x = field_image.width() // 2
+            assert field_image.pixelColor(center_x, 0) == QColor(theme.divider)
+            assert field_image.pixelColor(center_x, field_image.height() - 1) == QColor(theme.divider)
+            assert field_image.pixelColor(field_image.width() * 3 // 4, field_image.height() // 2) == QColor(theme.window)
+
+            name_field.setFocus()
+            assert name_field.grab().toImage().pixelColor(center_x, 0) == QColor(theme.accent)
     finally:
         window.close()
 

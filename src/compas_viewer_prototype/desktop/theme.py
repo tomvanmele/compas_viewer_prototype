@@ -137,8 +137,17 @@ def sidebar_style(theme: Theme) -> str:
         QDockWidget QWidget {{
             color: {theme.text};
         }}
-        QDockWidget > QWidget, QTreeView, QScrollArea, QGroupBox, QLineEdit, QComboBox {{
+        QDockWidget > QWidget, QWidget#viewerObjectSettingsCanvas, QTreeView, QScrollArea, QGroupBox, QComboBox {{
             background-color: {theme.panel};
+        }}
+        QLineEdit {{
+            background-color: {theme.window};
+            border: 1px solid {theme.divider};
+            border-radius: 4px;
+            padding: 2px 5px;
+        }}
+        QLineEdit:focus {{
+            border-color: {theme.accent};
         }}
         QTreeView {{
             selection-background-color: {theme.accent};
