@@ -17,6 +17,10 @@ dev = ["pytest", "ruff"]
 target-version = "py312"
 line-length = 120
 
+[tool.ruff.lint.isort]
+force-single-line = true
+known-first-party = ["compas"]
+
 [tool.setuptools.package-data]
 "compas_viewer_prototype.assets" = [
     "shaders/*.vert",
