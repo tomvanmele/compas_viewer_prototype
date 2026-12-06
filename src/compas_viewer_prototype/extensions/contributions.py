@@ -34,6 +34,8 @@ class Action:
         Optional callback reporting whether the action is available.
     checked
         Optional callback reporting the state of a checkable action.
+    shortcut
+        Optional viewport shortcut in Qt portable key sequence text. Menus display it beside the title.
 
     Examples
     --------
@@ -52,6 +54,7 @@ class Action:
     icon: "Traversable | None" = None
     enabled: Callable[["Viewer"], bool] | None = None
     checked: Callable[["Viewer"], bool] | None = None
+    shortcut: str | None = None
 
 
 @dataclass(frozen=True)

@@ -16,6 +16,9 @@ from ..config import GridSettings
 from ..config import RenderMode
 from ..interaction import Camera
 from ..interaction import View
+from ..interaction.shortcuts import FIT_SCENE_SHORTCUT
+from ..interaction.shortcuts import FOCUS_SELECTED_SHORTCUT
+from ..interaction.shortcuts import VIEW_SHORTCUTS
 from ..rendering import SceneDrawing
 from ..rendering.opengl_renderer import OpenGLRenderer
 from ..rendering.viewport_helpers import grid_vertices
@@ -35,6 +38,9 @@ if TYPE_CHECKING:
 
     from ..config import ViewportConfig
     from ..interaction import CameraSettings
+
+
+_KEY_VIEWS = {ord(key): view for view, key in VIEW_SHORTCUTS.items()}
 
 
 def surface_format(samples: int = 4) -> QSurfaceFormat:
@@ -94,6 +100,7 @@ class Viewport(QOpenGLWidget):
 
     object_picked = Signal(object, bool)
     objects_picked = Signal(object, bool)
+    focus_selected_requested = Signal()
 
     def __init__(self, drawing: SceneDrawing, config: "ViewportConfig") -> None:
         """Build the viewport and frame its initial drawing.
@@ -651,24 +658,21 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        Send the Top view shortcut to the viewport.
+        Focus the current selection through the viewport shortcut.
 
-        >>> QTest.keyClick(viewport, Qt.Key.Key_2)  # doctest: +SKIP
+        >>> QTest.keyClick(viewport, Qt.Key.Key_F)  # doctest: +SKIP
 
         """
-        views: dict[int, View] = {
-            Qt.Key.Key_1: View.PERSPECTIVE,
-            Qt.Key.Key_2: View.TOP,
-            Qt.Key.Key_3: View.FRONT,
-            Qt.Key.Key_4: View.RIGHT,
-        }
-        if event.key() == Qt.Key.Key_Escape and self._selection_start is not None:
+        key = event.key()
+        if key == Qt.Key.Key_Escape and self._selection_start is not None:
             self._selection_start = None
             self._selection_overlay.hide()
-        elif event.key() in views:
-            self.set_view(views[event.key()])
-        elif event.key() == Qt.Key.Key_H:
+        elif key in _KEY_VIEWS:
+            self.set_view(_KEY_VIEWS[key])
+        elif key == ord(FIT_SCENE_SHORTCUT):
             self.fit_scene()
+        elif key == ord(FOCUS_SELECTED_SHORTCUT) and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+            self.focus_selected_requested.emit()
         else:
             super().keyPressEvent(event)
             return

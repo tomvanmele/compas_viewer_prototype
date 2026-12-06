@@ -7,6 +7,7 @@ from ..extensions import Action
 from ..extensions import ExtensionRegistry
 from ..extensions import Menu
 from ..extensions import WindowLayout
+from ..interaction.shortcuts import FOCUS_SELECTED_SHORTCUT
 from .document_history import show_document_history
 from .file_actions import register_file_actions
 from .scene_panel import scene_panel
@@ -61,7 +62,7 @@ class DefaultViewerUI:
         registry.add_action(Action("viewer.undo", "Undo", _undo, icon_resource("undo")))
         registry.add_action(Action("viewer.redo", "Redo", _redo, icon_resource("redo")))
         registry.add_action(Action("viewer.document_history", "Document History…", show_document_history))
-        registry.add_action(Action("viewer.focus_selected", "Focus Selected", lambda v: v.focus_selected(), icon_resource("focus")))
+        registry.add_action(Action("viewer.focus_selected", "Focus Selected", lambda viewer: viewer.focus_selected(), icon_resource("focus"), shortcut=FOCUS_SELECTED_SHORTCUT))
         registry.add_action(
             Action(
                 "viewer.isolate_selected",

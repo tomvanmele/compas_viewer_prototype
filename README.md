@@ -24,6 +24,7 @@ python -m pytest
 | Scroll | Zoom |
 | 1, 2, 3, 4 | Perspective, Top, Front, Right |
 | H | Fit Scene |
+| F | Focus Selected |
 | Click geometry or a Scene row | Select and highlight the object |
 | Shift-click geometry | Add or remove that object |
 | Left-button drag from left to right | Select objects fully inside the rectangle |

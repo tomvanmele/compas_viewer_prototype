@@ -128,6 +128,7 @@ class Viewer:
         self._viewport = Viewport(self._presenter.drawing, self.config.viewport)
         self._viewport.object_picked.connect(self._pick_object)
         self._viewport.objects_picked.connect(self._pick_objects)
+        self._viewport.focus_selected_requested.connect(self.focus_selected)
         self._actions = dict(registry.actions)
         self._window = ViewerWindow(self._viewport, layout.title, self.config.window, self.config.appearance)
         self._unsubscribe_editor = self.editor.subscribe(self._document_changed)

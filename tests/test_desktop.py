@@ -1084,6 +1084,8 @@ def test_flat_menu_dividers_and_render_mode_checks_follow_viewer_state():
         entries = menubar_view.menu().actions()
         assert sum(action.isSeparator() for action in entries) == 5
         assert all(action.menu() is None for action in entries)
+        shortcuts = {action.text(): action.shortcut().toString() for action in entries if not action.shortcut().isEmpty()}
+        assert shortcuts == {"Perspective": "1", "Top": "2", "Front": "3", "Right": "4", "Fit Scene": "H", "Focus Selected": "F"}
         modes = {mode: _menu_action(viewer, "View", mode.value) for mode in RenderMode}
         assert all(action.isCheckable() for action in modes.values())
         assert [mode for mode, action in modes.items() if action.isChecked()] == [RenderMode.FLAT]
@@ -1650,7 +1652,7 @@ def test_show_all_ends_isolation_and_fits_the_point_with_the_box():
         viewer.window.close()
 
 
-@pytest.mark.parametrize("action", ["Focus Selected", "Isolate Selected"])
+@pytest.mark.parametrize("action", ["Focus Selected", "Isolate Selected", "F"])
 def test_native_framing_actions_center_visible_group(application, action):
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
         pytest.skip("This check needs a native Qt desktop and OpenGL.")
@@ -1668,8 +1670,26 @@ def test_native_framing_actions_center_visible_group(application, action):
     window.activateWindow()
     try:
         assert QTest.qWaitForWindowExposed(window, 4000)
+        if action == "F":
+            viewport.setFocus()
+            initial_camera = viewer.camera_settings
+            QTest.keyClick(viewport, Qt.Key.Key_F)
+            assert viewer.camera_settings == initial_camera
         viewer.select_object(group.guid)
-        _menu_action(viewer, "View", action).trigger()
+        if action == "F":
+            name_field = window.findChild(QLineEdit, "object.name")
+            assert name_field is not None
+            name_field.setFocus()
+            name_field.selectAll()
+            QTest.keyClick(name_field, Qt.Key.Key_F)
+            assert name_field.text() == "f"
+            assert viewer.camera_settings == initial_camera
+            name_field.setText(group.name)
+            viewport.setFocus()
+            QTest.keyClick(viewport, Qt.Key.Key_F)
+        else:
+            _menu_action(viewer, "View", action).trigger()
+        assert viewer.selected_object_guids == (group.guid,)
         expected = {target.guid} if action == "Isolate Selected" else {target.guid, other.guid}
         assert viewer._presenter.drawing.object_guids == expected
         image = viewport.grabFramebuffer()

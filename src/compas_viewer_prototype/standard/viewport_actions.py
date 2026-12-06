@@ -26,6 +26,8 @@ from ..extensions import Action
 from ..extensions import ExtensionRegistry
 from ..interaction import CameraSettings
 from ..interaction import View
+from ..interaction.shortcuts import FIT_SCENE_SHORTCUT
+from ..interaction.shortcuts import VIEW_SHORTCUTS
 from ..theme import Appearance
 from ..theme import ViewportColors
 from .dialogs import color_swatch
@@ -54,6 +56,8 @@ def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
     >>> toolbar = register_view_actions(registry)
     >>> "viewer.fit" in toolbar
     True
+    >>> registry.actions["viewer.fit"].shortcut
+    'H'
 
     """
     actions = tuple(
@@ -62,10 +66,11 @@ def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
             view.value,
             lambda viewer, view=view: viewer.set_view(view),
             icon_resource(view.name.lower()),
+            shortcut=VIEW_SHORTCUTS[view],
         )
         for view in View
     ) + (
-        Action("viewer.fit", "Fit Scene", lambda viewer: viewer.fit_scene(), icon_resource("fit")),
+        Action("viewer.fit", "Fit Scene", lambda viewer: viewer.fit_scene(), icon_resource("fit"), shortcut=FIT_SCENE_SHORTCUT),
         Action("viewer.grid", "Toggle Grid", lambda viewer: viewer.toggle_grid(), icon_resource("grid")),
     )
     for action in actions:

@@ -30,6 +30,8 @@ The [Viewer architecture diagrams](VIEWER_DIAGRAMS.md) trace startup, document s
 
 An extension implements `register(registry)`. Actions and panels have namespaced IDs. An action receives the Viewer facade. Menus, toolbars, and Python all call it through `viewer.run_action(id)`. An action can be available to scripts without appearing in a layout. A panel factory receives the same facade and returns a Qt widget. A layout places action and panel IDs around the centrally hosted viewport. Menus can group actions into submenus using the same layout definitions.
 
+A mounted action can declare a viewport shortcut. Qt displays the shortcut beside the menu label and activates it while the viewport has keyboard focus.
+
 Features and placement can be separate extensions. The masonry example registers its elevation action and inventory panel in `MasonryExtension` and arranges them in `MasonryUI`. Viewer resolves IDs after all registrations and checks the layout before building the Qt window. Closing a window releases its GPU resources.
 
 Layouts can reuse the stock `scene_panel()` and `register_view_actions()` independently of `DefaultViewerUI`. The masonry example registers the stock navigation actions and places just Fit Scene. Custom layouts can also register the stock file, selection, object editing, settings, and sidebar actions independently. Sidebar actions are enabled according to the panels supplied by the layout. Plugins are explicit Python objects supplied at setup time. This keeps the set of contributions and the window composition together at the application entry point.

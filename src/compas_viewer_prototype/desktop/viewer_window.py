@@ -9,6 +9,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtCore import Slot
 from PySide6.QtGui import QAction
 from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QApplication
 from PySide6.QtWidgets import QDockWidget
 from PySide6.QtWidgets import QMainWindow
@@ -189,6 +190,10 @@ class ViewerWindow(QMainWindow):
             action = QAction(definition.title, self)
             action.setCheckable(definition.checked is not None)
             action.triggered.connect(partial(viewer.run_action, key))
+            if definition.shortcut:
+                action.setShortcut(QKeySequence(definition.shortcut, QKeySequence.SequenceFormat.PortableText))
+                action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
+                self._viewport.addAction(action)
             actions[key] = action
             if definition.icon is not None:
                 self._action_icons.append((action, definition.icon))
