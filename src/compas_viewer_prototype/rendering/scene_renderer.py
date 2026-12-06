@@ -146,12 +146,8 @@ class SceneRenderer:
                 continue
             if isinstance(obj, Group) or not obj.show or any(not parent.show for parent in obj.ancestors):
                 continue
-            drawing = self._draw(obj)
+            drawing = self.draw_object(obj)
             rows = drawing.faces
-            if rows.dtype != np.float32:
-                raise TypeError(f"Renderer for {obj.name!r} must return float32 triangle data.")
-            if rows.shape != (len(rows), 6) or len(rows) % 3:
-                raise ValueError(f"Renderer for {obj.name!r} must return complete triangles with XYZ and RGB.")
             if wireframe:
                 components.extend(drawing.wireframe())
                 continue
@@ -162,3 +158,32 @@ class SceneRenderer:
                 start += len(rows)
         vertices = np.concatenate(batches) if batches else np.empty((0, 6), dtype=np.float32)
         return SceneDrawing(vertices, ranges, tuple(components))
+
+    def draw_object(self, obj: SceneObject) -> ObjectDrawing:
+        """Prepare and validate the drawing for one scene occurrence.
+
+        Parameters
+        ----------
+        obj
+            A scene object with its item bound.
+
+        Returns
+        -------
+        ObjectDrawing
+            The configured faces, strokes, and markers.
+
+        Examples
+        --------
+        >>> from compas.geometry import Point
+        >>> occurrence = PointObject(item=Point(0, 0, 0))
+        >>> len(SceneRenderer().draw_object(occurrence).components)
+        1
+
+        """
+        drawing = self._draw(obj)
+        rows = drawing.faces
+        if rows.dtype != np.float32:
+            raise TypeError(f"Renderer for {obj.name!r} must return float32 triangle data.")
+        if rows.shape != (len(rows), 6) or len(rows) % 3:
+            raise ValueError(f"Renderer for {obj.name!r} must return complete triangles with XYZ and RGB.")
+        return drawing

@@ -82,6 +82,8 @@ An extension can register its own pairing in `register(registry)` with `registry
 
 `editor/document_store.py` defines `DocumentStore`. `persistence/scene_file_store.py` implements it for `.compasscene` archives. Each archive contains `scene.json` for the reference-only Core scene and `items.json` for its serialized bindings. Opening binds those items by GUID. Save and Open validate that every referenced item is present, including references from hidden objects and annotations. Saving replaces the archive atomically. The default File actions and Python use the same Viewer document operations. Viewer prepares the new presentation before it switches documents or resets the working edit history. The editor tracks the saved position through undo, redo, and edits on a new branch. The File actions use this state to offer Save, Discard, or Cancel before replacing a working document.
 
+The Scene menu uses the same export operation as Python. `persistence/scene_export.py` writes lossless JSON from the Core scene and its item store. For USD and glTF it asks `SceneRenderer` for world-space primitives using authored scene settings and sends those batches to each format writer. The Scene tree submits `MoveObjects` through `DocumentEditor`. The command changes parents and sibling positions and retains each occurrence's local transformation. Core composes world transformations from the current hierarchy after each move, Undo, or Redo.
+
 Name a module after its primary class in snake_case, such as `scene_presenter.py` and `scene_renderer.py`. Use a responsibility name for grouped definitions, such as `config.py` and `contributions.py`. Keep each package's public exports explicit in `__init__.py`.
 
 ## Viewport guides, theme, and selection

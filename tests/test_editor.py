@@ -3,10 +3,14 @@
 import pytest
 
 from compas.colors import Color
+from compas.datastructures import Graph
 from compas.geometry import Point
+from compas.geometry import Scale
+from compas.geometry import Translation
 from compas.scene import Scene
 from compas_viewer_prototype.editor import DocumentChange
 from compas_viewer_prototype.editor import DocumentEditor
+from compas_viewer_prototype.editor import MoveObjects
 from compas_viewer_prototype.editor import RenameObject
 from compas_viewer_prototype.editor import SceneDocument
 from compas_viewer_prototype.editor import SetObjectAttribute
@@ -62,6 +66,58 @@ def test_failed_edit_leaves_history_intact():
         editor.execute(RenameObject(scene.guid, "Other object"))
     assert editor.undo()
     assert marker.name == "Marker"
+
+
+def test_move_branches_uses_new_ancestors_and_restores_sibling_order():
+    scene = Scene()
+    outer = scene.add_group("Campus", transformation=Translation.from_vector([0, 0, 100]))
+    first = scene.add_group("First", parent=outer, transformation=Translation.from_vector([10, 0, 0]))
+    second = scene.add_group("Second", parent=outer, transformation=Scale.from_factors([2, 3, 4]))
+    detail = scene.add_group("Detail", parent=first)
+    local = Translation.from_vector([1, 2, 3])
+    point = scene.add(Point(1, 2, 3), parent=detail, transformation=local)
+    graph = Graph()
+    key = graph.add_node(x=1, y=2, z=3)
+    graph_object = scene.add(graph, parent=detail, transformation=local)
+    existing = scene.add(Point(0, 0, 0), parent=second)
+    last = scene.add(Point(4, 5, 6), parent=first)
+    editor = DocumentEditor(SceneDocument(scene))
+
+    assert graph_object.node_xyz[key] == [12, 4, 106]
+    assert editor.execute(MoveObjects((last.guid, point.guid, detail.guid), second.guid, 0))
+    assert second.children == (detail, last, existing)
+    assert first.children == ()
+    assert point.parent is detail
+    assert detail.transformation is None
+    assert point.transformation is local
+    assert tuple(point.item.transformed(point.worldtransformation)) == (4, 12, 124)
+    assert graph_object.node_xyz[key] == [4, 12, 124]
+    assert scene.item(point.item_guid) is point.item
+    assert editor.undo()
+    assert first.children == (detail, last)
+    assert second.children == (existing,)
+    assert point.transformation is local
+    assert graph_object.node_xyz[key] == [12, 4, 106]
+    assert editor.redo()
+    assert graph_object.node_xyz[key] == [4, 12, 124]
+    assert editor.execute(MoveObjects((detail.guid,), None, 1))
+    assert scene.root.children == (outer, detail)
+    assert point.transformation is local
+    assert tuple(point.item.transformed(point.worldtransformation)) == (2, 4, 6)
+    assert graph_object.node_xyz[key] == [2, 4, 6]
+
+
+def test_move_rejects_cycles_and_no_op_drops():
+    scene = Scene()
+    group = scene.add_group("Group")
+    child = scene.add_group("Child", parent=group)
+    editor = DocumentEditor(SceneDocument(scene))
+
+    with pytest.raises(ValueError, match="own branch"):
+        editor.execute(MoveObjects((group.guid,), child.guid))
+    assert not editor.execute(MoveObjects((child.guid,), group.guid))
+    assert not editor.history
+    assert group.children == (child,)
 
 
 def test_batch_attribute_edit_is_atomic_and_restores_each_value():

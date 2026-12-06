@@ -39,6 +39,14 @@ The viewport shows a dashed rectangle during a selection drag. Press Esc to canc
 
 Select one or more objects in the Scene tree to edit their shared Core attributes in **Object Settings** below it. The settings are grouped into **Info**, **Visibility**, **Color**, and **Display**. Drag the divider beside the viewport to resize the sidebar. Drag the horizontal divider inside the sidebar to resize the settings area. The settings start at one-third of the sidebar height and scroll when needed. Use Shift-click in the viewport to add or remove objects from the selection. Selecting a group highlights its drawable children. When selected objects have different values, the panel shows a mixed value. A change applies to the selection in one Undo/Redo step.
 
+### Scene menu
+
+**Export** writes the whole scene. **Export Selected** writes the selected objects and includes the contents of selected groups. JSON is the default and preserves the Core scene hierarchy, authored settings, and bound data. USD (`.usda` or `.usd`) and glTF (`.gltf`) write visible scene geometry in world coordinates, with colors and opacity. The resulting files are self-contained. USD approximates viewport point and line sizes in world units. glTF uses the receiving application's point and line widths.
+
+**Add Group** creates a group. **Add Item** imports a supported geometry item or a list of items from a file written by COMPAS `json_dump`. These actions add to a single selected group or to the scene's top level. Drag selected rows onto a group to move them inside it. Drop between top-level rows or in the empty tree area to move them out. Objects keep their local transformations and inherit their new ancestors' transformations. Reordering and regrouping can be undone from **Edit**.
+
+From a script, call `viewer.export_scene(Path("detail.gltf"), selected=True)` or `viewer.add_items([Point(1, 2, 3)])`. Use `load_scene_json` from `compas_viewer_prototype.persistence` to read a lossless Scene JSON export with its items already bound.
+
 The viewport highlights selected geometry in bright yellow in both themes. Use **View → Viewport Colors** to change the selection highlight.
 
 Select **Survey point** in the bundled example to edit the marker's **Point size**, **Base color**, and **Visible** settings. Point size is measured in logical pixels.

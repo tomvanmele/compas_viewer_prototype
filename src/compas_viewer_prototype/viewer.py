@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from compas.scene import Scene
+from compas.scene.context import get_sceneobject_cls
 
 from .config import GridSettings
 from .config import RenderMode
@@ -13,12 +14,14 @@ from .config import ViewerConfig
 from .editor import DocumentChange
 from .editor import DocumentEditor
 from .editor import DocumentStore
+from .editor import InsertObjects
 from .editor import SceneDocument
 from .extensions import ExtensionRegistry
 from .extensions import Sidebar
 from .extensions import ViewerExtension
 from .interaction import View
 from .persistence import SceneFileStore
+from .persistence import export_scene
 from .rendering import ScenePresenter
 from .theme import Appearance
 from .theme import Theme
@@ -27,6 +30,9 @@ from .theme import ViewportColors
 if TYPE_CHECKING:
     from PySide6.QtCore import SignalInstance
     from PySide6.QtWidgets import QMainWindow
+
+    from compas.data import Data
+    from compas.scene import SceneObject
 
     from .interaction import CameraSettings
 
@@ -501,6 +507,58 @@ class Viewer:
         self.store.save(self.editor.document, path)
         self._document_path = path
         self.editor.mark_saved()
+
+    def export_scene(self, path: Path, *, selected: bool = False) -> None:
+        """Export the working scene or the currently selected branches.
+
+        Parameters
+        ----------
+        path
+            The destination JSON, USD, or glTF file. Without a suffix, use JSON.
+        selected
+            Whether to export only the selected occurrences and their descendants.
+
+        Examples
+        --------
+        >>> viewer.export_scene(Path("survey.json"))  # doctest: +SKIP
+        >>> viewer.export_scene(Path("detail.gltf"), selected=True)  # doctest: +SKIP
+
+        """
+        export_scene(self.scene, path if path.suffix else path.with_suffix(".json"), selection=self.selected_object_guids if selected else None, renderer=self._scene_renderer)
+
+    def add_items(self, items: Iterable["Data"], *, parent: UUID | None = None) -> tuple["SceneObject", ...]:
+        """Add and select occurrences for the supplied geometry as a single edit.
+
+        Parameters
+        ----------
+        items
+            COMPAS data supported by the Viewer renderer registry.
+        parent
+            The destination group GUID or None to append at scene level.
+
+        Returns
+        -------
+        tuple[SceneObject, ...]
+            The inserted scene occurrences in input order.
+
+        Examples
+        --------
+        >>> from compas.geometry import Point
+        >>> (occurrence,) = viewer.add_items([Point(1, 2, 3)])  # doctest: +SKIP
+
+        """
+        known_items = dict(self.scene.item_store)
+        objects = []
+        for item in items:
+            if item.guid in known_items and known_items[item.guid] is not item:
+                item = item.copy()
+            known_items[item.guid] = item
+            obj = get_sceneobject_cls(item)(item=item)
+            self._scene_renderer.draw_object(obj)
+            objects.append(obj)
+        if self.editor.execute(InsertObjects(tuple(objects), parent), label="Add items"):
+            self.select_objects(obj.guid for obj in objects)
+        return tuple(objects)
 
     def run_action(self, action_id: str) -> None:
         """Run a registered action, including actions without a UI control.

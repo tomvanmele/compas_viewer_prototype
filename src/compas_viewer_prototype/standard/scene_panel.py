@@ -35,6 +35,7 @@ from compas.scene import Group
 
 from ..assets import icon_resource
 from ..desktop.icons import svg_icon
+from ..editor import MoveObjects
 from ..editor import RenameObject
 from ..extensions import Panel
 from .object_settings import ObjectSettings
@@ -42,6 +43,7 @@ from .object_settings import ObjectSettings
 if TYPE_CHECKING:
     from PySide6.QtCore import QModelIndex
     from PySide6.QtCore import QRect
+    from PySide6.QtGui import QDropEvent
     from PySide6.QtGui import QShowEvent
 
     from compas.scene import SceneObject
@@ -101,6 +103,9 @@ class _SceneTree(QTreeWidget):
         self.setHeaderHidden(True)
         self.setIconSize(QSize(_ICON_SIZE, _ICON_SIZE))
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.setDropIndicatorShown(True)
         self.itemSelectionChanged.connect(self._select)
         self.itemChanged.connect(self._rename)
         viewer.scene_refreshed.connect(self.refresh)
@@ -128,7 +133,10 @@ class _SceneTree(QTreeWidget):
                 for guid, parent_guid in hierarchy:
                     parent = root if parent_guid == root_guid else self._items[parent_guid]
                     item = QTreeWidgetItem(parent)
-                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+                    flags = item.flags() | Qt.ItemFlag.ItemIsEditable | Qt.ItemFlag.ItemIsDragEnabled
+                    if not isinstance(scene.object(guid), Group):
+                        flags &= ~Qt.ItemFlag.ItemIsDropEnabled
+                    item.setFlags(flags)
                     item.setData(0, Qt.ItemDataRole.UserRole, guid)
                     self._items[guid] = item
                 for guid, item in self._items.items():
@@ -141,6 +149,51 @@ class _SceneTree(QTreeWidget):
                 item.setText(0, occurrence.name)
                 item.setIcon(0, self._scene_icon(occurrence))
         self._sync_selection(reveal=False)
+
+    def dropEvent(self, event: "QDropEvent") -> None:
+        """Move the dragged selection in the Core hierarchy through the editor.
+
+        Parameters
+        ----------
+        event
+            The drop event supplied by Qt.
+
+        Examples
+        --------
+        Drag rows onto an assembly group to move them inside it.
+
+        >>> tree.dropEvent(event)  # doctest: +SKIP
+
+        """
+        event.ignore()
+        if event.source() is not self:
+            return
+        target = self.itemAt(event.position().toPoint())
+        position = self.dropIndicatorPosition()
+        indicator = QAbstractItemView.DropIndicatorPosition
+        index = None
+        if position == indicator.OnViewport:
+            parent = None
+        elif target is None:
+            return
+        elif position == indicator.OnItem:
+            parent = target
+        else:
+            parent = target.parent()
+            siblings = parent if parent is not None else self.invisibleRootItem()
+            index = siblings.indexOfChild(target) + (position == indicator.BelowItem)
+        parent_guid = parent.data(0, Qt.ItemDataRole.UserRole) if parent is not None else None
+        if parent_guid is not None and not isinstance(self._viewer.scene.object(parent_guid), Group):
+            return
+        try:
+            moved = self._viewer.editor.execute(MoveObjects(self._viewer.selected_object_guids, parent_guid, index))
+        except ValueError:
+            return
+        if moved:
+            self._sync_selection()
+            # The editor owns the move and rebuilt the rows. Qt must keep the source rows.
+            event.setDropAction(Qt.DropAction.IgnoreAction)
+            event.accept()
 
     def changeEvent(self, event: QEvent) -> None:
         """Refresh the geometry icon colors when the tree palette changes.

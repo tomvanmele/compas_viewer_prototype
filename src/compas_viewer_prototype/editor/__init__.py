@@ -9,6 +9,8 @@ from .document_editor import HistoryEntry
 from .document_store import DocumentStore
 from .scene_document import DocumentChange
 from .scene_document import SceneDocument
+from .scene_objects import InsertObjects
+from .scene_objects import MoveObjects
 
 __all__ = [
     "DeleteObjects",
@@ -17,6 +19,8 @@ __all__ = [
     "DocumentStore",
     "EditCommand",
     "HistoryEntry",
+    "InsertObjects",
+    "MoveObjects",
     "RenameObject",
     "SceneDocument",
     "SetObjectAttribute",

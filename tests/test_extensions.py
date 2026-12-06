@@ -17,7 +17,8 @@ def test_bare_and_standard_layouts_use_the_same_registry():
     DefaultViewerUI().register(standard)
     layout = standard.resolve_layout()
     assert layout.right_panel == "viewer.scene"
-    file_menu, edit_menu, view_menu, select_menu = layout.menus
+    file_menu, edit_menu, scene_menu, view_menu, select_menu = layout.menus
+    assert tuple(scene_menu.action_ids()) == ("viewer.export_scene", "viewer.export_selected", "viewer.add_group", "viewer.add_item")
     assert set(layout.toolbar) <= set(view_menu.action_ids())
     assert file_menu.actions == ("viewer.new", "viewer.open", "viewer.save", "viewer.save_as")
     assert edit_menu.actions[-3:] == (None, "viewer.hide_selected", "viewer.show_all")

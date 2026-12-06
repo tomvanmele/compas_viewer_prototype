@@ -6,16 +6,19 @@ import numpy as np
 import pytest
 from OpenGL import GL
 from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPointF
 from PySide6.QtCore import QRect
 from PySide6.QtCore import QSize
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
+from PySide6.QtGui import QDropEvent
 from PySide6.QtGui import QIcon
 from PySide6.QtGui import QImage
 from PySide6.QtGui import QPalette
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QAbstractItemView
 from PySide6.QtWidgets import QApplication
 from PySide6.QtWidgets import QCheckBox
 from PySide6.QtWidgets import QColorDialog
@@ -43,6 +46,7 @@ from PySide6.QtWidgets import QTreeWidget
 from PySide6.QtWidgets import QWidget
 
 from compas.colors import Color
+from compas.data import json_dump
 from compas.datastructures import Mesh
 from compas.geometry import Arc
 from compas.geometry import Box
@@ -80,6 +84,7 @@ from compas_viewer_prototype.extensions import Menu
 from compas_viewer_prototype.extensions import Panel
 from compas_viewer_prototype.extensions import WindowLayout
 from compas_viewer_prototype.persistence import SceneFileStore
+from compas_viewer_prototype.persistence import load_scene_json
 from compas_viewer_prototype.rendering import MeshRenderer
 from compas_viewer_prototype.standard import register_sidebar_actions
 from compas_viewer_prototype.theme import DARK_THEME
@@ -118,7 +123,7 @@ def test_default_scene_panel_tracks_editor_and_edit_menu():
 
     toolbar = window.findChild(QToolBar)
     menu_bar = window.findChild(QMenuBar)
-    _, edit, _, _ = menu_bar.actions()
+    _, edit, _, _, _ = menu_bar.actions()
     assert toolbar.actions() == [
         *[_menu_action(viewer, "View", view.value) for view in View],
         _menu_action(viewer, "View", "Fit Scene"),
@@ -134,6 +139,94 @@ def test_default_scene_panel_tracks_editor_and_edit_menu():
     assert obj.name == "Renamed block"
     assert panel.topLevelItem(0).text(0) == "Renamed block"
     window.close()
+
+
+def test_scene_menu_adds_groups_and_items_and_exports_selection(tmp_path, monkeypatch):
+    viewer = Viewer(SceneDocument(Scene()))
+    add_group = _menu_action(viewer, "Scene", "Add Group…")
+    add_item = _menu_action(viewer, "Scene", "Add Item…")
+    export_selected = _menu_action(viewer, "Scene", "Export Selected…")
+    assert not export_selected.isEnabled()
+
+    monkeypatch.setattr(QInputDialog, "getText", lambda *args, **kwargs: ("Survey", True))
+    add_group.trigger()
+    group = viewer.scene.objects[0]
+    assert group.name == "Survey"
+    assert viewer.selected_object_guids == (group.guid,)
+
+    source = tmp_path / "points.json"
+    json_dump([Point(1, 2, 3), Point(4, 5, 6)], source)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args, **kwargs: (str(source), ""))
+    add_item.trigger()
+    occurrences = group.children
+    assert len(occurrences) == 2
+    assert viewer.selected_object_guids == tuple(obj.guid for obj in occurrences)
+    assert export_selected.isEnabled()
+
+    destination = tmp_path / "detail"
+    monkeypatch.setattr(QFileDialog, "exec", lambda self: 1)
+    monkeypatch.setattr(QFileDialog, "selectedFiles", lambda self: [str(destination)])
+    export_selected.trigger()
+    assert tuple(obj.guid for obj in load_scene_json(destination.with_suffix(".json")).root.children) == viewer.selected_object_guids
+
+    def choose_gltf(dialog):
+        dialog.filterSelected.emit(dialog.nameFilters()[-1])
+        return 1
+
+    monkeypatch.setattr(QFileDialog, "exec", choose_gltf)
+    _menu_action(viewer, "Scene", "Export…").trigger()
+    assert destination.with_suffix(".gltf").is_file()
+    assert viewer.document_path is None
+    assert [entry.label for entry in viewer.editor.history] == ["Add group", "Add items"]
+
+    assert viewer.editor.undo()
+    assert not group.children
+    assert viewer.editor.redo()
+    assert group.children == occurrences
+    viewer.window.close()
+
+
+def test_scene_tree_drop_moves_rows_into_and_out_of_a_group(monkeypatch):
+    scene = Scene()
+    group = scene.add_group("Assembly", transformation=Translation.from_vector([10, 0, 0]))
+    local = Translation.from_vector([0, 2, 0])
+    point = scene.add(Point(1, 2, 3), transformation=local)
+    viewer = Viewer(SceneDocument(scene))
+    tree = viewer.window.findChild(QTreeWidget)
+    viewer.window.show()
+    assert QTest.qWaitForWindowExposed(viewer.window, 4000)
+    group_row = tree.topLevelItem(0)
+    point_row = tree.topLevelItem(1)
+    mime = tree.model().mimeData([tree.indexFromItem(point_row, 0)])
+
+    class TreeDrop(QDropEvent):
+        def source(self):
+            return tree
+
+    def drop_at(position, indicator):
+        monkeypatch.setattr(tree, "dropIndicatorPosition", lambda: indicator)
+        event = TreeDrop(QPointF(position), Qt.DropAction.MoveAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        tree.dropEvent(event)
+        assert event.isAccepted()
+
+    QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=tree.visualItemRect(point_row).center())
+    assert viewer.selected_object_guids == (point.guid,)
+    drop_at(tree.visualItemRect(group_row).center(), QAbstractItemView.DropIndicatorPosition.OnItem)
+    assert group.children == (point,)
+    assert point.transformation is local
+    assert viewer._presenter.drawing.components[0].rows[0, :3] == pytest.approx([11, 4, 3])
+    assert tree.topLevelItemCount() == 1
+    assert tree.topLevelItem(0).child(0).isSelected()
+
+    drop_at(tree.viewport().rect().bottomRight(), QAbstractItemView.DropIndicatorPosition.OnViewport)
+    assert scene.root.children == (group, point)
+    assert point.transformation is local
+    assert viewer._presenter.drawing.components[0].rows[0, :3] == pytest.approx([1, 4, 3])
+    assert viewer.editor.undo()
+    assert group.children == (point,)
+    assert viewer._presenter.drawing.components[0].rows[0, :3] == pytest.approx([11, 4, 3])
+    assert tree.topLevelItem(0).child(0).isSelected()
+    viewer.window.close()
 
 
 def test_scene_tree_keeps_hierarchy_selection_and_expansion():

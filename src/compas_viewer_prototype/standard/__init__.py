@@ -2,6 +2,7 @@
 
 from .default_viewer_ui import DefaultViewerUI
 from .file_actions import register_file_actions
+from .scene_actions import register_scene_actions
 from .scene_panel import scene_panel
 from .selection_actions import register_object_actions
 from .selection_actions import register_selection_actions
@@ -15,6 +16,7 @@ __all__ = [
     "register_file_actions",
     "register_object_actions",
     "register_render_mode_actions",
+    "register_scene_actions",
     "register_selection_actions",
     "register_sidebar_actions",
     "register_view_actions",
