@@ -146,7 +146,7 @@ def wall() -> Scene:
 
     """
     scene = Scene(context="ViewerPrototype")
-    mesh = Box(0.96, 0.42, 0.44).to_tessellation().to_mesh()
+    mesh = Box(0.96, 0.42, 0.44).to_polygonal_surface().to_mesh()
     colors = (Color.from_hex("#B87960"), Color.from_hex("#9E5945"), Color.from_hex("#C19067"))
     for row in range(3):
         for column in range(4):

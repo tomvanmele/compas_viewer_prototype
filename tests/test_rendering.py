@@ -14,16 +14,19 @@ from compas.geometry import Translation
 from compas.scene import MeshObject
 from compas.scene import Scene
 from compas_viewer_prototype import ViewportConfig
+from compas_viewer_prototype.__main__ import _example_document
 from compas_viewer_prototype.editor import DocumentChange
 from compas_viewer_prototype.editor import SceneDocument
 from compas_viewer_prototype.interaction import Camera
 from compas_viewer_prototype.interaction import View
 from compas_viewer_prototype.rendering import MeshRenderer
+from compas_viewer_prototype.rendering import ObjectDrawing
 from compas_viewer_prototype.rendering import Primitive
 from compas_viewer_prototype.rendering import ScenePresenter
 from compas_viewer_prototype.rendering import SceneRenderer
 from compas_viewer_prototype.rendering.viewport_helpers import grid_vertices
 from compas_viewer_prototype.theme import LIGHT_THEME
+from examples.masonry_viewer import wall
 
 
 def test_mesh_conversion_keeps_occurrence_placement_and_visibility():
@@ -146,15 +149,30 @@ def test_dispatch_prefers_specific_registration_and_keeps_it_local():
         assert target is wall
         drawing = MeshRenderer.draw(target)
         drawing.faces[:, 3:] = [0, 1, 0]
-        return drawing
+        return ObjectDrawing(drawing.faces, drawing.components)
 
     renderer = SceneRenderer()
     renderer.register(WallObject, draw_wall)
     np.testing.assert_allclose(renderer.draw(scene).vertices[:, 3:], np.broadcast_to([0, 1, 0], (36, 3)))
     np.testing.assert_allclose(SceneRenderer().draw(scene).vertices, fallback)
+    assert not renderer.draw(scene, wireframe=True).components
 
     with pytest.raises(ValueError, match="Renderer already registered for WallObject"):
         renderer.register(WallObject, draw_wall)
+
+
+@pytest.mark.parametrize("example", ["bundled", "masonry"])
+def test_wireframe_sample_boxes_draw_their_twelve_original_edges(example):
+    scene = _example_document().scene if example == "bundled" else wall()
+    boxes = [obj for obj in scene.objects if isinstance(obj, MeshObject)]
+    assert boxes
+    drawing = SceneRenderer().draw(scene, include=frozenset(obj.guid for obj in boxes), wireframe=True)
+    assert not len(drawing.vertices) and len(drawing.components) == len(boxes)
+
+    for batch in drawing.components:
+        assert batch.primitive is Primitive.LINES and batch.rows.shape == (24, 6)
+        segments = batch.rows[:, :3].reshape(12, 2, 3)
+        np.testing.assert_array_equal(np.count_nonzero(segments[:, 0] != segments[:, 1], axis=1), np.ones(12))
 
 
 def test_unsupported_visible_objects_report_the_scene_object_type():

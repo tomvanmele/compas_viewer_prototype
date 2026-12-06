@@ -56,7 +56,7 @@ class SceneRenderer:
     >>> renderer = SceneRenderer()
     >>> renderer.register(WallObject, MeshRenderer.draw)
     >>> scene = Scene(context="ViewerPrototype")
-    >>> _ = scene.add_object(WallObject(item=Box(1, 1, 1).to_tessellation().to_mesh()))
+    >>> _ = scene.add_object(WallObject(item=Box(1, 1, 1).to_polygonal_surface().to_mesh()))
     >>> renderer.draw(scene).vertices.shape
     (36, 6)
 
@@ -139,7 +139,7 @@ class SceneRenderer:
             if rows.shape != (len(rows), 6) or len(rows) % 3:
                 raise ValueError(f"Renderer for {obj.name!r} must return complete triangles with XYZ and RGB.")
             if wireframe:
-                components.extend(drawing.wireframe(obj.guid))
+                components.extend(drawing.wireframe())
                 continue
             components.extend(drawing.components)
             if len(rows):

@@ -160,7 +160,7 @@ class ObjectDrawing:
     components
         The batches of styled point and line geometry.
     face_outline
-        Optional factory for the edges of the displayed faces, evaluated in Wireframe mode.
+        Optional factory for source geometry edges, evaluated in Wireframe mode.
 
     Examples
     --------
@@ -174,13 +174,8 @@ class ObjectDrawing:
     components: tuple[ComponentDrawing, ...]
     face_outline: Callable[[], ComponentDrawing | None] | None = None
 
-    def wireframe(self, guid: UUID) -> tuple[ComponentDrawing, ...]:
-        """Combine native drawing channels with the edges of the visible faces.
-
-        Parameters
-        ----------
-        guid
-            The GUID of the scene object that owns the drawing.
+    def wireframe(self) -> tuple[ComponentDrawing, ...]:
+        """Combine native drawing channels with the supplied source edges.
 
         Returns
         -------
@@ -190,18 +185,11 @@ class ObjectDrawing:
         Examples
         --------
         ```python
-        batches = drawing.wireframe(occurrence.guid)
+        batches = drawing.wireframe()
         ```
 
         """
-        if self.face_outline is not None:
-            outline = self.face_outline()
-        elif len(self.faces):
-            triangles = self.faces.reshape(-1, 3, 6)
-            edges = triangles[:, [0, 1, 1, 2, 2, 0], :].reshape(-1, 6)
-            outline = ComponentDrawing(guid, Primitive.LINES, edges, 1.0)
-        else:
-            outline = None
+        outline = self.face_outline() if self.face_outline is not None else None
         return (outline, *self.components) if outline is not None else self.components
 
 
