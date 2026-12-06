@@ -2,21 +2,46 @@
 
 from typing import TYPE_CHECKING
 
-from compas.scene import Group
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QComboBox, QDialog, QFormLayout, QInputDialog
+from PySide6.QtWidgets import QComboBox
+from PySide6.QtWidgets import QDialog
+from PySide6.QtWidgets import QFormLayout
+from PySide6.QtWidgets import QInputDialog
+
+from compas.scene import Group
 
 from ..assets import icon_resource
-from ..editor import DeleteObjects, SetObjectAttribute
-from ..extensions import Action, ExtensionRegistry
-from .dialogs import color_swatch, dialog_buttons
+from ..editor import DeleteObjects
+from ..editor import SetObjectAttribute
+from ..extensions import Action
+from ..extensions import ExtensionRegistry
+from .dialogs import color_swatch
+from .dialogs import dialog_buttons
 
 if TYPE_CHECKING:
     from ..viewer import Viewer
 
 
 def register_selection_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
-    """Register selection queries and inversion."""
+    """Register selection queries and inversion.
+
+    Parameters
+    ----------
+    registry
+        The registry for the current Viewer.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The menu action IDs for selection queries and inversion.
+
+    Examples
+    --------
+    ```python
+    select_menu = Menu("Select", register_selection_actions(registry))
+    ```
+
+    """
     actions = (
         Action("viewer.select_by_name", "Select by Name…", _by_name, icon_resource("text")),
         Action("viewer.select_by_color", "Select by Color…", _by_color, icon_resource("palette")),
@@ -29,7 +54,25 @@ def register_selection_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
 
 def register_object_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
-    """Register reversible edits of selected objects and scene visibility."""
+    """Register reversible edits of selected objects and scene visibility.
+
+    Parameters
+    ----------
+    registry
+        The registry for the current Viewer.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The IDs for Delete Selected and the visibility commands.
+
+    Examples
+    --------
+    ```python
+    delete_action, *visibility_actions = register_object_actions(registry)
+    ```
+
+    """
     actions = (
         Action("viewer.delete_selected", "Delete Selected", _delete, icon_resource("delete")),
         Action("viewer.hide_selected", "Hide Selected", _hide, icon_resource("hide")),
@@ -41,6 +84,20 @@ def register_object_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
 
 def _by_name(viewer: "Viewer") -> None:
+    """Select occurrences by a user-entered name substring.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.select_by_name")
+    ```
+
+    """
     query, accepted = QInputDialog.getText(viewer.window, "Select by Name", "Name contains")
     query = query.strip().casefold()
     if accepted and query:
@@ -48,9 +105,21 @@ def _by_name(viewer: "Viewer") -> None:
 
 
 def _by_color(viewer: "Viewer") -> None:
-    color_by_object = {
-        obj.guid: obj.color.hex for obj in viewer.scene.objects if not isinstance(obj, Group) and obj.color is not None
-    }
+    """Select occurrences with the user-chosen base color.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.select_by_color")
+    ```
+
+    """
+    color_by_object = {obj.guid: obj.color.hex for obj in viewer.scene.objects if not isinstance(obj, Group) and obj.color is not None}
     colors = sorted(set(color_by_object.values()))
     if not colors:
         return
@@ -69,35 +138,98 @@ def _by_color(viewer: "Viewer") -> None:
 
 
 def _by_type(viewer: "Viewer") -> None:
+    """Select occurrences of the chosen exact scene-object type.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.select_by_type")
+    ```
+
+    """
     objects = viewer.scene.objects
     types = dict.fromkeys(type(obj) for obj in objects)
-    choices = {
-        cls.__name__
-        if sum(other.__name__ == cls.__name__ for other in types) == 1
-        else f"{cls.__module__}.{cls.__qualname__}": cls
-        for cls in types
-    }
+    choices = {cls.__name__ if sum(other.__name__ == cls.__name__ for other in types) == 1 else f"{cls.__module__}.{cls.__qualname__}": cls for cls in types}
     if choices:
-        label, accepted = QInputDialog.getItem(
-            viewer.window, "Select by Type", "Scene object type", sorted(choices), 0, False
-        )
+        label, accepted = QInputDialog.getItem(viewer.window, "Select by Type", "Scene object type", sorted(choices), 0, False)
         if accepted:
             viewer.select_objects(obj.guid for obj in objects if type(obj) is choices[label])
 
 
 def _invert(viewer: "Viewer") -> None:
+    """Replace the selection with its complement.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.invert_selection")
+    ```
+
+    """
     selected = set(viewer.selected_object_guids)
     viewer.select_objects(obj.guid for obj in viewer.scene.objects if obj.guid not in selected)
 
 
 def _delete(viewer: "Viewer") -> None:
+    """Remove selected branches with a reversible editor command.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.delete_selected")
+    ```
+
+    """
     viewer.editor.execute(DeleteObjects(viewer.selected_object_guids))
 
 
 def _hide(viewer: "Viewer") -> None:
+    """Turn off visibility for the selected occurrences.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.hide_selected")
+    ```
+
+    """
     viewer.editor.execute(SetObjectAttribute("show", dict.fromkeys(viewer.selected_object_guids, False)))
 
 
 def _show_all(viewer: "Viewer") -> None:
+    """Restore visibility for all occurrences and end viewport isolation.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.show_all")
+    ```
+
+    """
     viewer.editor.execute(SetObjectAttribute("show", {obj.guid: True for obj in viewer.scene.objects}))
     viewer.end_isolation()

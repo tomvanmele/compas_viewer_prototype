@@ -1,15 +1,38 @@
 """Draw the authored channels of a Core CircleObject."""
 
 import numpy as np
+
 from compas.colors import Color
 from compas.geometry import transform_points_numpy
 from compas.scene import CircleObject
 
-from .scene_drawing import ComponentDrawing, ObjectDrawing, Primitive
+from .scene_drawing import ComponentDrawing
+from .scene_drawing import ObjectDrawing
+from .scene_drawing import Primitive
 
 
 def draw_circle(target: CircleObject) -> ObjectDrawing:
-    """Prepare the enabled stroke and center marker in world coordinates."""
+    """Prepare the enabled stroke and center marker in world coordinates.
+
+    Parameters
+    ----------
+    target
+        The Core scene occurrence being converted to drawing data.
+
+    Returns
+    -------
+    ObjectDrawing
+        The visible stroke and center marker drawing for the Circle.
+
+    Examples
+    --------
+    >>> from compas.geometry import Circle
+    >>> from compas.scene import Scene
+    >>> occurrence = Scene().add(Circle(1.0), show_center=True)
+    >>> len(draw_circle(occurrence).components)
+    2
+
+    """
     circle = target.circle
     transform = target.worldtransformation
     components = []

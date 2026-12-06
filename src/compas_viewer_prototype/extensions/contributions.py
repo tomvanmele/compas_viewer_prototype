@@ -20,6 +20,19 @@ class Action:
     An optional enabled predicate runs after layout setup and on document,
     selection, and isolation changes.
 
+    Parameters
+    ----------
+    id
+        The unique namespaced identifier for the contribution.
+    title
+        The user-facing text for the action.
+    run
+        The operation invoked with the active Viewer.
+    icon
+        The resource for an optional action icon.
+    enabled
+        Optional callback reporting whether the action is available.
+
     Examples
     --------
     >>> from compas_viewer_prototype.extensions import ExtensionRegistry
@@ -41,6 +54,15 @@ class Action:
 @dataclass(frozen=True)
 class Panel:
     """A named factory for one window panel.
+
+    Parameters
+    ----------
+    id
+        The unique namespaced identifier for the contribution.
+    title
+        The user-facing text for the dock.
+    create
+        Factory that receives the Viewer and creates the panel widget.
 
     Examples
     --------

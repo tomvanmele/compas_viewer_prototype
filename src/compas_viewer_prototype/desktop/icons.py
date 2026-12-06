@@ -2,8 +2,11 @@
 
 from importlib.resources.abc import Traversable
 
-from PySide6.QtCore import QByteArray, Qt
-from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtCore import QByteArray
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon
+from PySide6.QtGui import QPainter
+from PySide6.QtGui import QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 
@@ -12,6 +15,24 @@ def action_icon(source: Traversable, foreground: str) -> QIcon:
 
     SVGs using `currentColor` are symbolic. Native menus can tint them
     against their own background.
+
+    Parameters
+    ----------
+    source
+        The SVG resource to render.
+    foreground
+        The display color used for the action icon.
+
+    Returns
+    -------
+    QIcon
+        The icon ready for a Qt action.
+
+    Examples
+    --------
+    ```python
+    icon = action_icon(icon_resource("fit"), "#242B35")
+    ```
 
     """
     data = source.read_bytes()

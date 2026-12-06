@@ -2,59 +2,75 @@
 
 import numpy as np
 import pytest
-from compas.colors import Color
-from compas.datastructures import Mesh
-from compas.geometry import Box, Circle, Line, Point, Translation
-from compas.scene import CircleObject, MeshObject, PointObject, Scene, SceneStateField
 from OpenGL import GL
-from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtGui import QColor, QImage, QPalette, QSurfaceFormat
+from PySide6.QtCore import QPoint
+from PySide6.QtCore import QRect
+from PySide6.QtCore import QSize
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
+from PySide6.QtGui import QImage
+from PySide6.QtGui import QPalette
+from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import (
-    QApplication,
-    QCheckBox,
-    QColorDialog,
-    QComboBox,
-    QDialog,
-    QDockWidget,
-    QDoubleSpinBox,
-    QFileDialog,
-    QGroupBox,
-    QInputDialog,
-    QLabel,
-    QLineEdit,
-    QMenuBar,
-    QMessageBox,
-    QPushButton,
-    QScrollArea,
-    QSpinBox,
-    QSplitter,
-    QStyle,
-    QStyleOptionButton,
-    QToolBar,
-    QToolButton,
-    QTreeWidget,
-)
+from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QCheckBox
+from PySide6.QtWidgets import QColorDialog
+from PySide6.QtWidgets import QComboBox
+from PySide6.QtWidgets import QDialog
+from PySide6.QtWidgets import QDockWidget
+from PySide6.QtWidgets import QDoubleSpinBox
+from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QGroupBox
+from PySide6.QtWidgets import QInputDialog
+from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QLineEdit
+from PySide6.QtWidgets import QMenuBar
+from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QPushButton
+from PySide6.QtWidgets import QScrollArea
+from PySide6.QtWidgets import QSpinBox
+from PySide6.QtWidgets import QSplitter
+from PySide6.QtWidgets import QStyle
+from PySide6.QtWidgets import QStyleOptionButton
+from PySide6.QtWidgets import QToolBar
+from PySide6.QtWidgets import QToolButton
+from PySide6.QtWidgets import QTreeWidget
 
-from compas_viewer_prototype import (
-    GridSettings,
-    SceneDocument,
-    View,
-    Viewer,
-    ViewerConfig,
-    ViewportConfig,
-    WindowConfig,
-)
+from compas.colors import Color
+from compas.datastructures import Mesh
+from compas.geometry import Box
+from compas.geometry import Circle
+from compas.geometry import Line
+from compas.geometry import Point
+from compas.geometry import Translation
+from compas.scene import CircleObject
+from compas.scene import MeshObject
+from compas.scene import PointObject
+from compas.scene import Scene
+from compas.scene import SceneStateField
+from compas_viewer_prototype import GridSettings
+from compas_viewer_prototype import SceneDocument
+from compas_viewer_prototype import View
+from compas_viewer_prototype import Viewer
+from compas_viewer_prototype import ViewerConfig
+from compas_viewer_prototype import ViewportConfig
+from compas_viewer_prototype import WindowConfig
 from compas_viewer_prototype.desktop.orientation_overlay import OrientationOverlay
 from compas_viewer_prototype.desktop.viewport import surface_format
 from compas_viewer_prototype.editor import RenameObject
-from compas_viewer_prototype.extensions import Action, Menu, Panel, WindowLayout
+from compas_viewer_prototype.extensions import Action
+from compas_viewer_prototype.extensions import Menu
+from compas_viewer_prototype.extensions import Panel
+from compas_viewer_prototype.extensions import WindowLayout
 from compas_viewer_prototype.persistence import SceneFileStore
 from compas_viewer_prototype.rendering import MeshRenderer
 from compas_viewer_prototype.standard import register_sidebar_actions
-from compas_viewer_prototype.theme import DARK_THEME, LIGHT_THEME
-from examples.masonry_viewer import MasonryExtension, MasonryUI, wall
+from compas_viewer_prototype.theme import DARK_THEME
+from compas_viewer_prototype.theme import LIGHT_THEME
+from examples.masonry_viewer import MasonryExtension
+from examples.masonry_viewer import MasonryUI
+from examples.masonry_viewer import wall
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -617,9 +633,7 @@ def test_native_circle_channels_edit_pick_and_reopen_in_mixed_scene(application,
     point = scene.add(Point(2.5, 0, 0), color=Color.blue())
     circle = Circle(1.0)
     target = scene.add(circle, color=Color.red(), center_size=12)
-    viewer = Viewer(
-        SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False))
-    )
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
     window = viewer.window
     viewport = window.findChild(QOpenGLWidget)
 
@@ -831,9 +845,7 @@ def test_native_toolbar_uses_matching_background_and_icon_colors(application):
                 ratio = screenshot.devicePixelRatio()
                 if screenshot.isNull():
                     continue
-                crop = QRect(
-                    *(round(value * ratio) for value in (origin.x(), origin.y(), button.width(), button.height()))
-                )
+                crop = QRect(*(round(value * ratio) for value in (origin.x(), origin.y(), button.width(), button.height())))
                 rgb = _pixels(screenshot.toImage().copy(crop))[:, :3].astype(int)
                 if all(np.count_nonzero(np.all(np.abs(rgb - color) <= 2, axis=1)) > 30 for color in colors):
                     break
@@ -884,9 +896,7 @@ def test_sidebar_actions_follow_the_extension_layout():
             actions = register_sidebar_actions(registry)
             registry.add_panel(Panel("app.left", "Left", lambda viewer: QLabel("Left panel")))
             registry.add_panel(Panel("app.right", "Right", lambda viewer: QLabel("Right panel")))
-            registry.set_layout(
-                WindowLayout(menus=(Menu("View", actions),), left_panel="app.left", right_panel="app.right")
-            )
+            registry.set_layout(WindowLayout(menus=(Menu("View", actions),), left_panel="app.left", right_panel="app.right"))
 
     doc = SceneDocument(Scene(context="ViewerPrototype"))
     default = Viewer(doc)
@@ -935,11 +945,7 @@ def test_settings_actions_commit_dialog_values_and_cancel(monkeypatch):
                 dialog.findChild(QSpinBox).setValue(20)
                 dialog.findChild(QCheckBox).setChecked(False)
             case "Viewport Colors":
-                next(
-                    button
-                    for button in dialog.findChildren(QPushButton)
-                    if button.accessibleName() == "Choose background color"
-                ).click()
+                next(button for button in dialog.findChildren(QPushButton) if button.accessibleName() == "Choose background color").click()
         return result
 
     try:

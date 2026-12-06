@@ -2,21 +2,54 @@
 
 from typing import TYPE_CHECKING
 
-from compas.scene import SceneObject
 from PySide6.QtCore import Slot
-from PySide6.QtWidgets import QFormLayout, QGroupBox, QLabel, QVBoxLayout
+from PySide6.QtWidgets import QFormLayout
+from PySide6.QtWidgets import QGroupBox
+from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QVBoxLayout
+
+from compas.scene import SceneObject
 
 from ..editor import SetObjectAttribute
-from .object_setting_field import FieldKind, ObjectSettingField, field_kind
+from .object_setting_field import FieldKind
+from .object_setting_field import ObjectSettingField
+from .object_setting_field import field_kind
 
 if TYPE_CHECKING:
     from ..viewer import Viewer
 
 
 class ObjectSettings(QGroupBox):
-    """Edit the Core attributes shared by the current selection."""
+    """Edit the Core attributes shared by the current selection.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    panel = ObjectSettings(viewer)
+    ```
+
+    """
 
     def __init__(self, viewer: "Viewer") -> None:
+        """Create the settings panel and subscribe to Viewer changes.
+
+        Parameters
+        ----------
+        viewer
+            The Viewer that owns the active document and viewport.
+
+        Examples
+        --------
+        ```python
+        panel = ObjectSettings(viewer)
+        ```
+
+        """
         super().__init__("Object Settings")
         self._viewer = viewer
         self._selected: tuple[SceneObject, ...] = ()
@@ -46,24 +79,27 @@ class ObjectSettings(QGroupBox):
 
     @Slot()
     def refresh(self) -> None:
-        """Resolve common field types and refresh the controls from Core."""
+        """Resolve common field types and refresh the controls from Core.
+
+        Examples
+        --------
+        ```python
+        panel.refresh()
+        ```
+
+        """
         objects = tuple(self._viewer.scene.object(guid) for guid in self._viewer.selected_object_guids)
         if objects != self._selected:
             self._show_error("")
         self._selected = objects
         editable = [obj.editable_attributes() for obj in objects]
-        state_types = [
-            {field.attribute: field.value_type for fields in obj.scene_state_fields().values() for field in fields}
-            for obj in objects
-        ]
+        state_types = [{field.attribute: field.value_type for fields in obj.scene_state_fields().values() for field in fields} for obj in objects]
         schema: dict[str, FieldKind] = {}
         values: dict[str, list[object]] = {}
         for name in editable[0] if editable else ():
             if all(name in attributes for attributes in editable):
                 values[name] = [getattr(obj, name) for obj in objects]
-                kinds = {
-                    field_kind(value, fields.get(name, object)) for value, fields in zip(values[name], state_types)
-                }
+                kinds: set[FieldKind] = {field_kind(value, fields.get(name, object)) for value, fields in zip(values[name], state_types)}
                 schema[name] = kinds.pop() if len(kinds) == 1 else "readonly"
         if schema != {name: field.kind for name, field in self._fields.items()}:
             self._rebuild_fields(schema)
@@ -75,6 +111,20 @@ class ObjectSettings(QGroupBox):
             group.setVisible(bool(objects) and form.rowCount() > 0)
 
     def _rebuild_fields(self, schema: dict[str, FieldKind]) -> None:
+        """Rebuild controls for the shared editable schema.
+
+        Parameters
+        ----------
+        schema
+            The shared setting names and their resolved editor control types.
+
+        Examples
+        --------
+        ```python
+        panel._rebuild_fields({"show": "boolean"})
+        ```
+
+        """
         for name, field in self._fields.items():
             self._groups[_section(name, field.kind)][1].removeRow(field)
         self._fields = {}
@@ -90,17 +140,68 @@ class ObjectSettings(QGroupBox):
                 form.addRow(field.label, field)
 
     def _apply(self, name: str, values: list[object]) -> None:
+        """Submit one undoable attribute edit for the selection.
+
+        Parameters
+        ----------
+        name
+            The shared attribute to change on the selection.
+        values
+            One value per selected scene occurrence, in selection order.
+
+        Examples
+        --------
+        ```python
+        panel._apply("show", [False])  # One value for the single selected object.
+        ```
+
+        """
         changes = {obj.guid: value for obj, value in zip(self._selected, values, strict=True)}
         self._viewer.editor.execute(SetObjectAttribute(name, changes))
         self._show_error("")
         self.refresh()
 
     def _show_error(self, message: str) -> None:
+        """Display a validation error beside the settings.
+
+        Parameters
+        ----------
+        message
+            The error text to show, or an empty string to clear it.
+
+        Examples
+        --------
+        ```python
+        panel._show_error("Enter a valid number.")
+        ```
+
+        """
         self._error.setText(message)
         self._error.setVisible(bool(message))
 
 
 def _section(name: str, kind: FieldKind) -> str:
+    """Choose the group for a field in Object Settings.
+
+    Parameters
+    ----------
+    name
+        The name to use.
+    kind
+        The editor control type inferred from the Core attribute.
+
+    Returns
+    -------
+    str
+        The title of the settings group containing this control.
+
+    Examples
+    --------
+    ```python
+    group = _section("facecolor", "color_dict")
+    ```
+
+    """
     if name == "name":
         return "Info"
     if name == "show" or name.startswith(("show_", "hide_")) or kind in {"components", "keys"}:

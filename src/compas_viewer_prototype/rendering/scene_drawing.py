@@ -14,7 +14,20 @@ _LINE_PICK_RADIUS = 4.0  # Logical pixels from the projected centerline.
 
 
 class Primitive(IntEnum):
-    """The number of rows that form a component primitive."""
+    """The number of rows that form a component primitive.
+
+    Parameters
+    ----------
+    value
+        The number of rows per primitive.
+
+    Examples
+    --------
+    ```python
+    rows_per_segment = int(Primitive.LINES)
+    ```
+
+    """
 
     POINTS = 1
     LINES = 2
@@ -22,7 +35,26 @@ class Primitive(IntEnum):
 
 @dataclass(frozen=True, slots=True)
 class ComponentDrawing:
-    """A batch of styled points or line segments."""
+    """A batch of styled points or line segments.
+
+    Parameters
+    ----------
+    guid
+        The scene occurrence that owns this drawing batch.
+    primitive
+        The drawing mode for the component rows.
+    rows
+        Packed world-space XYZ and RGB vertex rows.
+    size
+        Point diameter or line width in logical pixels.
+
+    Examples
+    --------
+    ```python
+    batch = ComponentDrawing(occurrence.guid, Primitive.POINTS, rows, 6.0)
+    ```
+
+    """
 
     guid: UUID
     primitive: Primitive
@@ -30,14 +62,56 @@ class ComponentDrawing:
     size: float
 
     def pick_depth(self, matrix: VertexRows, screen: NDArray[np.float64], viewport: NDArray[np.float64]) -> float:
-        """Return the closest projected depth of a direct hit, or infinity."""
+        """Return the closest projected depth of a direct hit, or infinity.
+
+        Parameters
+        ----------
+        matrix
+            The world-to-clip transform.
+        screen
+            The cursor position in normalized device coordinates.
+        viewport
+            Half the viewport width and height in logical pixels.
+
+        Returns
+        -------
+        float
+            The normalized depth of the frontmost hit, or infinity.
+
+        Examples
+        --------
+        ```python
+        depth = batch.pick_depth(np.eye(4, dtype=np.float32), np.zeros(2), np.array([400, 300]))
+        ```
+
+        """
         depth, _ = self._pick_hit(matrix, screen, viewport)
         return depth
 
-    def _pick_hit(
-        self, matrix: VertexRows, screen: NDArray[np.float64], viewport: NDArray[np.float64]
-    ) -> tuple[float, float]:
-        """Return the nearest direct hit depth and the distance to the nearest line."""
+    def _pick_hit(self, matrix: VertexRows, screen: NDArray[np.float64], viewport: NDArray[np.float64]) -> tuple[float, float]:
+        """Return the nearest direct hit depth and the distance to the nearest line.
+
+        Parameters
+        ----------
+        matrix
+            The world-to-clip transform.
+        screen
+            The cursor position in normalized device coordinates.
+        viewport
+            Half the viewport width and height in logical pixels.
+
+        Returns
+        -------
+        tuple[float, float]
+            The direct-hit depth and the distance to the nearest line, or infinity for either missing result.
+
+        Examples
+        --------
+        ```python
+        depth, distance = batch._pick_hit(matrix, screen, viewport_half_size)
+        ```
+
+        """
         points = np.column_stack((self.rows[:, :3], np.ones(len(self.rows)))) @ matrix.T
         points = points.reshape(-1, int(self.primitive), 4)
         if self.primitive is Primitive.LINES:
@@ -62,9 +136,7 @@ class ComponentDrawing:
             direction = projected[:, 1] - start
             pixels = direction[:, :2] * viewport
             lengths = np.einsum("ij,ij->i", pixels, pixels)
-            fraction = np.divide(
-                np.einsum("ij,ij->i", offset, pixels), lengths, out=np.zeros_like(lengths), where=lengths > 0
-            )
+            fraction = np.divide(np.einsum("ij,ij->i", offset, pixels), lengths, out=np.zeros_like(lengths), where=lengths > 0)
             on_segment = (fraction >= 0) & (fraction <= 1)
             fraction = np.clip(fraction, 0, 1)
             distance = np.linalg.norm(offset - fraction[:, None] * pixels, axis=1)
@@ -78,7 +150,22 @@ class ComponentDrawing:
 
 @dataclass(frozen=True, slots=True)
 class ObjectDrawing:
-    """Face triangles and optional component batches from one renderer."""
+    """Face triangles and optional component batches from one renderer.
+
+    Parameters
+    ----------
+    faces
+        The packed XYZ and RGB rows for face triangles.
+    components
+        The batches of styled point and line geometry.
+
+    Examples
+    --------
+    ```python
+    drawing = ObjectDrawing(np.empty((0, 6), dtype=np.float32), (batch,))
+    ```
+
+    """
 
     faces: VertexRows
     components: tuple[ComponentDrawing, ...]
@@ -87,6 +174,15 @@ class ObjectDrawing:
 @dataclass(frozen=True, slots=True)
 class SceneDrawing:
     """World-space triangle rows and their per-object vertex ranges.
+
+    Parameters
+    ----------
+    vertices
+        The packed world-space XYZ and RGB rows for scene triangles.
+    ranges
+        The triangle row range owned by each scene occurrence.
+    components
+        The batches of styled point and line geometry.
 
     Examples
     --------
@@ -102,21 +198,74 @@ class SceneDrawing:
 
     @property
     def object_guids(self) -> frozenset[UUID]:
-        """Return the scene objects with drawn faces, edges, or vertices."""
+        """Return the scene objects with drawn faces, edges, or vertices.
+
+        Returns
+        -------
+        frozenset[UUID]
+            Return the scene objects with drawn faces, edges, or vertices.
+
+        Examples
+        --------
+        ```python
+        drawing.object_guids
+        ```
+
+        """
         return frozenset(self.ranges).union(batch.guid for batch in self.components)
 
     def positions(self, guids: frozenset[UUID] | None = None) -> VertexRows:
-        """Return the positions used to fit and clip the enabled drawing channels."""
-        positions = (
-            [self.vertices[:, :3]]
-            if guids is None
-            else [self.vertices[span.start : span.stop, :3] for guid, span in self.ranges.items() if guid in guids]
-        )
+        """Return the positions used to fit and clip the enabled drawing channels.
+
+        Parameters
+        ----------
+        guids
+            The scene occurrence identifiers.
+
+        Returns
+        -------
+        VertexRows
+            The XYZ coordinates to include when framing the selected geometry.
+
+        Examples
+        --------
+        ```python
+        points = drawing.positions(frozenset([occurrence.guid]))
+        ```
+
+        """
+        positions = [self.vertices[:, :3]] if guids is None else [self.vertices[span.start : span.stop, :3] for guid, span in self.ranges.items() if guid in guids]
         positions.extend(batch.rows[:, :3] for batch in self.components if guids is None or batch.guid in guids)
         return np.concatenate(positions) if positions else self.vertices[:0, :3]
 
     def pick(self, matrix: NDArray[np.float32], x: float, y: float, width: int, height: int) -> UUID | None:
-        """Pick under the cursor first, then look for a nearby line in logical pixels."""
+        """Pick under the cursor first, then look for a nearby line in logical pixels.
+
+        Parameters
+        ----------
+        matrix
+            The world-to-clip transform.
+        x
+            The horizontal cursor coordinate in logical pixels.
+        y
+            The vertical cursor coordinate in logical pixels.
+        width
+            The width in pixels.
+        height
+            The height in pixels.
+
+        Returns
+        -------
+        UUID | None
+            The GUID of the picked occurrence, or None when there is no hit.
+
+        Examples
+        --------
+        ```python
+        hit = drawing.pick(camera.matrix(800, 600), 400, 300, 800, 600)
+        ```
+
+        """
         if width <= 0 or height <= 0 or not (0 <= x < width and 0 <= y < height):
             return None
 
@@ -133,6 +282,29 @@ class SceneDrawing:
         return nearby_guid if guid is None else guid
 
     def _pick_triangle(self, matrix: VertexRows, clip_x: float, clip_y: float) -> tuple[UUID | None, float]:
+        """Find the nearest intersected face inside the clip volume.
+
+        Parameters
+        ----------
+        matrix
+            The world-to-clip transform.
+        clip_x
+            The horizontal normalized device coordinate of the pick.
+        clip_y
+            The vertical normalized device coordinate of the pick.
+
+        Returns
+        -------
+        tuple[UUID | None, float]
+            The hit occurrence GUID and clip-space depth, or None and infinity for a miss.
+
+        Examples
+        --------
+        ```python
+        hit, depth = drawing._pick_triangle(matrix, 0.0, 0.0)
+        ```
+
+        """
         if not len(self.vertices):
             return None, np.inf
         clip = np.array([[clip_x, clip_y, -1, 1], [clip_x, clip_y, 1, 1]])

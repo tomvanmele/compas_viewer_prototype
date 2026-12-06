@@ -1,6 +1,7 @@
 """Colors shared by the desktop and its viewport."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
+from dataclasses import replace
 from typing import Literal
 
 type Appearance = Literal["system", "light", "dark"]
@@ -10,6 +11,31 @@ type RGB = tuple[float, float, float]
 @dataclass(frozen=True, slots=True)
 class Theme:
     """The resolved colors for one Viewer.
+
+    Parameters
+    ----------
+    window
+        The window surface color as a hexadecimal string.
+    panel
+        The panel surface color as a hexadecimal string.
+    text
+        The window text color as a hexadecimal string.
+    accent
+        The window accent as a hexadecimal color.
+    accent_text
+        Text color on the accent as a hexadecimal color.
+    background
+        The viewport background as a normalized RGB triple.
+    grid
+        The viewport grid line color as a normalized RGB triple.
+    x_axis
+        The world X axis color as a normalized RGB triple.
+    y_axis
+        The world Y axis color as a normalized RGB triple.
+    selection
+        The viewport highlight color as a normalized RGB triple.
+    divider
+        The sidebar divider color as a hexadecimal string.
 
     Examples
     --------
@@ -35,6 +61,19 @@ class Theme:
 class ViewportColors:
     """Optional overrides for colors supplied by the current theme.
 
+    Parameters
+    ----------
+    background
+        The optional viewport background override as normalized RGB.
+    grid
+        The optional grid line override as normalized RGB.
+    x_axis
+        The optional X axis color override as normalized RGB.
+    y_axis
+        The optional Y axis color override as normalized RGB.
+    selection
+        The selection highlight override, or None to use the theme.
+
     Examples
     --------
     >>> colors = ViewportColors(background=(0.1, 0.2, 0.3))
@@ -50,7 +89,25 @@ class ViewportColors:
     selection: RGB | None = None
 
     def apply(self, theme: Theme) -> Theme:
-        """Resolve overrides against the current theme."""
+        """Resolve overrides against the current theme.
+
+        Parameters
+        ----------
+        theme
+            The resolved Viewer theme.
+
+        Returns
+        -------
+        Theme
+            The theme with per-viewport color overrides applied.
+
+        Examples
+        --------
+        ```python
+        theme = ViewportColors(background=(0.1, 0.2, 0.3)).apply(LIGHT_THEME)
+        ```
+
+        """
         return replace(
             theme,
             background=self.background or theme.background,

@@ -1,8 +1,12 @@
 """A small desktop viewer for COMPAS scenes."""
 
-from .config import GridSettings, ViewerConfig, ViewportConfig, WindowConfig
+from .config import GridSettings
+from .config import ViewerConfig
+from .config import ViewportConfig
+from .config import WindowConfig
 from .editor import SceneDocument
-from .interaction import CameraSettings, View
+from .interaction import CameraSettings
+from .interaction import View
 from .theme import ViewportColors
 from .viewer import Viewer
 

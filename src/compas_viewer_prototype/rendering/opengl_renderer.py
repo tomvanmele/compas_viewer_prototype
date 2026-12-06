@@ -5,11 +5,13 @@ from ctypes import c_void_p
 import numpy as np
 from numpy.typing import NDArray
 from OpenGL import GL
-from OpenGL.GL.shaders import compileProgram, compileShader
+from OpenGL.GL.shaders import compileProgram
+from OpenGL.GL.shaders import compileShader
 
 from ..assets import shader_source
 from ..theme import RGB
-from .scene_drawing import ComponentDrawing, Primitive
+from .scene_drawing import ComponentDrawing
+from .scene_drawing import Primitive
 
 
 class OpenGLRenderer:
@@ -27,6 +29,15 @@ class OpenGLRenderer:
     """
 
     def __init__(self) -> None:
+        """Allocate shaders and drawing buffers in the current OpenGL context.
+
+        Examples
+        --------
+        ```python
+        renderer = OpenGLRenderer()  # With its viewport context current.
+        ```
+
+        """
         self._program = compileProgram(
             compileShader(shader_source("mesh.vert"), GL.GL_VERTEX_SHADER),
             compileShader(shader_source("mesh.frag"), GL.GL_FRAGMENT_SHADER),
@@ -70,7 +81,24 @@ class OpenGLRenderer:
         guides: NDArray[np.float32] | None = None,
         components: tuple[ComponentDrawing, ...] = (),
     ) -> None:
-        """Replace the mesh and viewport guide data."""
+        """Replace the mesh and viewport guide data.
+
+        Parameters
+        ----------
+        vertices
+            The packed world-space XYZ and RGB rows for scene triangles.
+        guides
+            Packed XYZ and RGB rows for viewport guides, or None to omit them.
+        components
+            The batches of styled point and line geometry.
+
+        Examples
+        --------
+        ```python
+        renderer.upload(drawing.vertices, components=drawing.components)
+        ```
+
+        """
         self._count = len(vertices)
         self._guide_count = 0 if guides is None else len(guides)
         self._components = components
@@ -92,7 +120,32 @@ class OpenGLRenderer:
         selected: frozenset = frozenset(),
         pixel_ratio: float = 1.0,
     ) -> None:
-        """Draw scene triangles and the independent line guides."""
+        """Draw scene triangles and the independent line guides.
+
+        Parameters
+        ----------
+        matrix
+            The world-to-clip transform.
+        width
+            Physical framebuffer width in pixels.
+        height
+            Physical framebuffer height in pixels.
+        background
+            The viewport background as a normalized RGB triple.
+        highlight
+            Selected face row ranges and the highlight RGB color, if supplied.
+        selected
+            The GUIDs of highlighted occurrences.
+        pixel_ratio
+            Physical pixels per logical pixel.
+
+        Examples
+        --------
+        ```python
+        renderer.draw(camera.matrix(800, 600), 800, 600, LIGHT_THEME.background)
+        ```
+
+        """
         GL.glViewport(0, 0, width, height)
         GL.glClearColor(*background, 1.0)
         GL.glClear(int(GL.GL_COLOR_BUFFER_BIT) | int(GL.GL_DEPTH_BUFFER_BIT))
@@ -151,7 +204,15 @@ class OpenGLRenderer:
         GL.glUseProgram(0)
 
     def close(self) -> None:
-        """Release resources while their context is current."""
+        """Release resources while their context is current.
+
+        Examples
+        --------
+        ```python
+        renderer.close()  # With the owning OpenGL context current.
+        ```
+
+        """
         GL.glDeleteBuffers(1, [self._buffer])
         GL.glDeleteVertexArrays(1, [self._array])
         GL.glDeleteProgram(self._program)

@@ -4,15 +4,22 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from .scene_document import DocumentChange, SceneDocument
+from .scene_document import DocumentChange
+from .scene_document import SceneDocument
 
 if TYPE_CHECKING:
-    from compas.scene import Scene, SceneObject
+    from compas.scene import Scene
+    from compas.scene import SceneObject
 
 
 @dataclass(frozen=True, slots=True)
 class DeleteObjects:
     """Remove the selected non-root objects and their descendants as one edit.
+
+    Parameters
+    ----------
+    guids
+        The scene occurrence identifiers.
 
     Examples
     --------
@@ -36,11 +43,42 @@ class DeleteObjects:
 
     @property
     def change(self) -> DocumentChange:
-        """Deleting objects changes both the scene hierarchy and drawing."""
+        """Deleting objects changes both the scene hierarchy and drawing.
+
+        Returns
+        -------
+        DocumentChange
+            Deleting objects changes both the scene hierarchy and drawing.
+
+        Examples
+        --------
+        ```python
+        command.change
+        ```
+
+        """
         return DocumentChange.SCENE
 
     def apply(self, document: SceneDocument) -> "_RestoreObjects | None":
-        """Detach selected branches and capture their original sibling positions."""
+        """Detach selected branches and capture their original sibling positions.
+
+        Parameters
+        ----------
+        document
+            The working scene document.
+
+        Returns
+        -------
+        _RestoreObjects | None
+            The command that restores the removed objects, or None if no objects were removed.
+
+        Examples
+        --------
+        ```python
+        restore = DeleteObjects((occurrence.guid,)).apply(document)
+        ```
+
+        """
         scene = document.scene
         selected = set(self.guids)
         removed: dict[UUID, _Placement] = {}
@@ -77,6 +115,13 @@ type _Placement = tuple["SceneObject", UUID, int]
 class _RestoreObjects:
     """Reattach deleted branches using their original objects and placements.
 
+    Parameters
+    ----------
+    roots
+        The top-level occurrences removed by the delete command.
+    placements
+        The detached occurrences with their original parent GUIDs and sibling indices.
+
     Examples
     --------
     >>> from compas.scene import Scene
@@ -95,11 +140,42 @@ class _RestoreObjects:
 
     @property
     def change(self) -> DocumentChange:
-        """Restoring objects changes both the scene hierarchy and drawing."""
+        """Restoring objects changes both the scene hierarchy and drawing.
+
+        Returns
+        -------
+        DocumentChange
+            Restoring objects changes both the scene hierarchy and drawing.
+
+        Examples
+        --------
+        ```python
+        inverse.change
+        ```
+
+        """
         return DocumentChange.SCENE
 
     def apply(self, document: SceneDocument) -> DeleteObjects:
-        """Undo deletion and return the operation for redo."""
+        """Undo deletion and return the operation for redo.
+
+        Parameters
+        ----------
+        document
+            The working scene document.
+
+        Returns
+        -------
+        DeleteObjects
+            The delete command that reverses the restoration.
+
+        Examples
+        --------
+        ```python
+        redo = inverse.apply(document)
+        ```
+
+        """
         scene = document.scene
         try:
             self.restore(scene)
@@ -111,7 +187,20 @@ class _RestoreObjects:
         return DeleteObjects(tuple(root.guid for root in self.roots))
 
     def restore(self, scene: "Scene") -> None:
-        """Restore detached objects in parent-first sibling order."""
+        """Restore detached objects in parent-first sibling order.
+
+        Parameters
+        ----------
+        scene
+            The Core scene.
+
+        Examples
+        --------
+        ```python
+        inverse.restore(document.scene)
+        ```
+
+        """
         for obj, parent, index in self.placements:
             if obj.scene is None:
                 scene.add_object(obj, parent=scene.node(parent), index=index)

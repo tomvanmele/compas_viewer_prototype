@@ -53,6 +53,8 @@ Pass a `ViewerConfig` to set the initial window size and appearance (`system`, `
 
 ## Verify the baseline
 
-`python -m pytest` checks document editing and undo, scene-object renderer dispatch, menu and toolbar bindings, and replaceable layouts. Tests use Qt's offscreen platform by default. On a macOS desktop, run `QT_QPA_PLATFORM=cocoa python -m pytest` to also verify the visible OpenGL window in all three profiles.
+Run `ruff check .` and `ruff format --check .` from the repository root. The Viewer uses the COMPAS single-import convention, Python 3.12 target, 179-character line length, and NumPy-style documentation. Run `ruff check --select D src examples` for the docstring style checks.
+
+`python -m pytest --doctest-modules src tests` checks executable docstring examples, document editing and undo, scene-object renderer dispatch, menu and toolbar bindings, and replaceable layouts. Tests use Qt's offscreen platform by default. On a macOS desktop, run `QT_QPA_PLATFORM=cocoa python -m pytest` to also verify the visible OpenGL window in all three profiles.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design decisions, package map, and review point for the next slice.

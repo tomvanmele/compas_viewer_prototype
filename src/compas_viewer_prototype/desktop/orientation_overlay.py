@@ -3,11 +3,16 @@
 from math import hypot
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtCore import QPointF
+from PySide6.QtCore import QRectF
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
+from PySide6.QtGui import QPainter
+from PySide6.QtGui import QPen
 from PySide6.QtWidgets import QWidget
 
-from ..theme import LIGHT_THEME, Theme
+from ..theme import LIGHT_THEME
+from ..theme import Theme
 
 if TYPE_CHECKING:
     from PySide6.QtGui import QPaintEvent
@@ -16,9 +21,40 @@ if TYPE_CHECKING:
 
 
 class OrientationOverlay(QWidget):
-    """Show the world axes at a fixed size as the camera rotates."""
+    """Show the world axes at a fixed size as the camera rotates.
+
+    Parameters
+    ----------
+    camera
+        The camera whose rotation determines the overlay axes.
+    parent
+        The parent Qt widget.
+
+    Examples
+    --------
+    ```python
+    overlay = OrientationOverlay(camera, viewport)
+    ```
+
+    """
 
     def __init__(self, camera: "Camera", parent: QWidget) -> None:
+        """Bind a fixed-size orientation overlay to its viewport and camera.
+
+        Parameters
+        ----------
+        camera
+            The camera whose rotation determines the overlay axes.
+        parent
+            The parent Qt widget.
+
+        Examples
+        --------
+        ```python
+        overlay = OrientationOverlay(camera, viewport)
+        ```
+
+        """
         super().__init__(parent)
         self._camera = camera
         self._theme = LIGHT_THEME
@@ -27,12 +63,38 @@ class OrientationOverlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
     def set_theme(self, theme: Theme) -> None:
-        """Apply the current viewport and panel colors."""
+        """Apply the current viewport and panel colors.
+
+        Parameters
+        ----------
+        theme
+            The resolved Viewer theme.
+
+        Examples
+        --------
+        ```python
+        overlay.set_theme(LIGHT_THEME)
+        ```
+
+        """
         self._theme = theme
         self.update()
 
     def paintEvent(self, event: "QPaintEvent") -> None:
-        """Project the positive world axes onto the camera plane."""
+        """Project the positive world axes onto the camera plane.
+
+        Parameters
+        ----------
+        event
+            The event supplied by Qt.
+
+        Examples
+        --------
+        ```python
+        overlay.update()  # Qt schedules the paint callback.
+        ```
+
+        """
         painter = QPainter(self)
         try:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -75,8 +137,6 @@ class OrientationOverlay(QWidget):
                 else:
                     painter.drawLine(origin, tip)
                     label = tip + direction * (10 / length)
-                painter.drawText(
-                    QRectF(label.x() - 7, label.y() - 7, 14, 14), Qt.AlignmentFlag.AlignCenter, "XYZ"[index]
-                )
+                painter.drawText(QRectF(label.x() - 7, label.y() - 7, 14, 14), Qt.AlignmentFlag.AlignCenter, "XYZ"[index])
         finally:
             painter.end()

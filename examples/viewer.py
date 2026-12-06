@@ -1,3 +1,5 @@
+"""Display a mesh, point, and circle with the stock Viewer layout."""
+
 from compas.geometry import Box
 from compas.geometry import Circle
 from compas.geometry import Frame

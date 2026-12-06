@@ -23,5 +23,18 @@ class ViewerExtension(Protocol):
     """
 
     def register(self, registry: ExtensionRegistry) -> None:
-        """Register this extension's contributions."""
+        """Register this extension's contributions.
+
+        Parameters
+        ----------
+        registry
+            The registry for the current Viewer.
+
+        Examples
+        --------
+        ```python
+        extension.register(registry)
+        ```
+
+        """
         ...

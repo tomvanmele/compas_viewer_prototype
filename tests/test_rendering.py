@@ -2,15 +2,25 @@
 
 import numpy as np
 import pytest
+
 from compas.colors import Color
 from compas.datastructures import Mesh
-from compas.geometry import Box, Circle, Line, Point, Translation
-from compas.scene import MeshObject, Scene
-
+from compas.geometry import Box
+from compas.geometry import Circle
+from compas.geometry import Line
+from compas.geometry import Point
+from compas.geometry import Translation
+from compas.scene import MeshObject
+from compas.scene import Scene
 from compas_viewer_prototype import ViewportConfig
-from compas_viewer_prototype.editor import DocumentChange, SceneDocument
-from compas_viewer_prototype.interaction import Camera, View
-from compas_viewer_prototype.rendering import MeshRenderer, Primitive, ScenePresenter, SceneRenderer
+from compas_viewer_prototype.editor import DocumentChange
+from compas_viewer_prototype.editor import SceneDocument
+from compas_viewer_prototype.interaction import Camera
+from compas_viewer_prototype.interaction import View
+from compas_viewer_prototype.rendering import MeshRenderer
+from compas_viewer_prototype.rendering import Primitive
+from compas_viewer_prototype.rendering import ScenePresenter
+from compas_viewer_prototype.rendering import SceneRenderer
 from compas_viewer_prototype.rendering.viewport_helpers import grid_vertices
 from compas_viewer_prototype.theme import LIGHT_THEME
 

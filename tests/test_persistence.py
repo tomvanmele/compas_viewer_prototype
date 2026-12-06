@@ -3,10 +3,15 @@
 from zipfile import ZipFile
 
 import pytest
-from compas.data import json_dumps, json_loads
-from compas.geometry import Box, Point, Translation
-from compas.scene import PointObject, Scene, TextAnnotation
 
+from compas.data import json_dumps
+from compas.data import json_loads
+from compas.geometry import Box
+from compas.geometry import Point
+from compas.geometry import Translation
+from compas.scene import PointObject
+from compas.scene import Scene
+from compas.scene import TextAnnotation
 from compas_viewer_prototype import SceneDocument
 from compas_viewer_prototype.persistence import SceneFileStore
 

@@ -5,13 +5,21 @@ from uuid import UUID
 
 from compas.scene import Group
 
-from ..editor import DocumentChange, SceneDocument
+from ..editor import DocumentChange
+from ..editor import SceneDocument
 from .scene_drawing import SceneDrawing
 from .scene_renderer import SceneRenderer
 
 
 class ScenePresenter:
     """Keep draw data synchronized with the working scene and viewport isolation.
+
+    Parameters
+    ----------
+    document
+        The working scene document.
+    renderer
+        The renderer that prepares scene drawing data.
 
     Examples
     --------
@@ -26,6 +34,22 @@ class ScenePresenter:
     """
 
     def __init__(self, document: SceneDocument, renderer: SceneRenderer) -> None:
+        """Prepare the initial drawing and retain the document and renderer.
+
+        Parameters
+        ----------
+        document
+            The working scene document.
+        renderer
+            The renderer that prepares scene drawing data.
+
+        Examples
+        --------
+        ```python
+        presenter = ScenePresenter(document, SceneRenderer())
+        ```
+
+        """
         self._document = document
         self._renderer = renderer
         self._isolated_selection: tuple[UUID, ...] = ()
@@ -33,16 +57,60 @@ class ScenePresenter:
 
     @property
     def drawing(self) -> SceneDrawing:
-        """The most recently prepared scene geometry."""
+        """The most recently prepared scene geometry.
+
+        Returns
+        -------
+        SceneDrawing
+            The most recently prepared scene geometry.
+
+        Examples
+        --------
+        ```python
+        presenter.drawing
+        ```
+
+        """
         return self._drawing
 
     @property
     def is_isolated(self) -> bool:
-        """Whether the drawing is limited to an isolated selection."""
+        """Whether the drawing is limited to an isolated selection.
+
+        Returns
+        -------
+        bool
+            Whether the drawing is limited to an isolated selection.
+
+        Examples
+        --------
+        ```python
+        presenter.is_isolated
+        ```
+
+        """
         return bool(self._isolated_selection)
 
     def isolate(self, selection: tuple[UUID, ...]) -> bool:
-        """Isolate the drawable selection, or restore the full drawing for an empty selection."""
+        """Isolate the drawable selection, or restore the full drawing for an empty selection.
+
+        Parameters
+        ----------
+        selection
+            The selected scene occurrence identifiers.
+
+        Returns
+        -------
+        bool
+            Whether isolation required a new drawing.
+
+        Examples
+        --------
+        ```python
+        presenter.isolate((occurrence.guid,))
+        ```
+
+        """
         drawing = self._draw(selection)
         if selection and not drawing.object_guids:
             return False
@@ -51,7 +119,25 @@ class ScenePresenter:
         return True
 
     def refresh(self, change: DocumentChange) -> bool:
-        """Return whether the viewport needs new drawing data."""
+        """Return whether the viewport needs new drawing data.
+
+        Parameters
+        ----------
+        change
+            The part of the working document that changed.
+
+        Returns
+        -------
+        bool
+            Whether the viewport must upload a new drawing.
+
+        Examples
+        --------
+        ```python
+        has_new_drawing = presenter.refresh(DocumentChange.SCENE)
+        ```
+
+        """
         if change is DocumentChange.OBJECT_NAME:
             return False
         objects = self._document.scene.object_store
@@ -60,15 +146,71 @@ class ScenePresenter:
         return True
 
     def highlighted_objects(self, selection: Iterable[UUID]) -> tuple[UUID, ...]:
-        """Resolve selected objects and selected groups to drawable occurrence GUIDs."""
+        """Resolve selected objects and selected groups to drawable occurrence GUIDs.
+
+        Parameters
+        ----------
+        selection
+            The selected scene occurrence identifiers.
+
+        Returns
+        -------
+        tuple[UUID, ...]
+            The drawable occurrence GUIDs, ordered by the expanded selection.
+
+        Examples
+        --------
+        ```python
+        highlighted = presenter.highlighted_objects((group.guid,))
+        ```
+
+        """
         drawn = self._drawing.object_guids
         return tuple(guid for guid in self._expanded_selection(selection) if guid in drawn)
 
     def _draw(self, selection: tuple[UUID, ...]) -> SceneDrawing:
+        """Draw the scene with the requested isolation filter.
+
+        Parameters
+        ----------
+        selection
+            The selected scene occurrence identifiers.
+
+        Returns
+        -------
+        SceneDrawing
+            The prepared drawing using the current visibility and isolation filter.
+
+        Examples
+        --------
+        ```python
+        drawing = presenter._draw((group.guid,))
+        ```
+
+        """
         include = frozenset(self._expanded_selection(selection)) if selection else None
         return self._renderer.draw(self._document.scene, include=include)
 
     def _expanded_selection(self, selection: Iterable[UUID]) -> tuple[UUID, ...]:
+        """Expand selected groups to occurrences in scene order.
+
+        Parameters
+        ----------
+        selection
+            The selected scene occurrence identifiers.
+
+        Returns
+        -------
+        tuple[UUID, ...]
+            The unique occurrence GUIDs for the selection and its descendants.
+
+        Examples
+        --------
+        ```python
+        occurrence_ids = presenter._expanded_selection((group.guid,))
+        ```
+
+        """
         scene = self._document.scene
         result = {}
         for guid in selection:

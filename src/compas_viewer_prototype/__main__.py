@@ -4,15 +4,26 @@ import argparse
 from pathlib import Path
 
 from compas.colors import Color
-from compas.geometry import Box, Circle, Point, Translation
+from compas.geometry import Box
+from compas.geometry import Circle
+from compas.geometry import Point
+from compas.geometry import Translation
 from compas.scene import Scene
 
-from . import SceneDocument, Viewer
+from . import SceneDocument
+from . import Viewer
 from .persistence import SceneFileStore
 
 
 def main() -> None:
-    """Run the standard Viewer or its bare viewport."""
+    """Run the standard Viewer or its bare viewport.
+
+    Examples
+    --------
+    ```sh
+    python -m compas_viewer_prototype
+    ```
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bare", action="store_true", help="Open a viewport without window contributions.")
     parser.add_argument("document", nargs="?", type=Path, help="Open a .compasscene document.")
@@ -23,6 +34,20 @@ def main() -> None:
 
 
 def _example_document() -> SceneDocument:
+    """Build the mixed mesh, point, and circle scene shown by the launcher.
+
+    Returns
+    -------
+    SceneDocument
+        The sample document with editable geometry.
+
+    Examples
+    --------
+    ```python
+    document = _example_document()
+    ```
+
+    """
     scene = Scene()
     mesh = Box(1, 1, 1).to_tessellation().to_mesh()
     blocks = scene.add_group("Blocks")

@@ -3,9 +3,14 @@
 from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
+from zipfile import ZIP_DEFLATED
+from zipfile import BadZipFile
+from zipfile import ZipFile
 
-from compas.data import Data, DecoderError, json_dumps, json_loads
+from compas.data import Data
+from compas.data import DecoderError
+from compas.data import json_dumps
+from compas.data import json_loads
 from compas.scene import Scene
 
 from ..editor import SceneDocument
@@ -30,7 +35,25 @@ class SceneFileStore:
     suffix = ".compasscene"
 
     def load(self, path: Path) -> SceneDocument:
-        """Load a scene and bind its stored items by GUID."""
+        """Load a scene and bind its stored items by GUID.
+
+        Parameters
+        ----------
+        path
+            The filesystem path used by the operation.
+
+        Returns
+        -------
+        SceneDocument
+            The loaded document with all referenced items bound.
+
+        Examples
+        --------
+        ```python
+        document = SceneFileStore().load(Path("survey.compasscene"))
+        ```
+
+        """
         try:
             with ZipFile(path) as archive:
                 scene = json_loads(archive.read("scene.json").decode("utf-8"))
@@ -48,7 +71,22 @@ class SceneFileStore:
         return SceneDocument(scene)
 
     def save(self, document: SceneDocument, path: Path) -> None:
-        """Atomically replace the file with a scene archive."""
+        """Atomically replace the file with a scene archive.
+
+        Parameters
+        ----------
+        document
+            The working scene document.
+        path
+            The filesystem path used by the operation.
+
+        Examples
+        --------
+        ```python
+        SceneFileStore().save(document, Path("survey.compasscene"))
+        ```
+
+        """
         scene = document.scene
         _check_bindings(scene)
         description = json_dumps(scene)
@@ -62,6 +100,20 @@ class SceneFileStore:
 
 
 def _check_bindings(scene: Scene) -> None:
+    """Validate that the scene store contains all referenced object and annotation items.
+
+    Parameters
+    ----------
+    scene
+        The Core scene.
+
+    Examples
+    --------
+    ```python
+    _check_bindings(document.scene)
+    ```
+
+    """
     items = scene.item_store
     for entry in chain(scene.object_store.values(), scene.annotations):
         guid = entry.item_guid

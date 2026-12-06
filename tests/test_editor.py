@@ -1,17 +1,15 @@
 """Exercise the document command path without Qt or OpenGL."""
 
 import pytest
+
 from compas.colors import Color
 from compas.geometry import Point
 from compas.scene import Scene
-
-from compas_viewer_prototype.editor import (
-    DocumentChange,
-    DocumentEditor,
-    RenameObject,
-    SceneDocument,
-    SetObjectAttribute,
-)
+from compas_viewer_prototype.editor import DocumentChange
+from compas_viewer_prototype.editor import DocumentEditor
+from compas_viewer_prototype.editor import RenameObject
+from compas_viewer_prototype.editor import SceneDocument
+from compas_viewer_prototype.editor import SetObjectAttribute
 
 
 def test_rename_is_undoable_and_publishes_only_committed_changes():

@@ -11,6 +11,13 @@ type Sidebar = Literal["left", "right"]
 class Menu:
     """A menu populated from registered action IDs and submenus.
 
+    Parameters
+    ----------
+    title
+        The user-facing menu label.
+    actions
+        The entries in menu order, as action IDs or nested menus.
+
     Examples
     --------
     >>> file_menu = Menu("File", ("viewer.open", "viewer.save_as"))
@@ -24,7 +31,20 @@ class Menu:
     actions: "tuple[str | Menu, ...]"
 
     def action_ids(self) -> Iterator[str]:
-        """Yield the registered action IDs in this menu and its submenus."""
+        """Yield the registered action IDs in this menu and its submenus.
+
+        Returns
+        -------
+        Iterator[str]
+            The action IDs in menu traversal order, including those in submenus.
+
+        Examples
+        --------
+        ```python
+        actions = tuple(Menu("View", ("viewer.fit",)).action_ids())
+        ```
+
+        """
         for action in self.actions:
             if isinstance(action, Menu):
                 yield from action.action_ids()
@@ -35,6 +55,19 @@ class Menu:
 @dataclass(frozen=True)
 class WindowLayout:
     """Place contributions around the central viewport.
+
+    Parameters
+    ----------
+    title
+        The main window title.
+    menus
+        The menu bar definitions in display order.
+    toolbar
+        The action IDs to mount on the toolbar, in display order.
+    left_panel
+        The registered panel ID placed to the left of the viewport.
+    right_panel
+        The registered panel ID placed to the right of the viewport.
 
     Examples
     --------
@@ -51,5 +84,18 @@ class WindowLayout:
     right_panel: str | None = None
 
     def action_ids(self) -> tuple[str, ...]:
-        """Return each mounted action ID once, including nested menu actions."""
+        """Return each mounted action ID once, including nested menu actions.
+
+        Returns
+        -------
+        tuple[str, ...]
+            Unique action IDs in mounting order.
+
+        Examples
+        --------
+        ```python
+        actions = WindowLayout(toolbar=("viewer.fit",)).action_ids()
+        ```
+
+        """
         return tuple(dict.fromkeys((*self.toolbar, *(key for menu in self.menus for key in menu.action_ids()))))

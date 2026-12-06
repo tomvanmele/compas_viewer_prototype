@@ -2,36 +2,58 @@
 
 from dataclasses import replace
 from functools import partial
-from typing import TYPE_CHECKING, ClassVar, Literal
+from typing import TYPE_CHECKING
+from typing import ClassVar
+from typing import Literal
 
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (
-    QCheckBox,
-    QColorDialog,
-    QComboBox,
-    QDialog,
-    QDoubleSpinBox,
-    QFormLayout,
-    QGroupBox,
-    QHBoxLayout,
-    QInputDialog,
-    QPushButton,
-    QSpinBox,
-)
+from PySide6.QtWidgets import QCheckBox
+from PySide6.QtWidgets import QColorDialog
+from PySide6.QtWidgets import QComboBox
+from PySide6.QtWidgets import QDialog
+from PySide6.QtWidgets import QDoubleSpinBox
+from PySide6.QtWidgets import QFormLayout
+from PySide6.QtWidgets import QGroupBox
+from PySide6.QtWidgets import QHBoxLayout
+from PySide6.QtWidgets import QInputDialog
+from PySide6.QtWidgets import QPushButton
+from PySide6.QtWidgets import QSpinBox
 
 from ..assets import icon_resource
 from ..config import GridSettings
-from ..extensions import Action, ExtensionRegistry
-from ..interaction import CameraSettings, View
-from ..theme import Appearance, ViewportColors
-from .dialogs import color_swatch, dialog_buttons
+from ..extensions import Action
+from ..extensions import ExtensionRegistry
+from ..interaction import CameraSettings
+from ..interaction import View
+from ..theme import Appearance
+from ..theme import ViewportColors
+from .dialogs import color_swatch
+from .dialogs import dialog_buttons
 
 if TYPE_CHECKING:
     from ..viewer import Viewer
 
 
 def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
-    """Register the navigation actions shared by the stock menus and toolbar."""
+    """Register the navigation actions shared by the stock menus and toolbar.
+
+    Parameters
+    ----------
+    registry
+        The registry that receives the navigation actions.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The action IDs for view presets, Fit Scene, and Toggle Grid.
+
+    Examples
+    --------
+    ```python
+    toolbar = register_view_actions(registry)
+    ```
+
+    """
     actions = tuple(
         Action(
             f"viewer.{view.name.lower()}",
@@ -50,7 +72,25 @@ def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
 
 def register_viewport_settings_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
-    """Register the viewport settings dialogs shared by window layouts."""
+    """Register the viewport settings dialogs shared by window layouts.
+
+    Parameters
+    ----------
+    registry
+        The registry for the current Viewer.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The action IDs for the Viewer settings dialogs.
+
+    Examples
+    --------
+    ```python
+    settings_actions = register_viewport_settings_actions(registry)
+    ```
+
+    """
     actions = (
         Action("viewer.camera_settings", "Camera Settings…", _camera_settings, icon_resource("camera")),
         Action("viewer.grid_settings", "Grid Settings…", _grid_settings, icon_resource("grid")),
@@ -63,7 +103,25 @@ def register_viewport_settings_actions(registry: ExtensionRegistry) -> tuple[str
 
 
 def register_sidebar_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
-    """Register actions to toggle the sidebars mounted by the layout."""
+    """Register actions to toggle the sidebars mounted by the layout.
+
+    Parameters
+    ----------
+    registry
+        The registry for the current Viewer.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The IDs for the left and right sidebar toggles.
+
+    Examples
+    --------
+    ```python
+    sidebar_menu = Menu("Sidebars", register_sidebar_actions(registry))
+    ```
+
+    """
     actions = (
         Action(
             "viewer.toggle_left_sidebar",
@@ -86,6 +144,20 @@ def register_sidebar_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
 
 def _camera_settings(viewer: "Viewer") -> None:
+    """Present editable camera settings and apply accepted changes.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.camera_settings")
+    ```
+
+    """
     dialog = QDialog(viewer.window)
     dialog.setWindowTitle("Camera Settings")
     form = QFormLayout(dialog)
@@ -93,6 +165,33 @@ def _camera_settings(viewer: "Viewer") -> None:
     originals: dict[QDoubleSpinBox, tuple[float, float]] = {}
 
     def number(name: str, initial: float, low: float, high: float, *, angle: bool = False) -> QDoubleSpinBox:
+        """Create a camera input while retaining its original numeric precision.
+
+        Parameters
+        ----------
+        name
+            The name to use.
+        initial
+            The initial value to display.
+        low
+            The lowest value accepted by the control.
+        high
+            The highest value accepted by the control.
+        angle
+            Whether to display the value in degrees.
+
+        Returns
+        -------
+        QDoubleSpinBox
+            The configured spin box for one camera value.
+
+        Examples
+        --------
+        ```python
+        field = number("yaw", -55.0, -360.0, 360.0, angle=True)
+        ```
+
+        """
         field = QDoubleSpinBox()
         field.setObjectName(f"camera.{name}")
         field.setDecimals(4 if angle else 9)
@@ -104,6 +203,25 @@ def _camera_settings(viewer: "Viewer") -> None:
         return field
 
     def value(field: QDoubleSpinBox) -> float:
+        """Read the edited number or preserve its original precision if unchanged.
+
+        Parameters
+        ----------
+        field
+            The control to read.
+
+        Returns
+        -------
+        float
+            The accepted value at its original precision when unchanged.
+
+        Examples
+        --------
+        ```python
+        yaw = value(field)
+        ```
+
+        """
         initial, displayed = originals[field]
         edited = field.value()
         return initial if edited == displayed else edited
@@ -161,6 +279,20 @@ def _camera_settings(viewer: "Viewer") -> None:
 
 
 def _grid_settings(viewer: "Viewer") -> None:
+    """Edit grid visibility, spacing, and extent in a dialog.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.grid_settings")
+    ```
+
+    """
     dialog = QDialog(viewer.window)
     dialog.setWindowTitle("Grid Settings")
     form = QFormLayout(dialog)
@@ -189,6 +321,20 @@ def _grid_settings(viewer: "Viewer") -> None:
 
 
 def _theme(viewer: "Viewer") -> None:
+    """Let the user choose the window appearance mode.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.theme")
+    ```
+
+    """
     choices: dict[str, Appearance] = {"System": "system", "Light": "light", "Dark": "dark"}
     names = list(choices)
     current = next(name for name, mode in choices.items() if mode == viewer.appearance)
@@ -198,6 +344,20 @@ def _theme(viewer: "Viewer") -> None:
 
 
 def _viewport_colors(viewer: "Viewer") -> None:
+    """Open the dialog for editing viewport color overrides.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.colors")
+    ```
+
+    """
     dialog = _ViewportColorsDialog(viewer)
     if dialog.exec() == QDialog.DialogCode.Accepted:
         viewer.set_viewport_colors(dialog.colors)
@@ -208,6 +368,11 @@ type _ColorRole = Literal["background", "grid", "x_axis", "y_axis", "selection"]
 
 class _ViewportColorsDialog(QDialog):
     """Edit independent color overrides before applying them to the viewer.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
 
     Examples
     --------
@@ -225,6 +390,20 @@ class _ViewportColorsDialog(QDialog):
     }
 
     def __init__(self, viewer: "Viewer") -> None:
+        """Create controls for the current viewport palette.
+
+        Parameters
+        ----------
+        viewer
+            The Viewer that owns the active document and viewport.
+
+        Examples
+        --------
+        ```python
+        dialog = _ViewportColorsDialog(viewer)
+        ```
+
+        """
         super().__init__(viewer.window)
         self.setWindowTitle("Viewport Colors")
         self.colors: ViewportColors = viewer.viewport_colors
@@ -248,20 +427,81 @@ class _ViewportColorsDialog(QDialog):
         form.addRow(dialog_buttons(self))
 
     def _color(self, role: _ColorRole) -> QColor:
+        """Resolve one current override or fall back to the theme.
+
+        Parameters
+        ----------
+        role
+            The viewport color name.
+
+        Returns
+        -------
+        QColor
+            The QColor currently displayed for this role.
+
+        Examples
+        --------
+        ```python
+        background = dialog._color("background")
+        ```
+
+        """
         override = getattr(self.colors, role)
         return QColor.fromRgbF(*(override if override is not None else getattr(self._theme_colors, role)))
 
     def _choose(self, role: _ColorRole) -> None:
+        """Choose and apply an override for one color role.
+
+        Parameters
+        ----------
+        role
+            The viewport color name.
+
+        Examples
+        --------
+        ```python
+        dialog._choose("grid")
+        ```
+
+        """
         color = QColorDialog.getColor(self._color(role), self, self.roles[role])
         if color.isValid():
             self.colors = replace(self.colors, **{role: (color.redF(), color.greenF(), color.blueF())})
             self._refresh(role)
 
     def _reset(self, role: _ColorRole) -> None:
+        """Restore the default color for one role.
+
+        Parameters
+        ----------
+        role
+            The viewport color name.
+
+        Examples
+        --------
+        ```python
+        dialog._reset("background")
+        ```
+
+        """
         self.colors = replace(self.colors, **{role: None})
         self._refresh(role)
 
     def _refresh(self, role: _ColorRole) -> None:
+        """Refresh the swatch and reset availability for the given role.
+
+        Parameters
+        ----------
+        role
+            The viewport color name.
+
+        Examples
+        --------
+        ```python
+        dialog._refresh("selection")
+        ```
+
+        """
         choose, reset = self._controls[role]
         color = self._color(role)
         choose.setIcon(color_swatch(color))

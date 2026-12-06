@@ -2,15 +2,27 @@
 
 from collections.abc import Callable
 from copy import deepcopy
-from json import dumps, loads
+from json import dumps
+from json import loads
 from math import isfinite
 from typing import Literal
 
-from compas.colors import Color, ColorDict
-from compas.colors.color import ColorError
-from PySide6.QtCore import QSignalBlocker, QSize, Qt
+from PySide6.QtCore import QSignalBlocker
+from PySide6.QtCore import QSize
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QCheckBox, QColorDialog, QComboBox, QHBoxLayout, QLabel, QLineEdit, QToolButton, QWidget
+from PySide6.QtWidgets import QCheckBox
+from PySide6.QtWidgets import QColorDialog
+from PySide6.QtWidgets import QComboBox
+from PySide6.QtWidgets import QHBoxLayout
+from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QLineEdit
+from PySide6.QtWidgets import QToolButton
+from PySide6.QtWidgets import QWidget
+
+from compas.colors import Color
+from compas.colors import ColorDict
+from compas.colors.color import ColorError
 
 from .dialogs import color_swatch
 
@@ -18,7 +30,27 @@ FieldKind = Literal["boolean", "components", "keys", "color", "color_dict", "int
 
 
 def field_kind(value: object, declared: type[object] | tuple[type[object], ...]) -> FieldKind:
-    """Choose a control using Core's declared types and current value."""
+    """Choose a control using Core's declared types and current value.
+
+    Parameters
+    ----------
+    value
+        The input value.
+    declared
+        The supported type or types declared by Core for the attribute.
+
+    Returns
+    -------
+    FieldKind
+        The control type for the supplied Core setting.
+
+    Examples
+    --------
+    ```python
+    kind = field_kind(True, bool)
+    ```
+
+    """
     accepted = declared if isinstance(declared, tuple) else (declared,)
     if bool in accepted and list in accepted:
         return "components"
@@ -38,6 +70,25 @@ def field_kind(value: object, declared: type[object] | tuple[type[object], ...])
 
 
 def _label(name: str) -> str:
+    """Turn a Core attribute name into a human-readable caption.
+
+    Parameters
+    ----------
+    name
+        The Python attribute name declared by Core.
+
+    Returns
+    -------
+    str
+        The user-facing setting label.
+
+    Examples
+    --------
+    ```python
+    caption = _label("show_edges")
+    ```
+
+    """
     if name == "show":
         return "Visible"
     if name == "color":
@@ -52,6 +103,25 @@ def _label(name: str) -> str:
 
 
 def _component_keys(value: str) -> list[object]:
+    """Parse component keys and normalize edge pairs to tuples.
+
+    Parameters
+    ----------
+    value
+        A JSON list of component keys or edge endpoint pairs.
+
+    Returns
+    -------
+    list[object]
+        The keys as integers, strings, or endpoint tuples.
+
+    Examples
+    --------
+    ```python
+    keys = _component_keys("[[1, 3], [3, 5]]")
+    ```
+
+    """
     keys = loads(value)
     if not isinstance(keys, list):
         raise TypeError("Enter a list of component keys.")
@@ -67,7 +137,26 @@ def _component_keys(value: str) -> list[object]:
 
 
 class ObjectSettingField(QWidget):
-    """Bind one generated control to a common Core attribute."""
+    """Bind one generated control to a common Core attribute.
+
+    Parameters
+    ----------
+    name
+        The editable Core attribute name.
+    kind
+        The editor control type inferred from the Core attribute.
+    apply
+        Callback receiving the attribute name and one edited value per selected object.
+    report_error
+        The callback that displays a validation error in the settings panel.
+
+    Examples
+    --------
+    ```python
+    field = ObjectSettingField("show_edges", "boolean", apply_change, show_error)
+    ```
+
+    """
 
     def __init__(
         self,
@@ -76,8 +165,28 @@ class ObjectSettingField(QWidget):
         apply: Callable[[str, list[object]], None],
         report_error: Callable[[str], None],
     ) -> None:
+        """Build and connect the widget for a declared setting.
+
+        Parameters
+        ----------
+        name
+            The editable Core attribute name.
+        kind
+            The editor control type inferred from the Core attribute.
+        apply
+            Callback receiving the attribute name and one edited value per selected object.
+        report_error
+            The callback that displays a validation error in the settings panel.
+
+        Examples
+        --------
+        ```python
+        field = ObjectSettingField("show_edges", "boolean", apply_change, show_error)
+        ```
+
+        """
         super().__init__()
-        self.kind = kind
+        self.kind: FieldKind = kind
         self.label = _label(name)
         self._name = name
         self._apply = apply
@@ -127,7 +236,20 @@ class ObjectSettingField(QWidget):
             layout.addStretch()
 
     def set_values(self, values: list[object]) -> None:
-        """Display current or mixed values without submitting an edit."""
+        """Display current or mixed values without submitting an edit.
+
+        Parameters
+        ----------
+        values
+            One value per selected scene occurrence, in selection order.
+
+        Examples
+        --------
+        ```python
+        field.set_values([True, False])
+        ```
+
+        """
         self._values = values
         if self.kind in {"color", "color_dict"}:
             self._refresh_swatch()
@@ -136,11 +258,7 @@ class ObjectSettingField(QWidget):
             mixed = any(value != values[0] for value in values[1:])
             with QSignalBlocker(self._check):
                 self._check.setTristate(mixed)
-                self._check.setCheckState(
-                    Qt.CheckState.PartiallyChecked
-                    if mixed
-                    else (Qt.CheckState.Checked if values[0] else Qt.CheckState.Unchecked)
-                )
+                self._check.setCheckState(Qt.CheckState.PartiallyChecked if mixed else (Qt.CheckState.Checked if values[0] else Qt.CheckState.Unchecked))
             return
         texts = [self._display(value) for value in values]
         mixed = any(text != texts[0] for text in texts[1:])
@@ -156,10 +274,19 @@ class ObjectSettingField(QWidget):
             self._text.setModified(False)
 
     def _refresh_swatch(self) -> None:
+        """Display the common color or a split swatch for mixed colors.
+
+        Examples
+        --------
+        ```python
+        field.set_values([Color.red(), Color.blue()])  # Refresh a color field.
+        ```
+
+        """
         names = tuple(dict.fromkeys(self._display(value) for value in self._values))
         colors = [QColor(name or "gray") for name in names[:2]]
         self._swatch.setIcon(color_swatch(*colors))
-        value = "Mixed colors" if len(names) > 1 else names[0] or "No color set"
+        value = "Mixed colors" if len(names) > 1 else next(iter(names), "") or "No color set"
         self._swatch.setAccessibleDescription(value)
         tooltip = f"{self.label} ({value})"
         if self.kind == "color_dict":
@@ -170,6 +297,25 @@ class ObjectSettingField(QWidget):
         self._swatch.setToolTip(tooltip)
 
     def _display(self, value: object) -> str:
+        """Convert a stored setting to the text shown in its control.
+
+        Parameters
+        ----------
+        value
+            The input value.
+
+        Returns
+        -------
+        str
+            The human-readable representation of the stored value.
+
+        Examples
+        --------
+        ```python
+        label = field._display(Color.red())
+        ```
+
+        """
         if isinstance(value, ColorDict):
             return value.default.hex
         if isinstance(value, Color):
@@ -181,28 +327,80 @@ class ObjectSettingField(QWidget):
         return "" if value is None else str(value)
 
     def _submit_text(self) -> None:
+        """Apply an edit when the user changed the text field.
+
+        Examples
+        --------
+        ```python
+        field._submit_text()  # The editingFinished slot uses the modified text.
+        ```
+
+        """
         if self._text.isModified():
             self._submit(self._text.text())
 
     def _choose_color(self) -> None:
+        """Open the picker for the current swatch and apply the accepted color.
+
+        Examples
+        --------
+        ```python
+        field._choose_color()  # Open the picker for a color field.
+        ```
+
+        """
         color = QColorDialog.getColor(QColor(self._display(self._values[0])), self, self.label)
         if color.isValid():
             self._submit(color)
 
     def _submit(self, value: str | bool | QColor) -> None:
+        """Convert a control edit and apply it across the selection.
+
+        Parameters
+        ----------
+        value
+            The input value.
+
+        Examples
+        --------
+        ```python
+        field._submit(True)  # Submit a checked value for a boolean field.
+        ```
+
+        """
         try:
-            if isinstance(value, QColor):
-                rgb = Color.from_rgb255(value.red(), value.green(), value.blue()).rgb
-                values = [self._replace_color(previous, rgb) for previous in self._values]
-            else:
+            values: list[object]
+            if isinstance(value, (str, bool)):
                 parsed = self._parse(value)
                 values = [parsed] * len(self._values)
+            else:
+                rgb = Color.from_rgb255(value.red(), value.green(), value.blue()).rgb
+                values = [self._replace_color(previous, rgb) for previous in self._values]
             self._apply(self._name, values)
         except (ColorError, ValueError, TypeError, LookupError) as error:
             self.set_values(self._values)
             self._report_error(f"{self.label} — {error}")
 
     def _parse(self, value: str | bool) -> object:
+        """Parse text or a checkbox state for this field kind.
+
+        Parameters
+        ----------
+        value
+            The input value.
+
+        Returns
+        -------
+        object
+            The editable value parsed for the control's field kind.
+
+        Examples
+        --------
+        ```python
+        width = field._parse("2.5")  # Parse a number field.
+        ```
+
+        """
         if self.kind == "keys" and str(value).strip().casefold() == "all":
             return []
         if self.kind == "components":
@@ -224,6 +422,27 @@ class ObjectSettingField(QWidget):
 
     @staticmethod
     def _replace_color(previous: object, rgb: tuple[float, float, float]) -> Color | ColorDict:
+        """Replace the visible default color while retaining alpha and component overrides.
+
+        Parameters
+        ----------
+        previous
+            The previous value of the edited Core color attribute.
+        rgb
+            The new color as normalized red, green, and blue components.
+
+        Returns
+        -------
+        Color | ColorDict
+            The replacement color value, including any existing per-component overrides.
+
+        Examples
+        --------
+        ```python
+        updated = ObjectSettingField._replace_color(Color.red(), (0.0, 0.0, 1.0))
+        ```
+
+        """
         if isinstance(previous, ColorDict):
             result = deepcopy(previous)
             result.default = Color(*rgb, previous.default.a)

@@ -2,7 +2,10 @@
 
 import pytest
 
-from compas_viewer_prototype.extensions import Action, ExtensionRegistry, Menu, WindowLayout
+from compas_viewer_prototype.extensions import Action
+from compas_viewer_prototype.extensions import ExtensionRegistry
+from compas_viewer_prototype.extensions import Menu
+from compas_viewer_prototype.extensions import WindowLayout
 from compas_viewer_prototype.standard import DefaultViewerUI
 
 

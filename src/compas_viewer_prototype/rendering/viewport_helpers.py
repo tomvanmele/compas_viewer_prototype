@@ -12,6 +12,26 @@ def grid_vertices(spacing: float, steps: int, theme: Theme) -> NDArray[np.float3
     The last two lines are the colored X and Y axes, drawn over the grid
     at their intersections.
 
+    Parameters
+    ----------
+    spacing
+        The grid spacing in scene units.
+    steps
+        The number of grid intervals from the origin to each side.
+    theme
+        The resolved Viewer theme.
+
+    Returns
+    -------
+    NDArray[np.float32]
+        Packed XYZ and RGB rows for the grid and axes.
+
+    Examples
+    --------
+    ```python
+    guides = grid_vertices(spacing=1.0, steps=10, theme=LIGHT_THEME)
+    ```
+
     """
     extent = steps * spacing
     vertices: list[tuple[float, ...]] = []

@@ -5,15 +5,41 @@ from functools import singledispatch
 from uuid import UUID
 
 import numpy as np
-from compas.scene import CircleObject, Group, MeshObject, PointObject, Scene, SceneObject
+
+from compas.scene import CircleObject
+from compas.scene import Group
+from compas.scene import MeshObject
+from compas.scene import PointObject
+from compas.scene import Scene
+from compas.scene import SceneObject
 
 from .circle_renderer import draw_circle
 from .mesh_renderer import MeshRenderer
 from .point_renderer import draw_point
-from .scene_drawing import ObjectDrawing, SceneDrawing
+from .scene_drawing import ObjectDrawing
+from .scene_drawing import SceneDrawing
 
 
 def _unsupported(target: SceneObject) -> ObjectDrawing:
+    """Report a visible occurrence for which no renderer is registered.
+
+    Parameters
+    ----------
+    target
+        The Core scene occurrence being converted to drawing data.
+
+    Returns
+    -------
+    ObjectDrawing
+        This fallback always raises TypeError.
+
+    Examples
+    --------
+    ```python
+    renderer.draw(scene)  # An unregistered visible occurrence invokes the fallback.
+    ```
+
+    """
     raise TypeError(f"No renderer for {type(target).__name__} {target.name!r}.")
 
 
@@ -35,19 +61,63 @@ class SceneRenderer:
     """
 
     def __init__(self) -> None:
+        """Create a scene renderer with stock mesh, point, and circle registrations.
+
+        Examples
+        --------
+        ```python
+        renderer = SceneRenderer()
+        ```
+
+        """
         self._draw = singledispatch(_unsupported)
         self.register(MeshObject, MeshRenderer.draw)
         self.register(PointObject, draw_point)
         self.register(CircleObject, draw_circle)
 
     def register[T: SceneObject](self, scene_object_type: type[T], draw: Callable[[T], ObjectDrawing]) -> None:
-        """Associate a scene-object type with a function that prepares its drawing."""
+        """Associate a scene-object type with a function that prepares its drawing.
+
+        Parameters
+        ----------
+        scene_object_type
+            The Core scene-object class handled by the draw function.
+        draw
+            The callable that converts an occurrence into drawing data.
+
+        Examples
+        --------
+        ```python
+        renderer.register(WallObject, MeshRenderer.draw)
+        ```
+
+        """
         if scene_object_type in self._draw.registry:
             raise ValueError(f"Renderer already registered for {scene_object_type.__name__}.")
         self._draw.register(scene_object_type, draw)
 
     def draw(self, scene: Scene, *, include: frozenset[UUID] | None = None) -> SceneDrawing:
-        """Build world-space drawing data and retain the owning object GUIDs."""
+        """Build world-space drawing data and retain the owning object GUIDs.
+
+        Parameters
+        ----------
+        scene
+            The Core scene.
+        include
+            The occurrence IDs to draw, or None to include every visible occurrence.
+
+        Returns
+        -------
+        SceneDrawing
+            The combined drawing and its per-object ownership information.
+
+        Examples
+        --------
+        ```python
+        drawing = SceneRenderer().draw(scene)
+        ```
+
+        """
         batches = []
         ranges = {}
         components = []

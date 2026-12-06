@@ -18,13 +18,44 @@ from compas_viewer_prototype.standard import register_view_actions
 
 
 def inspect_elevation(viewer: Viewer) -> None:
-    """Frame the wall in elevation."""
+    """Frame the wall in elevation.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("masonry.elevation")
+    ```
+
+    """
     viewer.set_view(View.FRONT)
     viewer.fit_scene()
 
 
 def inventory(viewer: Viewer) -> QLabel:
-    """Build the example app's panel from its input scene."""
+    """Build the example app's panel from its input scene.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Returns
+    -------
+    QLabel
+        A Qt label showing the number of mesh blocks.
+
+    Examples
+    --------
+    ```python
+    label = inventory(viewer)
+    ```
+
+    """
     label = QLabel(f"Mesh blocks in this wall: {len(viewer.scene.objects)}")
     label.setMargin(12)
     return label
@@ -43,6 +74,20 @@ class MasonryExtension:
     """
 
     def register(self, registry: ExtensionRegistry) -> None:
+        """Register the wall elevation action and inventory panel.
+
+        Parameters
+        ----------
+        registry
+            The registry for the current Viewer.
+
+        Examples
+        --------
+        ```python
+        MasonryExtension().register(registry)
+        ```
+
+        """
         registry.add_action(Action("masonry.elevation", "Wall Elevation", inspect_elevation, icon_resource("front")))
         registry.add_panel(Panel("masonry.inventory", "Wall Inventory", inventory))
 
@@ -61,6 +106,20 @@ class MasonryUI:
     """
 
     def register(self, registry: ExtensionRegistry) -> None:
+        """Place the wall controls in the toolbar and left sidebar.
+
+        Parameters
+        ----------
+        registry
+            The registry for the current Viewer.
+
+        Examples
+        --------
+        ```python
+        MasonryUI().register(registry)
+        ```
+
+        """
         register_view_actions(registry)
         registry.set_layout(
             WindowLayout(
@@ -72,7 +131,20 @@ class MasonryUI:
 
 
 def wall() -> Scene:
-    """Make a small wall with shared masonry block geometry."""
+    """Make a small wall with shared masonry block geometry.
+
+    Returns
+    -------
+    Scene
+        A Core scene containing the sample masonry wall.
+
+    Examples
+    --------
+    ```python
+    document = SceneDocument(wall())
+    ```
+
+    """
     scene = Scene(context="ViewerPrototype")
     mesh = Box(0.96, 0.42, 0.44).to_tessellation().to_mesh()
     colors = (Color.from_hex("#B87960"), Color.from_hex("#9E5945"), Color.from_hex("#C19067"))

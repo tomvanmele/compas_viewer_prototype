@@ -20,13 +20,59 @@ class DocumentStore(Protocol):
 
     @property
     def suffix(self) -> str:
-        """The file suffix, including the leading dot."""
+        """The file suffix, including the leading dot.
+
+        Returns
+        -------
+        str
+            The file suffix, including the leading dot.
+
+        Examples
+        --------
+        ```python
+        store.suffix
+        ```
+
+        """
         ...
 
     def load(self, path: Path) -> SceneDocument:
-        """Load one working document."""
+        """Load one working document.
+
+        Parameters
+        ----------
+        path
+            The filesystem path used by the operation.
+
+        Returns
+        -------
+        SceneDocument
+            The scene document ready for editing.
+
+        Examples
+        --------
+        ```python
+        document = store.load(Path("survey.compasscene"))
+        ```
+
+        """
         ...
 
     def save(self, document: SceneDocument, path: Path) -> None:
-        """Write one working document."""
+        """Write one working document.
+
+        Parameters
+        ----------
+        document
+            The working scene document.
+        path
+            The filesystem path used by the operation.
+
+        Examples
+        --------
+        ```python
+        store.save(document, Path("survey.compasscene"))
+        ```
+
+        """
         ...

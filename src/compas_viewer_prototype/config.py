@@ -1,15 +1,24 @@
 """Startup settings for the window and viewport."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field
 from math import isfinite
 
 from .interaction import View
-from .theme import RGB, Appearance
+from .theme import RGB
+from .theme import Appearance
 
 
 @dataclass(frozen=True, slots=True)
 class WindowConfig:
     """Initial window dimensions in logical pixels.
+
+    Parameters
+    ----------
+    width
+        The width in pixels.
+    height
+        The height in pixels.
 
     Examples
     --------
@@ -27,6 +36,15 @@ class WindowConfig:
 class GridSettings:
     """Visibility, scene-unit spacing, and interval count per side of the XY grid.
 
+    Parameters
+    ----------
+    visible
+        Whether to show the grid and axes.
+    spacing
+        The grid spacing in scene units.
+    steps
+        The number of intervals from the origin to each grid edge.
+
     Examples
     --------
     >>> grid = GridSettings(spacing=0.5, steps=12)
@@ -40,7 +58,15 @@ class GridSettings:
     steps: int = 10
 
     def __post_init__(self) -> None:
-        """Require a positive, finite spacing and a positive interval count."""
+        """Require a positive, finite spacing and a positive interval count.
+
+        Examples
+        --------
+        ```python
+        grid = GridSettings(spacing=0.25, steps=8)
+        ```
+
+        """
         if not isfinite(self.spacing) or self.spacing <= 0:
             raise ValueError("Grid spacing must be positive and finite.")
         if self.steps < 1:
@@ -53,6 +79,23 @@ class ViewportConfig:
 
     Grid spacing is in scene units. Grid steps count intervals from the
     origin to each edge of the XY grid.
+
+    Parameters
+    ----------
+    initial_view
+        The camera preset selected when the viewport opens.
+    background
+        The viewport background as a normalized RGB triple.
+    show_grid
+        Whether the viewport initially shows the world grid and axes.
+    samples
+        The requested number of multisample antialiasing samples.
+    grid_spacing
+        XY grid spacing in scene units.
+    grid_steps
+        The number of grid intervals from the origin to each edge.
+    field_of_view
+        The vertical perspective field of view in degrees for a landscape viewport.
 
     Examples
     --------
@@ -75,6 +118,15 @@ class ViewportConfig:
 @dataclass(frozen=True, slots=True)
 class ViewerConfig:
     """Settings supplied when a Viewer is constructed.
+
+    Parameters
+    ----------
+    window
+        The initial window size settings.
+    viewport
+        The initial camera, guides, and viewport rendering settings.
+    appearance
+        The system, light, or dark appearance mode.
 
     Examples
     --------

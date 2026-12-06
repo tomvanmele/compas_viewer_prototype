@@ -1,19 +1,61 @@
 """Apply Viewer colors to Qt controls and resolve the system appearance."""
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor
+from PySide6.QtGui import QPalette
 
-from ..theme import DARK_THEME, LIGHT_THEME, Appearance, Theme
+from ..theme import DARK_THEME
+from ..theme import LIGHT_THEME
+from ..theme import Appearance
+from ..theme import Theme
 
 
 def resolve_theme(appearance: Appearance, scheme: Qt.ColorScheme) -> Theme:
-    """Choose the configured theme or use the Qt system scheme."""
+    """Choose the configured theme or use the Qt system scheme.
+
+    Parameters
+    ----------
+    appearance
+        The system, light, or dark appearance mode.
+    scheme
+        The system color scheme reported by Qt.
+
+    Returns
+    -------
+    Theme
+        The palette for the configured appearance.
+
+    Examples
+    --------
+    ```python
+    theme = resolve_theme("dark", Qt.ColorScheme.Light)
+    ```
+
+    """
     dark = appearance == "dark" or (appearance == "system" and scheme == Qt.ColorScheme.Dark)
     return DARK_THEME if dark else LIGHT_THEME
 
 
 def window_palette(theme: Theme) -> QPalette:
-    """Create the palette for a single Viewer window and its children."""
+    """Create the palette for a single Viewer window and its children.
+
+    Parameters
+    ----------
+    theme
+        The resolved Viewer theme.
+
+    Returns
+    -------
+    QPalette
+        The resolved palette for Qt widgets.
+
+    Examples
+    --------
+    ```python
+    window.setPalette(window_palette(LIGHT_THEME))
+    ```
+
+    """
     palette = QPalette()
     for role, color in (
         (QPalette.ColorRole.Window, theme.window),
@@ -33,7 +75,25 @@ def window_palette(theme: Theme) -> QPalette:
 
 
 def dock_separator_style(theme: Theme) -> str:
-    """Give Qt's sidebar resize handle a visible hit area and hover state."""
+    """Give Qt's sidebar resize handle a visible hit area and hover state.
+
+    Parameters
+    ----------
+    theme
+        The resolved Viewer theme.
+
+    Returns
+    -------
+    str
+        Qt stylesheet rules for the sidebar resize handle.
+
+    Examples
+    --------
+    ```python
+    window.setStyleSheet(dock_separator_style(LIGHT_THEME))
+    ```
+
+    """
     return f"""
         QMainWindow::separator {{
             width: 7px;
@@ -47,7 +107,25 @@ def dock_separator_style(theme: Theme) -> str:
 
 
 def toolbar_style(theme: Theme) -> str:
-    """Use the Viewer theme for the toolbar surface under its tinted icons."""
+    """Use the Viewer theme for the toolbar surface under its tinted icons.
+
+    Parameters
+    ----------
+    theme
+        The resolved Viewer theme.
+
+    Returns
+    -------
+    str
+        Qt stylesheet rules for the Viewer toolbar and its controls.
+
+    Examples
+    --------
+    ```python
+    toolbar.setStyleSheet(toolbar_style(DARK_THEME))
+    ```
+
+    """
     return f"""
         QToolBar#viewerTools {{
             background: {theme.window};

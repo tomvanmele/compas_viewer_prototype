@@ -1,7 +1,8 @@
 """Collect and resolve the contributions for one Viewer."""
 
 from ..rendering import SceneRenderer
-from .contributions import Action, Panel
+from .contributions import Action
+from .contributions import Panel
 from .window_layout import WindowLayout
 
 
@@ -19,31 +20,92 @@ class ExtensionRegistry:
     """
 
     def __init__(self) -> None:
+        """Create an empty collection of contributions with the stock scene renderers.
+
+        Examples
+        --------
+        ```python
+        registry = ExtensionRegistry()
+        ```
+
+        """
         self.scene_renderer = SceneRenderer()
         self.actions: dict[str, Action] = {}
         self.panels: dict[str, Panel] = {}
         self._layout: WindowLayout | None = None
 
     def add_action(self, action: Action) -> None:
-        """Register an action with a unique ID."""
+        """Register an action with a unique ID.
+
+        Parameters
+        ----------
+        action
+            The action definition to register.
+
+        Examples
+        --------
+        ```python
+        registry.add_action(Action("app.fit", "Fit", lambda viewer: viewer.fit_scene()))
+        ```
+
+        """
         if action.id in self.actions:
             raise ValueError(f"Action already registered: {action.id}")
         self.actions[action.id] = action
 
     def add_panel(self, panel: Panel) -> None:
-        """Register a panel with a unique ID."""
+        """Register a panel with a unique ID.
+
+        Parameters
+        ----------
+        panel
+            The panel definition or theme color.
+
+        Examples
+        --------
+        ```python
+        registry.add_panel(Panel("app.count", "Count", lambda viewer: QLabel(str(len(viewer.scene.objects)))))
+        ```
+
+        """
         if panel.id in self.panels:
             raise ValueError(f"Panel already registered: {panel.id}")
         self.panels[panel.id] = panel
 
     def set_layout(self, layout: WindowLayout) -> None:
-        """Set the window layout supplied by the app."""
+        """Set the window layout supplied by the app.
+
+        Parameters
+        ----------
+        layout
+            The window layout that places registered contributions.
+
+        Examples
+        --------
+        ```python
+        registry.set_layout(WindowLayout(toolbar=("app.fit",)))
+        ```
+
+        """
         if self._layout is not None:
             raise ValueError("More than one extension supplied a window layout.")
         self._layout = layout
 
     def resolve_layout(self) -> WindowLayout:
-        """Resolve the layout after all extensions have registered."""
+        """Resolve the layout after all extensions have registered.
+
+        Returns
+        -------
+        WindowLayout
+            The layout with all action and panel references validated.
+
+        Examples
+        --------
+        ```python
+        layout = registry.resolve_layout()  # After registering contributions.
+        ```
+
+        """
         layout = self._layout or WindowLayout()
         for action_id in layout.action_ids():
             if action_id not in self.actions:

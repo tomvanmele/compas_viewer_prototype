@@ -4,29 +4,55 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtCore import QPointF
+from PySide6.QtCore import Qt
+from PySide6.QtCore import Signal
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
 from ..config import GridSettings
-from ..interaction import Camera, View
+from ..interaction import Camera
+from ..interaction import View
 from ..rendering import SceneDrawing
 from ..rendering.opengl_renderer import OpenGLRenderer
 from ..rendering.viewport_helpers import grid_vertices
-from ..theme import LIGHT_THEME, Theme, ViewportColors
+from ..theme import LIGHT_THEME
+from ..theme import Theme
+from ..theme import ViewportColors
 from .orientation_overlay import OrientationOverlay
 
 if TYPE_CHECKING:
     import numpy as np
     from numpy.typing import NDArray
-    from PySide6.QtGui import QKeyEvent, QMouseEvent, QResizeEvent, QWheelEvent
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtGui import QResizeEvent
+    from PySide6.QtGui import QWheelEvent
 
     from ..config import ViewportConfig
     from ..interaction import CameraSettings
 
 
 def surface_format(samples: int = 4) -> QSurfaceFormat:
-    """Use the same core profile for the viewport and Qt's compositor."""
+    """Use the same core profile for the viewport and Qt's compositor.
+
+    Parameters
+    ----------
+    samples
+        The requested number of multisample antialiasing samples.
+
+    Returns
+    -------
+    QSurfaceFormat
+        The OpenGL format to install on the application and use for the viewport.
+
+    Examples
+    --------
+    ```python
+    QSurfaceFormat.setDefaultFormat(surface_format(samples=4))
+    ```
+
+    """
     fmt = QSurfaceFormat()
     fmt.setVersion(3, 3)
     fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
@@ -37,6 +63,13 @@ def surface_format(samples: int = 4) -> QSurfaceFormat:
 
 class Viewport(QOpenGLWidget):
     """Draw mesh data and handle viewport navigation independently of the window layout.
+
+    Parameters
+    ----------
+    drawing
+        The prepared scene drawing.
+    config
+        The configuration supplied at construction.
 
     Examples
     --------
@@ -56,6 +89,22 @@ class Viewport(QOpenGLWidget):
     object_picked = Signal(object, bool)
 
     def __init__(self, drawing: SceneDrawing, config: "ViewportConfig") -> None:
+        """Build the viewport and frame its initial drawing.
+
+        Parameters
+        ----------
+        drawing
+            The prepared scene drawing.
+        config
+            The viewport startup settings.
+
+        Examples
+        --------
+        ```python
+        viewport = Viewport(drawing, ViewportConfig(initial_view=View.TOP))
+        ```
+
+        """
         super().__init__()
         self.setFormat(surface_format(config.samples))
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -74,74 +123,251 @@ class Viewport(QOpenGLWidget):
 
     @property
     def view(self) -> View:
-        """The current view preset used by the camera."""
+        """The current view preset used by the camera.
+
+        Returns
+        -------
+        View
+            The current view preset used by the camera.
+
+        Examples
+        --------
+        ```python
+        viewport.view
+        ```
+
+        """
         return self._camera.view
 
     @property
     def field_of_view(self) -> float:
-        """The perspective field of view in degrees."""
+        """The perspective field of view in degrees.
+
+        Returns
+        -------
+        float
+            The perspective field of view in degrees.
+
+        Examples
+        --------
+        ```python
+        viewport.field_of_view
+        ```
+
+        """
         return self._camera.field_of_view
 
     @property
     def camera_settings(self) -> "CameraSettings":
-        """The current camera state, including mouse and keyboard navigation."""
+        """The current camera state, including mouse and keyboard navigation.
+
+        Returns
+        -------
+        CameraSettings
+            The current camera state, including mouse and keyboard navigation.
+
+        Examples
+        --------
+        ```python
+        viewport.camera_settings
+        ```
+
+        """
         return self._camera.settings
 
     @property
     def grid_settings(self) -> GridSettings:
-        """The current world grid settings."""
+        """The current world grid settings.
+
+        Returns
+        -------
+        GridSettings
+            The current world grid settings.
+
+        Examples
+        --------
+        ```python
+        viewport.grid_settings
+        ```
+
+        """
         return self._grid
 
     @property
     def colors(self) -> ViewportColors:
-        """The current viewport color overrides."""
+        """The current viewport color overrides.
+
+        Returns
+        -------
+        ViewportColors
+            The current viewport color overrides.
+
+        Examples
+        --------
+        ```python
+        viewport.colors
+        ```
+
+        """
         return self._colors
 
     @property
     def base_theme(self) -> Theme:
-        """The current theme before per-viewport color overrides."""
+        """The current theme before per-viewport color overrides.
+
+        Returns
+        -------
+        Theme
+            The current theme before per-viewport color overrides.
+
+        Examples
+        --------
+        ```python
+        viewport.base_theme
+        ```
+
+        """
         return self._base_theme
 
     def set_drawing(self, drawing: SceneDrawing) -> None:
-        """Queue new geometry for upload when Qt next paints."""
+        """Queue new geometry for upload when Qt next paints.
+
+        Parameters
+        ----------
+        drawing
+            The prepared scene drawing.
+
+        Examples
+        --------
+        ```python
+        viewport.set_drawing(SceneRenderer().draw(scene))
+        ```
+
+        """
         self._drawing = drawing
         self._update_clip_bounds()
         self._upload_pending = True
         self.update()
 
     def fit_scene(self) -> None:
-        """Frame the current scene drawing."""
+        """Frame the current scene drawing.
+
+        Examples
+        --------
+        ```python
+        viewport.fit_scene()
+        ```
+
+        """
         self.fit(self._drawing.positions())
 
     def fit(self, points: "NDArray[np.float32]") -> None:
-        """Frame the supplied world-space points."""
+        """Frame the supplied world-space points.
+
+        Parameters
+        ----------
+        points
+            An array with one XYZ row per point to frame.
+
+        Examples
+        --------
+        ```python
+        viewport.fit(drawing.positions())
+        ```
+
+        """
         self._camera.fit(points)
         self.update()
 
     def set_view(self, view: View) -> None:
-        """Change the camera orientation."""
+        """Change the camera orientation.
+
+        Parameters
+        ----------
+        view
+            The projection and orientation preset to show.
+
+        Examples
+        --------
+        ```python
+        viewport.set_view(View.FRONT)
+        ```
+
+        """
         self._camera.set_view(view)
         self._orientation.update()
         self.update()
 
     def set_field_of_view(self, degrees: float) -> None:
-        """Set the perspective field of view and repaint."""
+        """Set the perspective field of view and repaint.
+
+        Parameters
+        ----------
+        degrees
+            The perspective field of view in degrees.
+
+        Examples
+        --------
+        ```python
+        viewport.set_field_of_view(50)
+        ```
+
+        """
         self._camera.set_field_of_view(degrees)
         self.update()
 
     def set_camera_settings(self, settings: "CameraSettings") -> None:
-        """Apply camera settings and repaint the scene and world axes."""
+        """Apply camera settings and repaint the scene and world axes.
+
+        Parameters
+        ----------
+        settings
+            The replacement settings.
+
+        Examples
+        --------
+        ```python
+        viewport.set_camera_settings(viewport.camera_settings.with_view(View.TOP))
+        ```
+
+        """
         self._camera.set_settings(settings)
         self._orientation.update()
         self.update()
 
     def set_theme(self, theme: Theme) -> None:
-        """Change the base theme while retaining explicit color overrides."""
+        """Change the base theme while retaining explicit color overrides.
+
+        Parameters
+        ----------
+        theme
+            The resolved Viewer theme.
+
+        Examples
+        --------
+        ```python
+        viewport.set_theme(DARK_THEME)
+        ```
+
+        """
         self._base_theme = theme
         self.set_colors(self._colors)
 
     def set_colors(self, colors: ViewportColors) -> None:
-        """Replace viewport color overrides and apply the resulting palette."""
+        """Replace viewport color overrides and apply the resulting palette.
+
+        Parameters
+        ----------
+        colors
+            The viewport color overrides.
+
+        Examples
+        --------
+        ```python
+        viewport.set_colors(ViewportColors(background=(0.2, 0.2, 0.2)))
+        ```
+
+        """
         self._colors = colors
         previous = self._theme
         self._theme = colors.apply(self._base_theme)
@@ -156,18 +382,52 @@ class Viewport(QOpenGLWidget):
         self.update()
 
     def set_selected(self, guids: tuple[UUID, ...]) -> None:
-        """Highlight the selected scene objects."""
+        """Highlight the selected scene objects.
+
+        Parameters
+        ----------
+        guids
+            The drawable occurrence GUIDs to highlight.
+
+        Examples
+        --------
+        ```python
+        viewport.set_selected((occurrence.guid,))
+        ```
+
+        """
         selected = frozenset(guids)
         if selected != self._selected:
             self._selected = selected
             self.update()
 
     def toggle_grid(self) -> None:
-        """Show or hide the world grid and axes."""
+        """Show or hide the world grid and axes.
+
+        Examples
+        --------
+        ```python
+        viewport.toggle_grid()
+        ```
+
+        """
         self.set_grid_settings(replace(self._grid, visible=not self._grid.visible))
 
     def set_grid_settings(self, settings: GridSettings) -> None:
-        """Update guides and their depth bounds without moving the camera."""
+        """Update guides and their depth bounds without moving the camera.
+
+        Parameters
+        ----------
+        settings
+            The replacement settings.
+
+        Examples
+        --------
+        ```python
+        viewport.set_grid_settings(GridSettings(spacing=0.25, steps=12))
+        ```
+
+        """
         if settings != self._grid:
             self._grid = settings
             self._guides = self._grid_vertices()
@@ -176,13 +436,45 @@ class Viewport(QOpenGLWidget):
             self.update()
 
     def initializeGL(self) -> None:
+        """Create GPU resources for the current Qt OpenGL context.
+
+        Examples
+        --------
+        ```python
+        viewport.show()  # Qt initializes OpenGL once a surface is available.
+        ```
+
+        """
         self.context().aboutToBeDestroyed.connect(self.release_renderer)
 
     def resizeEvent(self, event: "QResizeEvent") -> None:
+        """Keep the orientation overlay anchored while the viewport resizes.
+
+        Parameters
+        ----------
+        event
+            The event supplied by Qt.
+
+        Examples
+        --------
+        ```python
+        viewport.resize(800, 600)  # Qt updates the overlay anchor.
+        ```
+
+        """
         super().resizeEvent(event)
         self._orientation.move(12, max(0, self.height() - self._orientation.height() - 12))
 
     def paintGL(self) -> None:
+        """Upload pending data and draw the current frame.
+
+        Examples
+        --------
+        ```python
+        viewport.update()  # Qt schedules the OpenGL repaint.
+        ```
+
+        """
         if self._renderer is None:
             self._renderer = OpenGLRenderer()
             self._upload_pending = True
@@ -204,7 +496,15 @@ class Viewport(QOpenGLWidget):
         )
 
     def release_renderer(self) -> None:
-        """Dispose of GPU resources before the Qt surface goes away."""
+        """Dispose of GPU resources before the Qt surface goes away.
+
+        Examples
+        --------
+        ```python
+        viewport.release_renderer()
+        ```
+
+        """
         if self._renderer is not None:
             self.makeCurrent()
             try:
@@ -214,6 +514,20 @@ class Viewport(QOpenGLWidget):
                 self.doneCurrent()
 
     def mousePressEvent(self, event: "QMouseEvent") -> None:
+        """Start camera navigation when a navigation button is pressed.
+
+        Parameters
+        ----------
+        event
+            The event supplied by Qt.
+
+        Examples
+        --------
+        ```python
+        QTest.mousePress(viewport, Qt.MouseButton.RightButton, pos=start)
+        ```
+
+        """
         if event.button() in (Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton):
             self._last_position = event.position()
             event.accept()
@@ -221,6 +535,20 @@ class Viewport(QOpenGLWidget):
             super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: "QMouseEvent") -> None:
+        """Pan or orbit in response to an active navigation drag.
+
+        Parameters
+        ----------
+        event
+            The event supplied by Qt.
+
+        Examples
+        --------
+        ```python
+        QTest.mouseMove(viewport, end)  # After pressing a camera navigation button.
+        ```
+
+        """
         if self._last_position is None:
             super().mouseMoveEvent(event)
             return
@@ -235,6 +563,20 @@ class Viewport(QOpenGLWidget):
         event.accept()
 
     def mouseReleaseEvent(self, event: "QMouseEvent") -> None:
+        """End a drag or emit the occurrence picked by a left click.
+
+        Parameters
+        ----------
+        event
+            The event supplied by Qt.
+
+        Examples
+        --------
+        ```python
+        QTest.mouseRelease(viewport, Qt.MouseButton.RightButton, pos=end)
+        ```
+
+        """
         if self._last_position is not None:
             self._last_position = None
             event.accept()
@@ -248,6 +590,20 @@ class Viewport(QOpenGLWidget):
             super().mouseReleaseEvent(event)
 
     def wheelEvent(self, event: "QWheelEvent") -> None:
+        """Zoom in response to wheel or trackpad scroll input.
+
+        Parameters
+        ----------
+        event
+            The event supplied by Qt.
+
+        Examples
+        --------
+        ```python
+        QApplication.sendEvent(viewport, wheel_event)
+        ```
+
+        """
         pixels = event.pixelDelta().y()
         steps = pixels / 40 if pixels else event.angleDelta().y() / 120
         self._camera.zoom(steps)
@@ -255,6 +611,20 @@ class Viewport(QOpenGLWidget):
         event.accept()
 
     def keyPressEvent(self, event: "QKeyEvent") -> None:
+        """Apply the camera preset or framing shortcut for a supported key.
+
+        Parameters
+        ----------
+        event
+            The event supplied by Qt.
+
+        Examples
+        --------
+        ```python
+        QTest.keyClick(viewport, Qt.Key.Key_2)  # Top view.
+        ```
+
+        """
         views: dict[int, View] = {
             Qt.Key.Key_1: View.PERSPECTIVE,
             Qt.Key.Key_2: View.TOP,
@@ -271,9 +641,32 @@ class Viewport(QOpenGLWidget):
         event.accept()
 
     def _grid_vertices(self) -> "NDArray[np.float32] | None":
+        """Prepare guide vertices for the current grid and theme.
+
+        Returns
+        -------
+        NDArray[np.float32] | None
+            The guide vertices, or None if the grid is hidden.
+
+        Examples
+        --------
+        ```python
+        guides = viewport._grid_vertices()
+        ```
+
+        """
         return grid_vertices(self._grid.spacing, self._grid.steps, self._theme) if self._grid.visible else None
 
     def _update_clip_bounds(self) -> None:
+        """Recompute clipping bounds from the drawing and visible guides.
+
+        Examples
+        --------
+        ```python
+        viewport._update_clip_bounds()
+        ```
+
+        """
         positions = self._drawing.positions()
         if self._guides is None:
             self._camera.set_clip_bounds(positions)

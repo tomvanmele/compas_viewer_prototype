@@ -3,11 +3,17 @@
 from typing import TYPE_CHECKING
 
 from ..assets import icon_resource
-from ..extensions import Action, ExtensionRegistry, Menu, WindowLayout
+from ..extensions import Action
+from ..extensions import ExtensionRegistry
+from ..extensions import Menu
+from ..extensions import WindowLayout
 from .file_actions import register_file_actions
 from .scene_panel import scene_panel
-from .selection_actions import register_object_actions, register_selection_actions
-from .viewport_actions import register_sidebar_actions, register_view_actions, register_viewport_settings_actions
+from .selection_actions import register_object_actions
+from .selection_actions import register_selection_actions
+from .viewport_actions import register_sidebar_actions
+from .viewport_actions import register_view_actions
+from .viewport_actions import register_viewport_settings_actions
 
 if TYPE_CHECKING:
     from ..viewer import Viewer
@@ -26,6 +32,20 @@ class DefaultViewerUI:
     """
 
     def register(self, registry: ExtensionRegistry) -> None:
+        """Register the stock contributions and place them in the default layout.
+
+        Parameters
+        ----------
+        registry
+            The registry for the current Viewer.
+
+        Examples
+        --------
+        ```python
+        DefaultViewerUI().register(registry)
+        ```
+
+        """
         file_actions = register_file_actions(registry)
         view_actions = register_view_actions(registry)
         settings_actions = register_viewport_settings_actions(registry)
@@ -36,9 +56,7 @@ class DefaultViewerUI:
         camera_settings, grid_settings, *appearance_actions = settings_actions
         registry.add_action(Action("viewer.undo", "Undo", _undo, icon_resource("undo")))
         registry.add_action(Action("viewer.redo", "Redo", _redo, icon_resource("redo")))
-        registry.add_action(
-            Action("viewer.focus_selected", "Focus Selected", lambda v: v.focus_selected(), icon_resource("focus"))
-        )
+        registry.add_action(Action("viewer.focus_selected", "Focus Selected", lambda v: v.focus_selected(), icon_resource("focus")))
         registry.add_action(
             Action(
                 "viewer.isolate_selected",
@@ -88,8 +106,36 @@ class DefaultViewerUI:
 
 
 def _undo(viewer: "Viewer") -> None:
+    """Undo the Viewer document's latest edit.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.undo")
+    ```
+
+    """
     viewer.editor.undo()
 
 
 def _redo(viewer: "Viewer") -> None:
+    """Redo the most recently undone edit.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer that owns the active document and viewport.
+
+    Examples
+    --------
+    ```python
+    viewer.run_action("viewer.redo")
+    ```
+
+    """
     viewer.editor.redo()

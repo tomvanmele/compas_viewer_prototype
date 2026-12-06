@@ -1,7 +1,8 @@
 """The document and the categories of change its views handle."""
 
 from dataclasses import dataclass
-from enum import Enum, auto
+from enum import Enum
+from enum import auto
 
 from compas.scene import Scene
 
@@ -9,6 +10,11 @@ from compas.scene import Scene
 @dataclass(frozen=True, slots=True)
 class SceneDocument:
     """The working document's Core scene.
+
+    Parameters
+    ----------
+    scene
+        The Core scene.
 
     Examples
     --------
@@ -24,6 +30,11 @@ class SceneDocument:
 
 class DocumentChange(Enum):
     """Describe which parts of a document a change affects.
+
+    Parameters
+    ----------
+    value
+        The value of the document change category.
 
     Examples
     --------

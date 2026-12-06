@@ -15,11 +15,25 @@ dev = ["pytest", "ruff"]
 
 [tool.ruff]
 target-version = "py312"
-line-length = 120
+line-length = 179
+indent-width = 4
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
 
 [tool.ruff.lint.isort]
 force-single-line = true
 known-first-party = ["compas"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 179
+
+[tool.ruff.format]
+docstring-code-format = true
+docstring-code-line-length = "dynamic"
 
 [tool.setuptools.package-data]
 "compas_viewer_prototype.assets" = [
