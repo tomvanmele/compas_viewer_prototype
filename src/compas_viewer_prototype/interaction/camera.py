@@ -1,7 +1,8 @@
 """Camera math shared by mouse, keyboard, and UI actions."""
 
+from dataclasses import dataclass, replace
 from enum import StrEnum
-from math import cos, exp, pi, radians, sin, tan
+from math import cos, degrees, exp, isfinite, pi, radians, sin, tan
 
 import numpy as np
 from numpy.typing import NDArray
@@ -34,6 +35,23 @@ _ANGLES = {
 _DEFAULT_HALF_FOV = radians(20)
 
 
+@dataclass(frozen=True, slots=True)
+class CameraSettings:
+    """Editable camera state, with angles in degrees and distances in scene units."""
+
+    view: View
+    target: tuple[float, float, float]
+    distance: float
+    yaw: float
+    pitch: float
+    field_of_view: float
+
+    def with_view(self, view: View) -> "CameraSettings":
+        """Return these settings aligned to the requested view preset."""
+        yaw, pitch = _ANGLES[view]
+        return replace(self, view=view, yaw=yaw, pitch=pitch)
+
+
 class Camera:
     """Maintain one viewport's orientation, target, and zoom.
 
@@ -61,6 +79,39 @@ class Camera:
         """The vertical perspective field of view in degrees for a landscape viewport."""
         return self._field_of_view
 
+    @property
+    def settings(self) -> CameraSettings:
+        """Capture the camera's editable state after navigation."""
+        x, y, z = self.target
+        return CameraSettings(
+            view=self.view,
+            target=(float(x), float(y), float(z)),
+            distance=self.distance,
+            yaw=degrees(self.yaw),
+            pitch=degrees(self.pitch),
+            field_of_view=self.field_of_view,
+        )
+
+    def set_settings(self, settings: CameraSettings) -> None:
+        """Apply one validated camera state while keeping orthographic presets aligned."""
+        view = View(settings.view)
+        if view != View.PERSPECTIVE:
+            settings = settings.with_view(view)
+        target = np.array(settings.target, dtype=float)
+        if target.shape != (3,) or not np.isfinite(target).all():
+            raise ValueError("Camera target must contain three finite coordinates.")
+        if not isfinite(settings.distance) or settings.distance <= 0:
+            raise ValueError("Camera distance must be positive and finite.")
+        if not isfinite(settings.yaw) or not -90 <= settings.pitch <= 90:
+            raise ValueError("Yaw must be finite and pitch must be between −90 and 90 degrees.")
+
+        self.set_field_of_view(settings.field_of_view)
+        self.view = view
+        self.target = target
+        self.distance = settings.distance
+        self.yaw = radians(settings.yaw)
+        self.pitch = radians(settings.pitch)
+
     def set_field_of_view(self, degrees: float) -> None:
         """Set the perspective field of view in degrees."""
         if not 1 <= degrees <= 179:
@@ -80,7 +131,8 @@ class Camera:
             low = points.min(axis=0).astype(float)
             high = points.max(axis=0).astype(float)
             self.target = (low + high) / 2
-            self.radius = max(float(np.linalg.norm(high - low) / 2), 1e-6)
+            radius = float(np.linalg.norm(high - low) / 2)
+            self.radius = max(radius, 1e-6) if radius else 1.0
         else:
             self.target = np.zeros(3)
             self.radius = 1.0
@@ -92,7 +144,9 @@ class Camera:
         self._clip_bounds = np.asarray(bounds, dtype=np.float64).reshape(-1, 2, 3)
 
     def orbit(self, dx: float, dy: float) -> None:
-        """Rotate about the target using viewport drag distances."""
+        """Rotate about the target in Perspective using viewport drag distances."""
+        if self.view != View.PERSPECTIVE:
+            return
         self.yaw -= dx * 0.008
         limit = pi / 2 - 0.001
         self.pitch = float(np.clip(self.pitch + dy * 0.008, -limit, limit))
@@ -114,6 +168,10 @@ class Camera:
         # A smaller visible extent should not snap the current zoom.
         maximum_distance = max(self.distance, radius * 1_000)
         self.distance = float(np.clip(distance, self.radius * 0.02, maximum_distance))
+
+    def world_axes_in_view(self) -> NDArray[np.float64]:
+        """Return the world X, Y, and Z axes in camera coordinates, one per row."""
+        return np.column_stack(self._axes())
 
     def matrix(self, width: int, height: int) -> NDArray[np.float32]:
         """Return the world-to-clip transform."""

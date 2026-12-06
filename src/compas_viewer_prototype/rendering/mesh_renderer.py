@@ -1,38 +1,65 @@
-"""Draw a Core MeshObject as colored triangles."""
+"""Convert the enabled channels of a Core MeshObject into drawing rows."""
+
+from collections.abc import Sequence
 
 import numpy as np
 from compas.datastructures import Mesh
-from compas.geometry import transform_points_numpy
+from compas.geometry import transform_points_numpy, triangulate_polygon
 from compas.scene import MeshObject
-from numpy.typing import NDArray
+
+from .scene_drawing import ComponentDrawing, ObjectDrawing, Primitive, VertexRows
+
+
+def _rows(target: MeshObject, points: Sequence[Sequence[float]], colors: Sequence[Sequence[float]]) -> VertexRows:
+    if not points:
+        return np.empty((0, 6), dtype=np.float32)
+    positions = transform_points_numpy(points, target.worldtransformation)
+    return np.column_stack((positions, colors)).astype(np.float32)
 
 
 class MeshRenderer:
-    """Prepare triangles using the mesh occurrence's placement and color.
-
-    Examples
-    --------
-    >>> from compas.geometry import Box
-    >>> mesh = Box(1, 1, 1).to_tessellation().to_mesh()
-    >>> target = MeshObject(item=mesh)
-    >>> MeshRenderer.draw(target).shape
-    (36, 6)
-
-    """
+    """Prepare faces, edges, and vertices using the occurrence's Core settings."""
 
     @staticmethod
-    def draw(target: MeshObject) -> NDArray[np.float32]:
-        """Return world-space triangle vertices with one RGB color per row."""
+    def draw(target: MeshObject) -> ObjectDrawing:
+        """Prepare all enabled mesh channels."""
         mesh = target.item
         if not isinstance(mesh, Mesh):
             raise TypeError(f"MeshObject {target.name!r} requires a Mesh binding. Received {type(mesh).__name__}.")
 
-        vertices, faces = mesh.triangulated().to_vertices_and_faces()
-        if not faces:
-            return np.empty((0, 6), dtype=np.float32)
+        return ObjectDrawing(MeshRenderer._faces(target, mesh), MeshRenderer._components(target, mesh))
 
-        positions = transform_points_numpy(vertices, target.worldtransformation)
-        corners = positions[np.asarray(faces, dtype=np.intp).ravel()]
-        color = target.color
-        colors = np.broadcast_to(color.rgb if color is not None else (0.55, 0.62, 0.69), corners.shape)
-        return np.column_stack((corners, colors)).astype(np.float32)
+    @staticmethod
+    def _faces(target: MeshObject, mesh: Mesh) -> VertexRows:
+        points = []
+        colors = []
+        for face in target.selected_faces() if target.show_faces else ():
+            keys = mesh.face_vertices(face)
+            corners = [mesh.vertex_coordinates(key) for key in keys]
+            triangles = [(0, 1, 2)] if len(keys) == 3 else triangulate_polygon(corners)
+            for triangle in triangles:
+                for index in triangle:
+                    points.append(corners[index])
+                    color = target.vertexcolor[keys[index]] if target.use_vertexcolors else target.facecolor[face]
+                    colors.append(color.rgb)
+        return _rows(target, points, colors)
+
+    @staticmethod
+    def _components(target: MeshObject, mesh: Mesh) -> tuple[ComponentDrawing, ...]:
+        """Prepare enabled mesh edges and vertices with their display sizes."""
+        edges = target.selected_edges() if target.show_edges else ()
+        vertices = target.selected_vertices() if target.show_vertices else ()
+        components = []
+        if edges and target.edgewidth > 0:
+            points = [point for edge in edges for point in mesh.edge_coordinates(edge)]
+            colors = [target.edgecolor[edge].rgb for edge in edges for _ in range(2)]
+            components.append(
+                ComponentDrawing(target.guid, Primitive.LINES, _rows(target, points, colors), target.edgewidth)
+            )
+        if vertices and target.vertexsize > 0:
+            points = [mesh.vertex_coordinates(key) for key in vertices]
+            colors = [target.vertexcolor[key].rgb for key in vertices]
+            components.append(
+                ComponentDrawing(target.guid, Primitive.POINTS, _rows(target, points, colors), target.vertexsize)
+            )
+        return tuple(components)

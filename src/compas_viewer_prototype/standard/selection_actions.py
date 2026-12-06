@@ -100,3 +100,4 @@ def _hide(viewer: "Viewer") -> None:
 
 def _show_all(viewer: "Viewer") -> None:
     viewer.editor.execute(SetObjectAttribute("show", {obj.guid: True for obj in viewer.scene.objects}))
+    viewer.end_isolation()

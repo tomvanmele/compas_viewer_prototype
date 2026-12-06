@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-import numpy as np
 from compas.scene import Scene
 
 from .config import GridSettings, ViewerConfig
@@ -19,6 +18,8 @@ from .theme import Appearance, Theme, ViewportColors
 if TYPE_CHECKING:
     from PySide6.QtCore import SignalInstance
     from PySide6.QtWidgets import QMainWindow
+
+    from .interaction import CameraSettings
 
 
 class Viewer:
@@ -118,6 +119,11 @@ class Viewer:
         return self._viewport.field_of_view
 
     @property
+    def camera_settings(self) -> "CameraSettings":
+        """The current settings for this viewer's camera."""
+        return self._viewport.camera_settings
+
+    @property
     def grid_settings(self) -> GridSettings:
         """The current world grid settings."""
         return self._viewport.grid_settings
@@ -156,6 +162,11 @@ class Viewer:
     def selected_object_guid(self) -> UUID | None:
         """The first selected scene-object GUID, if any."""
         return self._selected_object_guids[0] if self._selected_object_guids else None
+
+    @property
+    def is_isolated(self) -> bool:
+        """Whether the viewport is showing an isolated selection."""
+        return self._presenter.is_isolated
 
     def select_object(self, guid: UUID | None) -> None:
         """Select one object or clear the selection."""
@@ -196,17 +207,25 @@ class Viewer:
         self._actions[action_id].run(self)
 
     def fit_scene(self) -> None:
-        """Frame the displayed meshes."""
+        """Frame the displayed scene geometry."""
         self._viewport.fit_scene()
 
     def focus_selected(self) -> None:
-        """Frame the visible selected meshes and drawable descendants of selected groups."""
+        """Frame the visible selected geometry, including descendants of selected groups."""
         drawing = self._presenter.drawing
         visible = self._presenter.highlighted_objects(self._selected_object_guids)
         if visible:
-            spans = (drawing.ranges[guid] for guid in visible)
-            points = [drawing.vertices[span.start : span.stop, :3] for span in spans]
-            self._viewport.fit(np.concatenate(points))
+            self._viewport.fit(drawing.positions(frozenset(visible)))
+
+    def isolate_selected(self) -> None:
+        """Show and frame the visible selected geometry in the viewport."""
+        if self._selected_object_guids:
+            self._set_isolation(self._selected_object_guids)
+
+    def end_isolation(self) -> None:
+        """Restore and frame the whole visible scene."""
+        if self.is_isolated:
+            self._set_isolation(())
 
     def set_view(self, view: View) -> None:
         """Choose a camera preset."""
@@ -215,6 +234,10 @@ class Viewer:
     def set_field_of_view(self, degrees: float) -> None:
         """Change the perspective field of view."""
         self._viewport.set_field_of_view(degrees)
+
+    def set_camera_settings(self, settings: "CameraSettings") -> None:
+        """Apply settings to this viewer's camera."""
+        self._viewport.set_camera_settings(settings)
 
     def set_grid_settings(self, settings: GridSettings) -> None:
         """Replace the viewport grid settings."""
@@ -264,6 +287,13 @@ class Viewer:
             self._viewport.set_drawing(self._presenter.drawing)
             self.select_objects(guid for guid in self._selected_object_guids if guid in self.scene.object_store)
         self.scene_refreshed.emit()
+
+    def _set_isolation(self, selection: tuple[UUID, ...]) -> None:
+        if self._presenter.isolate(selection):
+            self._viewport.set_drawing(self._presenter.drawing)
+            self.select_objects(self._selected_object_guids)
+            self.fit_scene()
+            self._window.isolation_changed.emit()
 
     def _pick_object(self, guid: UUID | None, extend: bool) -> None:
         if not extend:

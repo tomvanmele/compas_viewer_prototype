@@ -44,3 +44,24 @@ def dock_separator_style(theme: Theme) -> str:
             background: {theme.accent};
         }}
     """
+
+
+def toolbar_style(theme: Theme) -> str:
+    """Use the Viewer theme for the toolbar surface under its tinted icons."""
+    return f"""
+        QToolBar#viewerTools {{
+            background: {theme.window};
+            border: 0;
+            border-bottom: 1px solid {theme.divider};
+        }}
+        QToolBar#viewerTools QToolButton {{
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 4px;
+        }}
+        QToolBar#viewerTools QToolButton:hover:enabled,
+        QToolBar#viewerTools QToolButton:pressed:enabled {{
+            background: {theme.panel};
+            border-color: {theme.divider};
+        }}
+    """

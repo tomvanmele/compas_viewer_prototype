@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDoubleSpinBox,
     QFormLayout,
+    QGroupBox,
     QHBoxLayout,
     QInputDialog,
     QPushButton,
@@ -21,7 +22,7 @@ from PySide6.QtWidgets import (
 from ..assets import icon_resource
 from ..config import GridSettings
 from ..extensions import Action, ExtensionRegistry
-from ..interaction import View
+from ..interaction import CameraSettings, View
 from ..theme import Appearance, ViewportColors
 from .dialogs import color_swatch, dialog_buttons
 
@@ -88,28 +89,75 @@ def _camera_settings(viewer: "Viewer") -> None:
     dialog = QDialog(viewer.window)
     dialog.setWindowTitle("Camera Settings")
     form = QFormLayout(dialog)
+    current = viewer.camera_settings
+    originals: dict[QDoubleSpinBox, tuple[float, float]] = {}
 
-    presets = tuple(View)
+    def number(name: str, initial: float, low: float, high: float, *, angle: bool = False) -> QDoubleSpinBox:
+        field = QDoubleSpinBox()
+        field.setObjectName(f"camera.{name}")
+        field.setDecimals(4 if angle else 9)
+        field.setRange(low, high)
+        if angle:
+            field.setSuffix("°")
+        field.setValue(initial)
+        originals[field] = (initial, field.value())
+        return field
+
+    def value(field: QDoubleSpinBox) -> float:
+        initial, displayed = originals[field]
+        edited = field.value()
+        return initial if edited == displayed else edited
+
     view = QComboBox()
-    view.addItems([preset.value for preset in presets])
-    view.setCurrentIndex(presets.index(viewer.view))
+    view.addItems([preset.value for preset in View])
+    view.setCurrentText(current.view.value)
     form.addRow("View", view)
 
-    field = QDoubleSpinBox()
-    field.setRange(1, 179)
-    field.setSuffix("°")
-    field.setDecimals(4)
-    field.setValue(viewer.field_of_view)
-    original_display_value = field.value()
-    form.addRow("Perspective field of view", field)
+    target = QGroupBox("Target (scene units)")
+    target_row = QHBoxLayout(target)
+    coordinates = []
+    for axis, coordinate in zip("XYZ", current.target, strict=True):
+        limit = max(1e12, abs(coordinate))
+        field = number(f"target_{axis.lower()}", coordinate, -limit, limit)
+        field.setPrefix(f"{axis} ")
+        field.setAccessibleName(f"Target {axis}")
+        target_row.addWidget(field)
+        coordinates.append(field)
+    form.addRow(target)
+
+    distance = number("distance", current.distance, 1e-9, max(1e12, current.distance))
+    distance.setToolTip("Camera-to-target distance in Perspective. Increase this value to zoom out in any view.")
+    form.addRow("Zoom distance (scene units)", distance)
+
+    perspective = current if current.view == View.PERSPECTIVE else current.with_view(View.PERSPECTIVE)
+    orientation = QGroupBox("Perspective")
+    perspective_form = QFormLayout(orientation)
+    yaw_limit = max(360.0, abs(perspective.yaw))
+    yaw = number("yaw", perspective.yaw, -yaw_limit, yaw_limit, angle=True)
+    pitch = number("pitch", perspective.pitch, -90, 90, angle=True)
+    field_of_view = number("field_of_view", perspective.field_of_view, 1, 179, angle=True)
+    perspective_form.addRow("Yaw", yaw)
+    perspective_form.addRow("Pitch", pitch)
+    perspective_form.addRow("Field of view", field_of_view)
+    orientation.setEnabled(current.view == View.PERSPECTIVE)
+    view.currentTextChanged.connect(lambda name: orientation.setEnabled(name == View.PERSPECTIVE.value))
+    form.addRow(orientation)
     form.addRow(dialog_buttons(dialog))
 
     if dialog.exec() == QDialog.DialogCode.Accepted:
-        preset = presets[view.currentIndex()]
-        if preset != viewer.view:
-            viewer.set_view(preset)
-        if field.value() != original_display_value:
-            viewer.set_field_of_view(field.value())
+        x, y, z = coordinates
+        settings = CameraSettings(
+            view=View(view.currentText()),
+            target=(value(x), value(y), value(z)),
+            distance=value(distance),
+            yaw=value(yaw),
+            pitch=value(pitch),
+            field_of_view=value(field_of_view),
+        )
+        if settings.view != View.PERSPECTIVE:
+            settings = settings.with_view(settings.view)
+        if settings != current:
+            viewer.set_camera_settings(settings)
 
 
 def _grid_settings(viewer: "Viewer") -> None:

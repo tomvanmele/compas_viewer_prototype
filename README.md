@@ -17,35 +17,39 @@ python -m pytest
 
 | Input | Result |
 | --- | --- |
-| Right-drag | Orbit |
+| Right-drag | Orbit in Perspective |
 | Shift-right-drag or middle-drag | Pan |
 | Scroll | Zoom |
 | 1, 2, 3, 4 | Perspective, Top, Front, Right |
 | H | Fit Scene |
-| Click a mesh or Scene row | Select and highlight the mesh |
+| Click geometry or a Scene row | Select and highlight the object |
 
-Keyboard navigation works while the viewport has focus. The standard profile adds a View menu, a navigation toolbar, and an editable Scene tree. Double-click an object name to rename it. Undo and Redo are in the Edit menu. The masonry example supplies its own layout with a wall inventory and a Wall Elevation action and reuses the standard Fit Scene action. It uses sample blocks to demonstrate the UI extension API.
+Keyboard navigation works while the viewport has focus. The X, Y, and Z indicator in the bottom-left corner follows the camera orientation. The standard profile adds a View menu, a navigation toolbar, and an editable Scene tree. Double-click an object name to rename it. Undo and Redo are in the Edit menu. The masonry example supplies its own layout with a wall inventory and a Wall Elevation action and reuses the standard Fit Scene action. It uses sample blocks to demonstrate the UI extension API.
 
 ## Edit object settings
 
-Select one or more objects in the Scene tree to edit their name, visibility, and base color in **Object Settings** below it. Drag the divider beside the viewport to resize the sidebar. Drag the horizontal divider inside the sidebar to resize the settings area. The settings start at one-third of the sidebar height and scroll when needed. Use Shift-click in the viewport to add or remove objects from the selection. Selecting a group highlights its drawable children. When selected objects have different values, the panel shows a mixed value. A change applies to the selection in one Undo/Redo step.
+Select one or more objects in the Scene tree to edit their shared Core attributes in **Object Settings** below it. The settings are grouped into **Info**, **Visibility**, **Color**, and **Display**. Drag the divider beside the viewport to resize the sidebar. Drag the horizontal divider inside the sidebar to resize the settings area. The settings start at one-third of the sidebar height and scroll when needed. Use Shift-click in the viewport to add or remove objects from the selection. Selecting a group highlights its drawable children. When selected objects have different values, the panel shows a mixed value. A change applies to the selection in one Undo/Redo step.
 
-Visibility and base color use the editable attributes declared by the sibling COMPAS Core checkout.
+Select **Survey point** in the bundled example to edit the marker's **Point size**, **Base color**, and **Visible** settings. Point size is measured in logical pixels.
+
+Select **Survey circle** to edit the stroke and center marker independently. The stroke uses **Base color** and **Stroke width**. The optional center marker starts hidden and uses **Center color** and **Center size**.
+
+Click a color square to open the color picker. A split square indicates mixed colors in the selection. For meshes, **Show vertices**, **Show edges**, and **Show faces** switch their respective sets on or off. Enter `All` in a key field for the whole channel, `[1, 3]` to select vertices or faces, or `[[1, 2], [4, 5]]` to select edges by their endpoint keys. Turning a channel off preserves its set. Channel color squares edit the default display colors and preserve per-component overrides. Opacity is stored in the scene. The prototype viewport renders opaque geometry.
 
 ## Menus
 
 | Menu | Actions |
 | --- | --- |
 | File | New Document, Open Document, Save Document, and Save Document As. New and Open prompt when the current document has unsaved changes. |
-| Edit | Undo, Redo, Delete Selected, Hide Selected, and Show All. Undo restores deleted hierarchies, sibling positions, and shared item bindings. |
-| View | Camera presets, Fit Scene, Focus Selected, Toggle Grid, and sidebar toggles. Camera Settings, Grid Settings, Theme, and Viewport Colors open dialogs. |
+| Edit | Undo, Redo, Delete Selected, and Visibility. Visibility contains Hide Selected and Show All. |
+| View | Camera, Framing, Grid and Axes, Appearance, and Sidebars. Framing contains Fit Scene, Focus Selected, Isolate Selected, and End Isolation. |
 | Select | Select by an object name substring, a base color from the scene, or an exact scene-object type. Invert Selection selects the remaining scene objects. |
 
-Focus Selected frames the visible selected geometry, including the drawable descendants of selected groups. Hide Selected and Show All are reversible document edits. The stock Scene panel occupies the right sidebar. The left toggle is enabled in layouts that place a panel on the left.
+Focus Selected frames the visible selected geometry. Isolate Selected displays and frames just that geometry, including visible descendants of selected groups. End Isolation restores and fits the full visible scene. Isolation is a temporary view setting. Hide Selected and Show All edit the document and can be undone. Show All also ends active isolation and fits the whole scene. The stock Scene panel occupies the right sidebar. The left toggle is enabled in layouts that place a panel on the left.
 
 ## Configure and save
 
-Pass a `ViewerConfig` to set the initial window size and appearance (`system`, `light`, or `dark`). `ViewportConfig` sets the initial view, optional background override, grid visibility and spacing, and multisampling count (four samples by default). Camera Settings changes the view preset and perspective field of view. Grid Settings changes visibility, spacing, and interval count. The XY grid defaults to one-unit spacing and extends from −10 to +10 on each axis. Theme sets System, Light, or Dark appearance. Viewport Colors overrides the background, grid, axes, and selection highlight, with a reset per color. These are settings for the current window. The File menu opens and saves `.compasscene` files. These files contain the Core scene description and its bound items. Custom apps can supply their own `DocumentStore` to the Viewer constructor.
+Pass a `ViewerConfig` to set the initial window size and appearance (`system`, `light`, or `dark`). `ViewportConfig` sets the initial view, optional background override, grid visibility and spacing, and multisampling count (four samples by default). Camera Settings shows the current view and lets you edit its target coordinates and zoom distance. In Perspective you can also edit yaw, pitch, and field of view. Grid Settings changes visibility, spacing, and interval count. The XY grid defaults to one-unit spacing and extends from −10 to +10 on each axis. Theme sets System, Light, or Dark appearance. Viewport Colors overrides the background, grid, axes, and selection highlight, with a reset per color. These are settings for the current window. The File menu opens and saves `.compasscene` files. Each file contains the Core scene and its item store. A missing referenced item produces an error when saving or opening the document. Custom apps can supply their own `DocumentStore` to the Viewer constructor.
 
 ## Verify the baseline
 

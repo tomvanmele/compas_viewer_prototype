@@ -2,14 +2,15 @@
 
 import numpy as np
 import pytest
+from compas.colors import Color
 from compas.datastructures import Mesh
-from compas.geometry import Box, Point, Translation
+from compas.geometry import Box, Circle, Line, Point, Translation
 from compas.scene import MeshObject, Scene
 
 from compas_viewer_prototype import ViewportConfig
 from compas_viewer_prototype.editor import DocumentChange, SceneDocument
 from compas_viewer_prototype.interaction import Camera, View
-from compas_viewer_prototype.rendering import MeshRenderer, ScenePresenter, SceneRenderer
+from compas_viewer_prototype.rendering import MeshRenderer, Primitive, ScenePresenter, SceneRenderer
 from compas_viewer_prototype.rendering.viewport_helpers import grid_vertices
 from compas_viewer_prototype.theme import LIGHT_THEME
 
@@ -28,6 +29,40 @@ def test_mesh_conversion_keeps_occurrence_placement_and_visibility():
     assert mesh.number_of_faces() == 12
 
 
+def test_mesh_drawing_uses_independent_component_sets_and_colors():
+    scene = Scene(context="ViewerPrototype")
+    mesh = Box(1, 1, 1).to_tessellation().to_mesh()
+    edge = next(mesh.edges())
+    face = next(mesh.faces())
+    vertex = next(mesh.vertices())
+    target = scene.add(
+        mesh,
+        show_edges=True,
+        edge_keys=[edge],
+        show_vertices=True,
+        vertex_keys=[vertex],
+        face_keys=[face],
+        facecolor=Color.red(),
+        edgecolor=Color.green(),
+        vertexcolor=Color.blue(),
+    )
+    renderer = SceneRenderer()
+    drawing = renderer.draw(scene)
+    np.testing.assert_array_equal(drawing.vertices[:, 3:], [Color.red().rgb] * 3)
+    lines, points = drawing.components
+    np.testing.assert_array_equal(lines.rows[:, :3], mesh.edge_coordinates(edge))
+    np.testing.assert_array_equal(lines.rows[:, 3:], [Color.green().rgb] * 2)
+    np.testing.assert_array_equal(points.rows[0, :3], mesh.vertex_coordinates(vertex))
+    np.testing.assert_array_equal(points.rows[0, 3:], Color.blue().rgb)
+    target.show_edges = False
+    target.show_faces = False
+    target.show_vertices = False
+    assert not renderer.draw(scene).object_guids
+    assert target.edge_keys == [edge] and target.vertex_keys == [vertex] and target.face_keys == [face]
+    target.show_vertices = True
+    assert renderer.draw(scene).object_guids == {target.guid}
+
+
 def test_top_view_fits_geometry_in_a_portrait_viewport():
     camera = Camera()
     corners = np.array([[-3, -2, 1], [3, 2, 1]], dtype=np.float32)
@@ -36,6 +71,30 @@ def test_top_view_fits_geometry_in_a_portrait_viewport():
     points = np.column_stack((corners, np.ones(2)))
     clip = points @ camera.matrix(240, 420).T
     assert np.max(np.abs(clip[:, :2] / clip[:, 3:])) < 1
+
+
+def test_world_axes_follow_camera_orientation_without_pan_or_zoom():
+    camera = Camera()
+    for view, expected_axes in (
+        (View.TOP, np.eye(3)),
+        (View.FRONT, [[1, 0, 0], [0, 0, -1], [0, 1, 0]]),
+        (View.RIGHT, [[0, 0, 1], [1, 0, 0], [0, 1, 0]]),
+    ):
+        camera.set_view(view)
+        axes = camera.world_axes_in_view()
+        np.testing.assert_allclose(axes, expected_axes, atol=1e-12)
+        target, distance = camera.target.copy(), camera.distance
+        camera.pan(20, 40, 640, 480)
+        camera.zoom(3)
+        assert not np.array_equal(camera.target, target)
+        assert camera.distance < distance
+        camera.orbit(30, 10)
+        np.testing.assert_array_equal(camera.world_axes_in_view(), axes)
+
+    camera.set_view(View.PERSPECTIVE)
+    axes = camera.world_axes_in_view()
+    camera.orbit(30, 10)
+    assert not np.allclose(camera.world_axes_in_view(), axes)
 
 
 @pytest.mark.parametrize("view", [View.PERSPECTIVE, View.FRONT])
@@ -74,9 +133,9 @@ def test_dispatch_prefers_specific_registration_and_keeps_it_local():
 
     def draw_wall(target: WallObject):
         assert target is wall
-        vertices = MeshRenderer.draw(target)
-        vertices[:, 3:] = [0, 1, 0]
-        return vertices
+        drawing = MeshRenderer.draw(target)
+        drawing.faces[:, 3:] = [0, 1, 0]
+        return drawing
 
     renderer = SceneRenderer()
     renderer.register(WallObject, draw_wall)
@@ -89,12 +148,67 @@ def test_dispatch_prefers_specific_registration_and_keeps_it_local():
 
 def test_unsupported_visible_objects_report_the_scene_object_type():
     scene = Scene(context="ViewerPrototype")
-    target = scene.add(Point(0, 0, 0), name="Survey marker")
-    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey marker'"):
+    target = scene.add(Line([0, 0, 0], [1, 0, 0]), name="Survey line")
+    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey line'"):
         SceneRenderer().draw(scene)
 
     target.show = False
     assert SceneRenderer().draw(scene).vertices.shape == (0, 6)
+
+
+def test_point_drawing_uses_core_placement_appearance_and_visibility():
+    scene = Scene()
+    group = scene.add_group("Survey")
+    group.transformation = Translation.from_vector([0.25, 0, 0])
+    point = Point(0, 0, 0)
+    target = scene.add(point, parent=group, color=Color.blue(), pointsize=10)
+    renderer = SceneRenderer()
+
+    drawing = renderer.draw(scene)
+    (marker,) = drawing.components
+    assert marker.size == 10
+    np.testing.assert_array_equal(marker.rows, [[0.25, 0, 0, 0, 0, 1]])
+    assert drawing.pick(np.eye(4, dtype=np.float32), 125, 100, 200, 200) == target.guid
+    assert point == Point(0, 0, 0)
+
+    group.show = False
+    assert not renderer.draw(scene).components
+
+
+def test_circle_drawing_keeps_analytic_binding_and_projects_each_enabled_channel():
+    scene = Scene()
+    group = scene.add_group("Survey", transformation=Translation.from_vector([0.25, 0, 0]))
+    circle = Circle(0.5)
+    target = scene.add(circle, parent=group, color=Color.red(), center_color=Color.blue(), center_size=8)
+    renderer = SceneRenderer()
+    drawing = renderer.draw(scene)
+    (stroke,) = drawing.components
+    assert stroke.primitive is Primitive.LINES and stroke.size == 1
+    samples = circle.to_polyline().points
+    assert len(stroke.rows) == 2 * (len(samples) - 1)
+    np.testing.assert_allclose(stroke.rows[[0, -1], :3], [[0.75, 0, 0], [0.75, 0, 0]])
+    np.testing.assert_array_equal(stroke.rows[0, 3:], [1, 0, 0])
+    matrix = np.eye(4, dtype=np.float32)
+    assert drawing.pick(matrix, 175, 100, 200, 200) == target.guid
+    assert drawing.pick(matrix, 178, 100, 200, 200) == target.guid
+    assert drawing.pick(matrix, 180, 100, 200, 200) is None
+    assert drawing.pick(matrix, 125, 100, 200, 200) is None
+
+    point = scene.add(Point(0.78, 0, 0.1))
+    drawing = renderer.draw(scene)
+    assert drawing.pick(matrix, 178, 100, 200, 200) == point.guid
+    point.show = False
+
+    target.show_stroke = False
+    target.show_center = True
+    drawing = renderer.draw(scene)
+    (center,) = drawing.components
+    assert center.primitive is Primitive.POINTS and center.size == 8
+    np.testing.assert_array_equal(center.rows, [[0.25, 0, 0, 0, 0, 1]])
+    assert drawing.pick(matrix, 125, 100, 200, 200) == target.guid
+    assert drawing.pick(matrix, 175, 100, 200, 200) is None
+    assert drawing.pick(matrix, 178, 100, 200, 200) is None
+    assert target.item is circle and circle.center == Point(0, 0, 0)
 
 
 def test_picking_returns_foreground_object_and_ignores_empty_pixels():

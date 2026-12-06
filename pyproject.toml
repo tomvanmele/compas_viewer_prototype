@@ -18,4 +18,9 @@ target-version = "py312"
 line-length = 120
 
 [tool.setuptools.package-data]
-"compas_viewer_prototype.assets" = ["shaders/*.vert", "shaders/*.frag", "icons/*.svg"]
+"compas_viewer_prototype.assets" = [
+    "shaders/*.vert",
+    "shaders/*.frag",
+    "shaders/*.geom",
+    "icons/*.svg",
+]

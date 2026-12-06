@@ -1,5 +1,6 @@
 """Store a Core scene and its independently serialized bindings in one file."""
 
+from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
@@ -43,11 +44,13 @@ class SceneFileStore:
         if not isinstance(items, list) or not all(isinstance(item, Data) for item in items):
             raise TypeError("The archive member items.json must contain a list of COMPAS Data objects.")
         scene.bind_many(items)
+        _check_bindings(scene)
         return SceneDocument(scene)
 
     def save(self, document: SceneDocument, path: Path) -> None:
         """Atomically replace the file with a scene archive."""
         scene = document.scene
+        _check_bindings(scene)
         description = json_dumps(scene)
         bindings = json_dumps(list(scene.item_store.values()))
         with TemporaryDirectory(dir=path.parent) as directory:
@@ -56,3 +59,11 @@ class SceneFileStore:
                 archive.writestr("scene.json", description)
                 archive.writestr("items.json", bindings)
             staged.replace(path)
+
+
+def _check_bindings(scene: Scene) -> None:
+    items = scene.item_store
+    for entry in chain(scene.object_store.values(), scene.annotations):
+        guid = entry.item_guid
+        if guid is not None and guid not in items:
+            raise ValueError(f"{entry.name!r} (scene entry {entry.guid}) references missing item {guid}.")

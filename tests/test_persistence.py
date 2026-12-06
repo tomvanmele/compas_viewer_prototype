@@ -3,9 +3,9 @@
 from zipfile import ZipFile
 
 import pytest
-from compas.data import json_loads
-from compas.geometry import Box, Translation
-from compas.scene import Scene
+from compas.data import json_dumps, json_loads
+from compas.geometry import Box, Point, Translation
+from compas.scene import PointObject, Scene, TextAnnotation
 
 from compas_viewer_prototype import SceneDocument
 from compas_viewer_prototype.persistence import SceneFileStore
@@ -52,3 +52,34 @@ def test_failed_save_leaves_existing_document_readable(tmp_path, monkeypatch):
         store.save(SceneDocument(scene), path)
     assert store.load(path).scene.name == "Wall"
     assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("annotation", [False, True], ids=["point", "annotation"])
+def test_document_requires_all_referenced_items(tmp_path, annotation):
+    store = SceneFileStore()
+    path = tmp_path / "scene.compasscene"
+    store.save(SceneDocument(Scene(name="Saved document")), path)
+    original = path.read_bytes()
+
+    scene = Scene()
+    if annotation:
+        item = TextAnnotation("Label", [0, 0, 0])
+        scene.add_annotation_reference(item.guid, name="Missing reference", show=False)
+    else:
+        item = Point(0, 0, 0)
+        scene.add_reference(item.guid, name="Missing reference", object_type=PointObject, show=False)
+
+    message = rf"Missing reference.*references missing item {item.guid}"
+    with pytest.raises(ValueError, match=message):
+        store.save(SceneDocument(scene), path)
+    assert path.read_bytes() == original
+
+    with ZipFile(path, "w") as archive:
+        archive.writestr("scene.json", json_dumps(scene))
+        archive.writestr("items.json", json_dumps([]))
+    with pytest.raises(ValueError, match=message):
+        store.load(path)
+
+    scene.bind(item)
+    store.save(SceneDocument(scene), path)
+    assert list(store.load(path).scene.item_store) == [item.guid]

@@ -45,8 +45,7 @@ class ExtensionRegistry:
     def resolve_layout(self) -> WindowLayout:
         """Resolve the layout after all extensions have registered."""
         layout = self._layout or WindowLayout()
-        action_ids = (*layout.toolbar, *(action for menu in layout.menus for action in menu.actions))
-        for action_id in action_ids:
+        for action_id in layout.action_ids():
             if action_id not in self.actions:
                 raise ValueError(f"Layout references an unknown action: {action_id}")
         panel_ids = tuple(panel for panel in (layout.left_panel, layout.right_panel) if panel is not None)

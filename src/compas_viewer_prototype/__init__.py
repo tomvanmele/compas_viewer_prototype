@@ -2,11 +2,12 @@
 
 from .config import GridSettings, ViewerConfig, ViewportConfig, WindowConfig
 from .editor import SceneDocument
-from .interaction import View
+from .interaction import CameraSettings, View
 from .theme import ViewportColors
 from .viewer import Viewer
 
 __all__ = [
+    "CameraSettings",
     "GridSettings",
     "SceneDocument",
     "View",

@@ -2,21 +2,23 @@
 
 from collections.abc import Callable
 from functools import singledispatch
+from uuid import UUID
 
 import numpy as np
-from compas.scene import Group, MeshObject, Scene, SceneObject
-from numpy.typing import NDArray
+from compas.scene import CircleObject, Group, MeshObject, PointObject, Scene, SceneObject
 
+from .circle_renderer import draw_circle
 from .mesh_renderer import MeshRenderer
-from .scene_drawing import SceneDrawing
+from .point_renderer import draw_point
+from .scene_drawing import ObjectDrawing, SceneDrawing
 
 
-def _unsupported(target: SceneObject) -> NDArray[np.float32]:
+def _unsupported(target: SceneObject) -> ObjectDrawing:
     raise TypeError(f"No renderer for {type(target).__name__} {target.name!r}.")
 
 
 class SceneRenderer:
-    """Convert a scene to colored triangle rows using per-instance registrations.
+    """Convert a scene to drawing data using per-instance registrations.
 
     Examples
     --------
@@ -35,22 +37,29 @@ class SceneRenderer:
     def __init__(self) -> None:
         self._draw = singledispatch(_unsupported)
         self.register(MeshObject, MeshRenderer.draw)
+        self.register(PointObject, draw_point)
+        self.register(CircleObject, draw_circle)
 
-    def register[T: SceneObject](self, scene_object_type: type[T], draw: Callable[[T], NDArray[np.float32]]) -> None:
-        """Associate a scene-object type with a function that returns triangle rows."""
+    def register[T: SceneObject](self, scene_object_type: type[T], draw: Callable[[T], ObjectDrawing]) -> None:
+        """Associate a scene-object type with a function that prepares its drawing."""
         if scene_object_type in self._draw.registry:
             raise ValueError(f"Renderer already registered for {scene_object_type.__name__}.")
         self._draw.register(scene_object_type, draw)
 
-    def draw(self, scene: Scene) -> SceneDrawing:
-        """Build world-space triangles and retain the owning object GUIDs."""
+    def draw(self, scene: Scene, *, include: frozenset[UUID] | None = None) -> SceneDrawing:
+        """Build world-space drawing data and retain the owning object GUIDs."""
         batches = []
         ranges = {}
+        components = []
         start = 0
         for obj in scene.objects:
+            if include is not None and obj.guid not in include:
+                continue
             if isinstance(obj, Group) or not obj.show or any(not parent.show for parent in obj.ancestors):
                 continue
-            rows = self._draw(obj)
+            drawing = self._draw(obj)
+            components.extend(drawing.components)
+            rows = drawing.faces
             if rows.dtype != np.float32:
                 raise TypeError(f"Renderer for {obj.name!r} must return float32 triangle data.")
             if rows.shape != (len(rows), 6) or len(rows) % 3:
@@ -60,4 +69,4 @@ class SceneRenderer:
                 ranges[obj.guid] = range(start, start + len(rows))
                 start += len(rows)
         vertices = np.concatenate(batches) if batches else np.empty((0, 6), dtype=np.float32)
-        return SceneDrawing(vertices, ranges)
+        return SceneDrawing(vertices, ranges, tuple(components))

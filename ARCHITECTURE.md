@@ -5,7 +5,7 @@
 1. Develop this in a separate local project so the new design can be read from top to bottom. When a boundary starts accumulating special cases, revisit the underlying design before adding features. Renaming, moving, or deleting prototype code is part of the work.
 2. The base Viewer displays a COMPAS Core Scene and provides camera navigation. An application chooses the controls and their placement.
 3. The bundled standard UI is an extension. It uses the same registration and layout API as the masonry example. Passing no extension argument loads the standard UI. Passing an empty collection builds the bare viewport. Supplying a collection builds from those contributions.
-4. Core owns the scene hierarchy, bindings, placement, and authored appearance. The Viewer converts scene data to graphics resources. If a future slice exposes a poor fit in Core's scene-object contract, changing Core is an available design option. Evaluate that change at the Core boundary and update the affected tests and examples with it.
+4. The Core Scene is context-agnostic and authoritative for authored visualization settings. Each context supplies a scene renderer. A context that keeps a live view can also use a presenter to synchronize it with the scene.
 5. Add packages when they have work to do. Each package has a role in the running Viewer. Keep the first implementation of each boundary small, then extend it in place.
 
 ## What lives where
@@ -20,13 +20,13 @@
 | `extensions/` | Public UI and rendering contributions, setup-time registry, and layout definitions. One registry and one layout per Viewer. |
 | `desktop/` | Qt window and viewport. The window turns action and panel definitions into Qt controls. The viewport translates input and owns the OpenGL context. |
 | `interaction/` | Camera state, projection, and navigation math. |
-| `rendering/` | Holds the scene presenter, scene-object renderer pairings, CPU triangle data, and the OpenGL backend. |
+| `rendering/` | Holds the scene presenter, scene-object renderer pairings, CPU drawing data, and the OpenGL backend. |
 | `standard/` | Stock action registration, popup dialogs, Scene tree, and standard placement. |
 | `examples/masonry_viewer.py` | App-owned wall inventory and elevation action in an app-owned layout. |
 
 ## How an extension works
 
-An extension implements `register(registry)`. Actions and panels have namespaced IDs. An action receives the Viewer facade. Menus, toolbars, and Python all call it through `viewer.run_action(id)`. An action can be available to scripts without appearing in a layout. A panel factory receives the same facade and returns a Qt widget. A layout places action and panel IDs around the centrally hosted viewport.
+An extension implements `register(registry)`. Actions and panels have namespaced IDs. An action receives the Viewer facade. Menus, toolbars, and Python all call it through `viewer.run_action(id)`. An action can be available to scripts without appearing in a layout. A panel factory receives the same facade and returns a Qt widget. A layout places action and panel IDs around the centrally hosted viewport. Menus can group actions into submenus using the same layout definitions.
 
 Features and placement can be separate extensions. The masonry example registers its elevation action and inventory panel in `MasonryExtension` and arranges them in `MasonryUI`. Viewer resolves IDs after all registrations and checks the layout before building the Qt window. Closing a window releases its GPU resources.
 
@@ -34,9 +34,9 @@ Layouts can reuse the stock `scene_panel()` and `register_view_actions()` indepe
 
 ## Document edits and presentation
 
-`SceneDocument` holds the working Core Scene. `DocumentEditor` applies reversible commands and notifies its subscribers after changes commit. The standard Scene panel submits `RenameObject` from its tree and `SetObjectAttribute` from its Object Settings section. A vertical splitter starts with two-thirds of the sidebar for the tree and one-third for the scrollable settings. The Qt dock divider controls sidebar width independently of the settings contents. The settings section intersects the attributes declared editable by the selected Core objects and shows the fields this viewport supports. Edits use Core's `update_editable_attribute()` and store each occurrence's previous value for one reversible batch. The Edit menu contributes Undo and Redo through the same action registry as the navigation controls. Python can execute the same command through `viewer.editor`.
+`SceneDocument` holds the working Core Scene. `DocumentEditor` applies reversible commands and notifies its subscribers after changes commit. The standard Scene panel submits `RenameObject` from its tree and `SetObjectAttribute` from its Object Settings section. A vertical splitter starts with two-thirds of the sidebar for the tree and one-third for the scrollable settings. The Qt dock divider controls sidebar width independently of the settings contents. The settings section intersects the attributes declared editable by the selected Core objects and builds controls from their declared types and current values. Edits use Core's `update_editable_attribute()` and store each occurrence's previous value for one reversible batch. The Edit menu contributes Undo and Redo through the same action registry as the navigation controls. Python can execute the same command through `viewer.editor`.
 
-`ScenePresenter` owns the current CPU geometry for a document. It delegates drawing to `SceneRenderer` when a change affects the scene's render data. A rename updates the Scene panel using `viewer.scene_refreshed` and reuses the prepared triangles. The Viewer wires those notifications to the desktop. An application that edits Core data directly can call `viewer.refresh_scene()` to rebuild presentation and clear the edit history, which only tracks commands sent to the editor.
+`ScenePresenter` owns the current CPU geometry for a document. It delegates drawing to `SceneRenderer` when a change affects the scene's render data. A rename updates the Scene panel using `viewer.scene_refreshed` and reuses the prepared drawing. The Viewer wires those notifications to the desktop. An application that edits Core data directly can call `viewer.refresh_scene()` to rebuild presentation and clear the edit history, which only tracks commands sent to the editor.
 
 ## Scene hierarchy and item storage
 
@@ -44,11 +44,29 @@ The Scene panel presents the Core hierarchy, keyed by scene-object GUID. A group
 
 Core keeps the bound items in a flat GUID-indexed store. The document adapter writes those items as a flat `items.json` list alongside the separate scene description. Tree rows and selection use scene-object GUIDs so shared items appear under the correct parents with their own settings.
 
+## Core Scene and visualization contexts
+
+The current application design scope is the Viewer prototype. Rhino, browsers, and Jupyter notebooks inform decisions about the Core Scene API, authored settings, and the boundary between Core and visualization contexts.
+
+Core owns the hierarchy, item bindings, placement, visibility, component sets, colors, opacity, and other authored settings. A context reads those values from the scene objects. Controls that edit authored settings write back to Core. Cameras, selection, theme, generated buffers, and native object handles belong to the displaying context.
+
+A **scene renderer** translates a bound Core Scene into the target's representation. Contexts can implement that role with functions or a class and dispatch by stable Core scene-object type. The caller chooses the context and target at runtime. Core's context-keyed `draw` and `clear` operations can serve as entry points to that implementation. The renderer uses the target's capabilities to represent the authored settings while preserving those settings in Core.
+
+A **scene presenter** is useful when a host keeps a live view synchronized with changes. In the prototype, `ScenePresenter` keeps the drawing current, `SceneRenderer` converts the scene to drawing data, and the Qt viewport and `OpenGLRenderer` own GPU upload, drawing, and cleanup. A context that draws on request can carry out the whole operation in its renderer.
+
+### Other contexts as design examples
+
+- Rhino illustrates a document-backed target. Its layer mapping, native object GUIDs, and redraw and cleanup lifecycle belong with the Rhino document.
+- A browser illustrates a client-side target. Canvas state, camera, picking, and graphics resources belong with the browser view.
+- Jupyter illustrates a cell output backed by a Python kernel. A snapshot can be drawn on demand, while a live widget can synchronize updates and manage cleanup as its cell output changes.
+
+Use those examples when reviewing Core decisions about which settings belong to a scene and which state belongs to a visualization context. Verify current changes in the Viewer prototype, including that drawing and clearing preserve the saved Core scene and its item store.
+
 ## Scene-object and renderer pairing
 
-Core pairs an item with its scene object, for example a `Mesh` with a `MeshObject`. The Viewer pairs the scene object with a drawing implementation. `rendering/scene_renderer.py` registers `MeshObject → MeshRenderer.draw` and chooses the most specific registered type for each visible object. `rendering/mesh_renderer.py` prepares the mesh's position and color data. `OpenGLRenderer` draws those triangle rows.
+Core pairs `Mesh`, `Point`, and `Circle` with `MeshObject`, `PointObject`, and `CircleObject`. The Viewer registers a drawing function for each type. The mesh renderer combines channel visibility with the selected Core keys. The point renderer uses Core’s shared visibility and color and the point’s authored marker size. The circle renderer samples its analytic item with `Circle.to_polyline()` for the stroke and optionally draws the authored center marker. Both channels use the same scene-object GUID. `OpenGLRenderer` reuses its line and marker primitives across these object types.
 
-An extension can register its own pairing in `register(registry)` with `registry.scene_renderer.register(WallObject, WallRenderer.draw)`. Each Viewer has its own registrations. Duplicate registrations for the same type raise an error. A per-object renderer returns a float32 array with six columns per triangle vertex, three for world position and three for RGB. SceneRenderer combines those arrays into a SceneDrawing with vertex ranges keyed by scene-object GUID.
+An extension can register its own pairing in `register(registry)` with `registry.scene_renderer.register(WallObject, WallRenderer.draw)`. Each Viewer has its own registrations. Duplicate registrations for the same type raise an error. A per-object renderer returns an `ObjectDrawing` with face triangles and optional component batches. The rows contain three world coordinates and three RGB values. `SceneRenderer` retains each drawing’s owning scene-object GUID for picking, highlighting, and fitting.
 
 ## Configuration, assets, and storage
 
@@ -56,25 +74,29 @@ An extension can register its own pairing in `register(registry)` with `registry
 
 `assets/` contains files needed at runtime. `rendering/opengl_renderer.py` reads the shaders through Python package resources so a source checkout and an installed wheel use the same path.
 
-`editor/document_store.py` defines `DocumentStore`. `persistence/scene_file_store.py` implements it for `.compasscene` archives. Each archive contains `scene.json` for the reference-only Core scene and `items.json` for its serialized bindings. Opening binds those items by GUID. Saving replaces the archive atomically. The default File actions and Python use the same Viewer document operations. Viewer prepares the new presentation before it switches documents or resets the working edit history. The editor tracks the saved position through undo, redo, and edits on a new branch. The File actions use this state to offer Save, Discard, or Cancel before replacing a working document.
+`editor/document_store.py` defines `DocumentStore`. `persistence/scene_file_store.py` implements it for `.compasscene` archives. Each archive contains `scene.json` for the reference-only Core scene and `items.json` for its serialized bindings. Opening binds those items by GUID. Save and Open validate that every referenced item is present, including references from hidden objects and annotations. Saving replaces the archive atomically. The default File actions and Python use the same Viewer document operations. Viewer prepares the new presentation before it switches documents or resets the working edit history. The editor tracks the saved position through undo, redo, and edits on a new branch. The File actions use this state to offer Save, Discard, or Cancel before replacing a working document.
 
 Name a module after its primary class in snake_case, such as `scene_presenter.py` and `scene_renderer.py`. Use a responsibility name for grouped definitions, such as `config.py` and `contributions.py`. Keep each package's public exports explicit in `__init__.py`.
 
 ## Viewport guides, theme, and selection
 
-`rendering/viewport_helpers.py` prepares the XY grid and axes independently of scene drawings. `desktop/viewport.py` controls visibility and gives the guide vertices to OpenGL alongside the scene triangles. Guides are transient. They are outside document storage, fitting, and picking. The default world grid is spaced at one scene unit and extends ten intervals in each X and Y direction. The camera calculates its depth clip planes from the bounds of the current drawing and visible guides. Zoom Extents frames only the scene drawing. Guide lines depth-test against the scene and draw the axes after the regular grid so grid intersections do not interrupt the axes.
+`rendering/viewport_helpers.py` prepares the XY grid and axes independently of scene drawings. `desktop/viewport.py` controls visibility and gives the guide vertices to OpenGL alongside the scene geometry. Guides are transient. They are outside document storage, fitting, and picking. The default world grid is spaced at one scene unit and extends ten intervals in each X and Y direction. The camera calculates its depth clip planes from the bounds of the current drawing and visible guides. Zoom Extents frames only the scene drawing. Guide lines depth-test against the scene and draw the axes after the regular grid so grid intersections do not interrupt the axes.
+
+The bottom-left orientation overlay projects the positive world axes using the camera's rotation. It lives in Qt screen coordinates, follows changes to the camera orientation, and passes mouse input through to the viewport.
 
 `theme.py` defines the shared light and dark colors. The Qt host resolves `ViewerConfig.appearance` and applies the window palette. It passes the same theme to the viewport background, grid, and selection tint. Core scene objects retain their authored colors. A viewport can override its initial background and request a multisampling count through `ViewportConfig`. Runtime theme and viewport color changes stay on the current Viewer. The stock dialogs call its public operations to apply theme, camera, and grid settings.
 
 An `Action` can carry an SVG resource. Menus show it beside the label, and the toolbar uses it as the button content. Use `currentColor` for symbolic SVGs. The Qt host paints them with the window foreground. Native menus can tint those symbols to suit the system appearance. Fixed-color SVGs retain their authored colors.
 
-The Viewer owns an ordered selection of transient scene-object GUIDs. The Scene tree and viewport observe that shared state. Selecting a group highlights its drawable descendants while the group remains the selected object for editing. Viewport picking intersects a camera ray with the presented triangles and resolves the nearest hit through the scene drawing's GUID ranges. Selection changes a draw pass tint without rewriting scene data or re-uploading triangles. Selection queries use scene occurrences and update this same selection. Focus Selected fits the visible drawing ranges for the selection. Delete Selected uses a reversible editor command with Core's ordered scene insertion to restore the same objects, item bindings, parents, and sibling positions. Hide Selected and Show All use the same visibility edit as Object Settings.
+The Viewer owns an ordered selection of transient scene-object GUIDs. The Scene tree and viewport observe that shared state. Selecting a group highlights its drawable descendants while the group remains the selected object for editing. Viewport picking compares ray hits on faces with screen-space hits on edges and vertices and resolves the closest owner's GUID. Selection changes a draw pass tint without rewriting scene data or re-uploading geometry. Selection queries use scene occurrences and update this same selection.
+
+View groups controls under Camera, Framing, Grid and Axes, Appearance, and Sidebars. Focus Selected fits the visible geometry for the selection. Isolate Selected asks the presenter to draw and frame only that geometry, and End Isolation restores the full scene drawing. The presenter stores isolation as transient state, using the same group expansion and Core visibility as normal drawing. Edit contains document mutations. Delete Selected uses a reversible editor command with Core's ordered scene insertion to restore the same objects, item bindings, parents, and sibling positions. Edit → Visibility contains Hide Selected and Show All. Both use the same visibility edit as Object Settings. Show All also ends active isolation and fits the full scene.
 
 ## Baseline and review point
 
 Use the bare Viewer, then compare the standard and masonry windows. Check that the extension API reads clearly, that the three layouts share the same viewport behavior, and that the files are easy to find from their responsibilities.
 
-This slice draws visible, bound Core Mesh objects using their placement and a single color per occurrence. It establishes the setup-time extension API and a complete rename, visibility, color, undo, and redo path. Saved revision history and masonry calculations can each get their own small implementation once this structure has been reviewed. Keep decisions that change a boundary in this document alongside the code.
+This slice draws bound Core meshes, standalone point markers, and analytic circles. It establishes the setup-time extension API and a complete path from generated settings through rendering, undo, and save/reopen. Saved revision history and masonry calculations can each get their own small implementation once this structure has been reviewed. Keep decisions that change a boundary in this document alongside the code.
 
 ## Where later features belong
 

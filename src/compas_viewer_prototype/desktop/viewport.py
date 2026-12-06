@@ -14,13 +14,15 @@ from ..rendering import SceneDrawing
 from ..rendering.opengl_renderer import OpenGLRenderer
 from ..rendering.viewport_helpers import grid_vertices
 from ..theme import LIGHT_THEME, Theme, ViewportColors
+from .orientation_overlay import OrientationOverlay
 
 if TYPE_CHECKING:
     import numpy as np
     from numpy.typing import NDArray
-    from PySide6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
+    from PySide6.QtGui import QKeyEvent, QMouseEvent, QResizeEvent, QWheelEvent
 
     from ..config import ViewportConfig
+    from ..interaction import CameraSettings
 
 
 def surface_format(samples: int = 4) -> QSurfaceFormat:
@@ -58,6 +60,7 @@ class Viewport(QOpenGLWidget):
         self.setFormat(surface_format(config.samples))
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._camera = Camera(config.initial_view, config.field_of_view)
+        self._orientation = OrientationOverlay(self._camera, self)
         self._colors = ViewportColors(background=config.background)
         self._base_theme = LIGHT_THEME
         self._theme = self._colors.apply(self._base_theme)
@@ -78,6 +81,11 @@ class Viewport(QOpenGLWidget):
     def field_of_view(self) -> float:
         """The perspective field of view in degrees."""
         return self._camera.field_of_view
+
+    @property
+    def camera_settings(self) -> "CameraSettings":
+        """The current camera state, including mouse and keyboard navigation."""
+        return self._camera.settings
 
     @property
     def grid_settings(self) -> GridSettings:
@@ -103,7 +111,7 @@ class Viewport(QOpenGLWidget):
 
     def fit_scene(self) -> None:
         """Frame the current scene drawing."""
-        self.fit(self._drawing.vertices[:, :3])
+        self.fit(self._drawing.positions())
 
     def fit(self, points: "NDArray[np.float32]") -> None:
         """Frame the supplied world-space points."""
@@ -113,11 +121,18 @@ class Viewport(QOpenGLWidget):
     def set_view(self, view: View) -> None:
         """Change the camera orientation."""
         self._camera.set_view(view)
+        self._orientation.update()
         self.update()
 
     def set_field_of_view(self, degrees: float) -> None:
         """Set the perspective field of view and repaint."""
         self._camera.set_field_of_view(degrees)
+        self.update()
+
+    def set_camera_settings(self, settings: "CameraSettings") -> None:
+        """Apply camera settings and repaint the scene and world axes."""
+        self._camera.set_settings(settings)
+        self._orientation.update()
         self.update()
 
     def set_theme(self, theme: Theme) -> None:
@@ -130,6 +145,7 @@ class Viewport(QOpenGLWidget):
         self._colors = colors
         previous = self._theme
         self._theme = colors.apply(self._base_theme)
+        self._orientation.set_theme(self._theme)
         if (previous.grid, previous.x_axis, previous.y_axis) != (
             self._theme.grid,
             self._theme.x_axis,
@@ -162,13 +178,17 @@ class Viewport(QOpenGLWidget):
     def initializeGL(self) -> None:
         self.context().aboutToBeDestroyed.connect(self.release_renderer)
 
+    def resizeEvent(self, event: "QResizeEvent") -> None:
+        super().resizeEvent(event)
+        self._orientation.move(12, max(0, self.height() - self._orientation.height() - 12))
+
     def paintGL(self) -> None:
         if self._renderer is None:
             self._renderer = OpenGLRenderer()
             self._upload_pending = True
         renderer = self._renderer
         if self._upload_pending:
-            renderer.upload(self._drawing.vertices, self._guides)
+            renderer.upload(self._drawing.vertices, self._guides, self._drawing.components)
             self._upload_pending = False
         ratio = self.devicePixelRatioF()
         width, height = self.width(), self.height()
@@ -178,7 +198,9 @@ class Viewport(QOpenGLWidget):
             round(width * ratio),
             round(height * ratio),
             self._theme.background,
-            highlight=(spans, self._theme.selection) if spans else None,
+            highlight=(spans, self._theme.selection) if self._selected else None,
+            selected=self._selected,
+            pixel_ratio=ratio,
         )
 
     def release_renderer(self) -> None:
@@ -208,6 +230,7 @@ class Viewport(QOpenGLWidget):
             self._camera.pan(delta.x(), delta.y(), self.width(), self.height())
         else:
             self._camera.orbit(delta.x(), delta.y())
+            self._orientation.update()
         self.update()
         event.accept()
 
@@ -251,7 +274,7 @@ class Viewport(QOpenGLWidget):
         return grid_vertices(self._grid.spacing, self._grid.steps, self._theme) if self._grid.visible else None
 
     def _update_clip_bounds(self) -> None:
-        positions = self._drawing.vertices[:, :3]
+        positions = self._drawing.positions()
         if self._guides is None:
             self._camera.set_clip_bounds(positions)
         else:

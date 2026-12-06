@@ -3,10 +3,11 @@
 import numpy as np
 import pytest
 from compas.colors import Color
-from compas.geometry import Box, Point
-from compas.scene import MeshObject, Scene
+from compas.datastructures import Mesh
+from compas.geometry import Box, Circle, Line, Point, Translation
+from compas.scene import CircleObject, MeshObject, PointObject, Scene, SceneStateField
 from OpenGL import GL
-from PySide6.QtCore import QPoint, QSize, Qt
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QPalette, QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtTest import QTest
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
     QDockWidget,
     QDoubleSpinBox,
     QFileDialog,
+    QGroupBox,
     QInputDialog,
     QLabel,
     QLineEdit,
@@ -28,7 +30,10 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSpinBox,
     QSplitter,
+    QStyle,
+    QStyleOptionButton,
     QToolBar,
+    QToolButton,
     QTreeWidget,
 )
 
@@ -41,6 +46,7 @@ from compas_viewer_prototype import (
     ViewportConfig,
     WindowConfig,
 )
+from compas_viewer_prototype.desktop.orientation_overlay import OrientationOverlay
 from compas_viewer_prototype.desktop.viewport import surface_format
 from compas_viewer_prototype.editor import RenameObject
 from compas_viewer_prototype.extensions import Action, Menu, Panel, WindowLayout
@@ -80,8 +86,12 @@ def test_default_scene_panel_tracks_editor_and_edit_menu():
 
     toolbar = window.findChild(QToolBar)
     menu_bar = window.findChild(QMenuBar)
-    _, edit, view, _ = menu_bar.actions()
-    assert toolbar.actions() == view.menu().actions()[: len(toolbar.actions())]
+    _, edit, _, _ = menu_bar.actions()
+    assert toolbar.actions() == [
+        *[_menu_action(viewer, "View", "Camera", view.value) for view in View],
+        _menu_action(viewer, "View", "Framing", "Fit Scene"),
+        _menu_action(viewer, "View", "Grid and Axes", "Toggle Grid"),
+    ]
     assert all(not action.icon().isNull() and action.isIconVisibleInMenu() for action in toolbar.actions())
     assert toolbar.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
     undo, redo, *_ = edit.menu().actions()
@@ -132,7 +142,7 @@ def test_scene_tree_keeps_hierarchy_selection_and_expansion():
         viewer.window.close()
 
 
-def test_object_settings_edit_multiple_selected_objects_once_per_change():
+def test_object_settings_edit_multiple_selected_objects_once_per_change(monkeypatch):
     scene = wall()
     first, second = scene.objects[:2]
     previous_colors = (first.color.hex, second.color.hex)
@@ -142,10 +152,21 @@ def test_object_settings_edit_multiple_selected_objects_once_per_change():
         viewer.select_objects((first.guid, second.guid))
         panel = viewer.window.findChild(QTreeWidget)
         assert [item.text(0) for item in panel.selectedItems()] == [first.name, second.name]
-        color = viewer.window.findChild(QLineEdit, "object.color")
+        color = viewer.window.findChild(QToolButton, "object.color")
         visible = viewer.window.findChild(QCheckBox, "object.show")
         name = viewer.window.findChild(QLineEdit, "object.name")
-        assert color.placeholderText() == name.placeholderText() == "Mixed"
+        groups = {group.title(): group for group in viewer.window.findChildren(QGroupBox)}
+        assert groups["Info"].isAncestorOf(name)
+        assert groups["Visibility"].isAncestorOf(visible)
+        assert groups["Visibility"].findChild(QLineEdit, "object.edge_keys") is not None
+        assert groups["Color"].isAncestorOf(color)
+        assert groups["Color"].findChild(QToolButton, "object.facecolor") is not None
+        assert groups["Color"].findChild(QLineEdit, "object.color") is None
+        assert groups["Display"].findChild(QLineEdit, "object.vertexsize") is not None
+        assert not color.text() and color.width() == color.height()
+        assert color.accessibleDescription() == "Mixed colors" and name.placeholderText() == "Mixed"
+        mixed = color.icon().pixmap(16, 16).toImage()
+        assert (mixed.pixelColor(3, 8).name(), mixed.pixelColor(12, 8).name()) == previous_colors
         assert visible.checkState() == Qt.CheckState.PartiallyChecked
 
         visible.click()
@@ -154,15 +175,98 @@ def test_object_settings_edit_multiple_selected_objects_once_per_change():
         assert first.show is True and second.show is False
         assert visible.checkState() == Qt.CheckState.PartiallyChecked
 
-        QTest.keyClicks(color, "#00ff00")
-        QTest.keyClick(color, Qt.Key.Key_Return)
+        monkeypatch.setattr(QColorDialog, "getColor", lambda *args: QColor())
+        color.click()
+        assert (first.color.hex, second.color.hex) == previous_colors
+        assert not viewer.editor.undo()
+
+        monkeypatch.setattr(QColorDialog, "getColor", lambda *args: QColor("#00ff00"))
+        color.click()
         assert first.color.hex == second.color.hex == "#00ff00"
+        assert color.icon().pixmap(16, 16).toImage().pixelColor(8, 8).name() == "#00ff00"
         viewer.run_action("viewer.undo")
         assert (first.color.hex, second.color.hex) == previous_colors
-        assert color.placeholderText() == "Mixed"
+        assert color.accessibleDescription() == "Mixed colors"
         viewer.run_action("viewer.redo")
         assert first.color.hex == second.color.hex == "#00ff00"
         assert viewer.selected_object_guids == (first.guid, second.guid)
+    finally:
+        viewer.window.close()
+
+
+def test_object_settings_discover_core_fields_and_preserve_mesh_colors(tmp_path, monkeypatch):
+    def update_spacing(target, value):
+        if value <= 0:
+            raise ValueError("Spacing must be positive.")
+        target.spacing = value
+
+    class WallObject(MeshObject):
+        __scene_state_namespace__ = "example.WallObject"
+        __scene_state_fields__ = (SceneStateField("spacing", float, editable=True, update=update_spacing),)
+        spacing = 1.0
+
+    scene = wall()
+    block = scene.objects[0]
+    extension = scene.add_object(WallObject(item=block.item))
+    block.facecolor[0] = Color.blue()
+    original = block.facecolor.default
+    viewer = Viewer(SceneDocument(scene))
+    try:
+        viewer.select_object(extension.guid)
+        spacing = viewer.window.findChild(QLineEdit, "object.spacing")
+        assert spacing.text() == "1.0"
+        spacing.selectAll()
+        QTest.keyClicks(spacing, "0")
+        QTest.keyClick(spacing, Qt.Key.Key_Return)
+        assert extension.spacing == 1.0
+        assert not viewer.editor.undo()
+
+        spacing.selectAll()
+        QTest.keyClicks(spacing, "2.5")
+        QTest.keyClick(spacing, Qt.Key.Key_Return)
+        assert extension.spacing == 2.5
+        assert viewer.editor.undo()
+        assert extension.spacing == 1.0
+
+        viewer.select_object(block.guid)
+        assert viewer.window.findChild(QLineEdit, "object.spacing") is None
+        facecolor = viewer.window.findChild(QToolButton, "object.facecolor")
+
+        def choose_green(initial, *_):
+            assert initial.name() == original.hex
+            return QColor("#00ff00")
+
+        monkeypatch.setattr(QColorDialog, "getColor", choose_green)
+        facecolor.click()
+        assert block.facecolor.default == Color.green()
+        assert block.facecolor[0] == Color.blue()
+        assert viewer.editor.undo()
+        assert block.facecolor.default == original
+        assert block.facecolor[0] == Color.blue()
+        assert viewer.editor.redo()
+
+        key_field = viewer.window.findChild(QLineEdit, "object.edge_keys")
+        edge = next(block.mesh.edges())
+        assert key_field.text() == "All"
+        key_field.selectAll()
+        QTest.keyClicks(key_field, f"[[{edge[0]}, {edge[1]}]]")
+        QTest.keyClick(key_field, Qt.Key.Key_Return)
+        toggle = viewer.window.findChild(QCheckBox, "object.show_edges")
+        assert block.edge_keys == [edge]
+        assert not block.show_edges
+        toggle.click()
+        assert block.show_edges and block.selected_edges() == [edge]
+        toggle.click()
+        assert not block.show_edges
+        assert block.edge_keys == [edge]
+
+        scene.remove(extension)
+        path = tmp_path / "settings.compasscene"
+        viewer.save_document(path)
+        restored = SceneFileStore().load(path).scene.object(block.guid)
+        assert restored.facecolor.default == Color.green()
+        assert restored.facecolor[0] == Color.blue()
+        assert not restored.show_edges and restored.edge_keys == [edge]
     finally:
         viewer.window.close()
 
@@ -247,7 +351,7 @@ def test_open_action_replaces_document_and_updates_scene_panel(tmp_path, monkeyp
 
     previous = viewer.editor
     unsupported = Scene(context="ViewerPrototype")
-    unsupported.add(Point(0, 0, 0))
+    unsupported.add(Line([0, 0, 0], [1, 0, 0]))
     SceneFileStore().save(SceneDocument(unsupported), path)
     with pytest.raises(TypeError, match="No renderer"):
         viewer.open_document(path)
@@ -321,8 +425,59 @@ def test_native_viewport_draws_and_changes_view(profile, application):
         window.close()
 
 
+def test_native_world_orientation_is_anchored_and_tracks_camera(application):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    config = ViewerConfig(appearance="dark", viewport=ViewportConfig(initial_view=View.TOP, show_grid=False))
+    viewer = Viewer(SceneDocument(Scene()), config=config)
+    window = viewer.window
+    viewport = window.findChild(QOpenGLWidget)
+    overlay = viewport.findChild(OrientationOverlay)
+    x_color = QColor.fromRgbF(*DARK_THEME.x_axis).getRgb()[:3]
+
+    def corner():
+        screenshot = window.screen().grabWindow(window.winId())
+        ratio = screenshot.devicePixelRatio()
+        origin = overlay.mapTo(window, QPoint(0, 0))
+        rect = QRect(
+            round(origin.x() * ratio),
+            round(origin.y() * ratio),
+            round(overlay.width() * ratio),
+            round(overlay.height() * ratio),
+        )
+        return _pixels(screenshot.toImage().copy(rect))
+
+    window.show()
+    window.raise_()
+    window.activateWindow()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        assert overlay.x() == 12 and viewport.height() - overlay.y() - overlay.height() == 12
+        assert overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        for _ in range(10):
+            QTest.qWait(100)
+            top = corner()
+            if np.any(np.all(top[:, :3] == x_color, axis=1)):
+                break
+        else:
+            pytest.fail("The composed viewport does not show the world orientation overlay.")
+
+        QTest.keyClick(viewport, Qt.Key.Key_3)
+        for _ in range(10):
+            QTest.qWait(100)
+            front = corner()
+            if np.count_nonzero(front != top) > 100:
+                break
+        else:
+            pytest.fail("The world orientation did not turn with the camera.")
+        assert viewer.view is View.FRONT
+    finally:
+        window.close()
+
+
 @pytest.mark.parametrize(("appearance", "theme"), [("light", LIGHT_THEME), ("dark", DARK_THEME)], ids=["light", "dark"])
-def test_native_selection_grid_theme_and_multisampling(application, appearance, theme):
+def test_native_selection_grid_theme_and_multisampling(application, appearance, theme, monkeypatch):
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
         pytest.skip("This check needs a native Qt desktop and OpenGL.")
 
@@ -368,12 +523,12 @@ def test_native_selection_grid_theme_and_multisampling(application, appearance, 
         assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == blue
         viewer.select_object(block.guid)
 
-        color = window.findChild(QLineEdit, "object.color")
-        color.selectAll()
-        QTest.keyClicks(color, "#00ff00")
-        QTest.keyClick(color, Qt.Key.Key_Return)
+        color = window.findChild(QToolButton, "object.facecolor")
+        window.findChild(QScrollArea).ensureWidgetVisible(color)
+        monkeypatch.setattr(QColorDialog, "getColor", lambda *args: QColor("#00ff00"))
+        QTest.mouseClick(color, Qt.MouseButton.LeftButton)
         green = viewport.grabFramebuffer().pixelColor(center_x, center_y)
-        assert block.color.hex == "#00ff00"
+        assert block.facecolor.default.hex == "#00ff00"
         assert green.green() > blue.green()
         viewer.run_action("viewer.undo")
         assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == blue
@@ -402,6 +557,162 @@ def test_native_selection_grid_theme_and_multisampling(application, appearance, 
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().topLeft() + QPoint(2, 2))
         assert viewer.selected_object_guid is None
         assert panel.currentItem() is None
+    finally:
+        window.close()
+
+
+def test_native_point_draws_edits_and_reopens(application, tmp_path):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    point = Point(100, 50, 5)
+    marker = scene.add(point, name="Survey point", color=Color.red())
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(show_grid=False)))
+    window = viewer.window
+    viewport = window.findChild(QOpenGLWidget)
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        initial = viewport.grabFramebuffer()
+        assert initial.pixelColor(initial.rect().center()).red() == 255
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().center())
+        assert viewer.selected_object_guid == marker.guid
+
+        size = window.findChild(QLineEdit, "object.pointsize")
+        assert size.text() == "6.0"
+        size.selectAll()
+        QTest.keyClicks(size, "12")
+        QTest.keyClick(size, Qt.Key.Key_Return)
+        assert marker.pointsize == 12
+        assert viewer.editor.undo()
+        assert marker.pointsize == 6
+        assert viewer.editor.redo()
+
+        path = tmp_path / "point.compasscene"
+        viewer.save_document(path)
+        viewer.open_document(path)
+        restored = viewer.scene.object(marker.guid)
+        assert isinstance(restored, PointObject)
+        assert restored.point.guid == point.guid and restored.point == point
+        assert restored.color == Color.red() and restored.pointsize == 12
+
+        image = viewport.grabFramebuffer()
+        red = np.array([255, 0, 0])
+        before = np.count_nonzero(np.all(_pixels(initial)[:, :3] == red, axis=1))
+        after = np.count_nonzero(np.all(_pixels(image)[:, :3] == red, axis=1))
+        assert before > 0 and after > before
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().center())
+        assert viewer.selected_object_guid == marker.guid
+    finally:
+        window.close()
+
+
+def test_native_circle_channels_edit_pick_and_reopen_in_mixed_scene(application, tmp_path, monkeypatch):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    mesh = scene.add(Box(1).to_tessellation().to_mesh(), transformation=Translation.from_vector([-2.5, 0, 0]))
+    point = scene.add(Point(2.5, 0, 0), color=Color.blue())
+    circle = Circle(1.0)
+    target = scene.add(circle, color=Color.red(), center_size=12)
+    viewer = Viewer(
+        SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False))
+    )
+    window = viewer.window
+    viewport = window.findChild(QOpenGLWidget)
+
+    def color_pixels(rgb):
+        image = viewport.grabFramebuffer()
+        pixels = _pixels(image).reshape(image.height(), image.width(), 4)
+        return np.argwhere(np.all(pixels[:, :, :3] == rgb, axis=2))
+
+    def pick_color(rgb, *, outline=False):
+        pixels = color_pixels(rgb)
+        assert len(pixels) > 30
+        if outline:
+            y, x = pixels.mean(axis=0)
+            pixels = pixels[(np.abs(pixels[:, 0] - y) < 2) & (pixels[:, 1] > x)]
+            assert len(pixels) > 0
+        y, x = (pixels.mean(axis=0) + 0.5) / viewport.devicePixelRatioF()
+        offset = 3 if outline else 0
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=QPoint(round(x) + offset, round(y)))
+        assert viewer.selected_object_guid == target.guid
+
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        pick_color([255, 0, 0], outline=True)
+        assert not len(color_pixels([0, 255, 0]))
+
+        center_color = window.findChild(QToolButton, "object.center_color")
+        window.findChild(QScrollArea).ensureWidgetVisible(center_color)
+        monkeypatch.setattr(QColorDialog, "getColor", lambda *args: QColor("#00ff00"))
+        QTest.mouseClick(center_color, Qt.MouseButton.LeftButton)
+        center = window.findChild(QCheckBox, "object.show_center")
+        stroke = window.findChild(QCheckBox, "object.show_stroke")
+        for control in (center, stroke):
+            window.findChild(QScrollArea).ensureWidgetVisible(control)
+            option = QStyleOptionButton()
+            option.initFrom(control)
+            indicator = control.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option, control)
+            QTest.mouseClick(control, Qt.MouseButton.LeftButton, pos=indicator.center())
+        assert target.show_center and not target.show_stroke
+        assert viewer.editor.undo() and target.show_stroke and target.show_center
+        assert viewer.editor.redo() and not target.show_stroke and target.show_center
+        viewer.select_object(None)
+        assert not len(color_pixels([255, 0, 0]))
+        pick_color([0, 255, 0])
+
+        path = tmp_path / "circle.compasscene"
+        viewer.save_document(path)
+        viewer.open_document(path)
+        restored = viewer.scene.object(target.guid)
+        assert isinstance(restored, CircleObject) and restored.circle == circle
+        assert restored.circle.guid == circle.guid and restored.stroke_width == 1
+        assert restored.show_center and not restored.show_stroke and restored.center_size == 12
+        assert restored.center_color == Color.green() and restored.color == Color.red()
+        assert viewer._presenter.drawing.object_guids == {mesh.guid, point.guid, target.guid}
+        pick_color([0, 255, 0])
+    finally:
+        window.close()
+
+
+def test_native_mesh_subset_draws_and_picks_edges_and_vertices(application):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    mesh = Mesh.from_vertices_and_faces([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], [[0, 1, 2, 3]])
+    scene = Scene(context="ViewerPrototype")
+    target = scene.add(
+        mesh,
+        show_faces=False,
+        show_edges=True,
+        edge_keys=[(0, 1)],
+        show_vertices=True,
+        vertex_keys=[2],
+        vertexcolor=Color.red(),
+        edgecolor=Color.green(),
+        vertexsize=11,
+        edgewidth=8,
+    )
+    config = ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False))
+    viewer = Viewer(SceneDocument(scene), config=config)
+    window = viewer.window
+    viewport = window.findChild(QOpenGLWidget)
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        image = viewport.grabFramebuffer()
+        pixels = _pixels(image).reshape(image.height(), image.width(), 4)
+        for color in ([255, 0, 0], [0, 255, 0]):
+            matches = np.argwhere(np.all(pixels[:, :, :3] == color, axis=2))
+            assert len(matches) > 40
+            y, x = matches.mean(axis=0) / viewport.devicePixelRatioF()
+            QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
+            assert viewer.selected_object_guid == target.guid
+            viewer.select_object(None)
     finally:
         window.close()
 
@@ -469,9 +780,13 @@ def test_native_scene_sidebar_width_split_and_scroll(application):
         window.close()
 
 
-def _menu_action(viewer, menu_name, action_name):
-    menu = next(action.menu() for action in viewer.window.menuBar().actions() if action.text() == menu_name)
-    return next(action for action in menu.actions() if action.text() == action_name)
+def _menu_action(viewer, *path):
+    menu = viewer.window.menuBar()
+    parents = []
+    for name in path[:-1]:
+        parents.append(next(action for action in menu.actions() if action.text() == name))
+        menu = parents[-1].menu()
+    return next(action for action in menu.actions() if action.text() == path[-1])
 
 
 def test_theme_switch_updates_toolbar_and_native_menu_icons():
@@ -490,6 +805,42 @@ def test_theme_switch_updates_toolbar_and_native_menu_icons():
                 assert np.any(np.all(pixels == color, axis=1))
     finally:
         viewer.window.close()
+
+
+def test_native_toolbar_uses_matching_background_and_icon_colors(application):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a composed native desktop window.")
+
+    viewer = Viewer(SceneDocument(wall()))
+    window = viewer.window
+    toolbar = window.findChild(QToolBar, "viewerTools")
+    button = toolbar.widgetForAction(toolbar.actions()[0])
+    window.show()
+    window.raise_()
+    window.activateWindow()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        assert button.isVisible()
+        origin = button.mapTo(window, QPoint(0, 0))
+        for appearance, theme in (("light", LIGHT_THEME), ("dark", DARK_THEME)):
+            viewer.set_appearance(appearance)
+            colors = [np.array(QColor(name).getRgb()[:3]) for name in (theme.window, theme.text)]
+            for _ in range(10):
+                QTest.qWait(100)
+                screenshot = window.screen().grabWindow(window.winId())
+                ratio = screenshot.devicePixelRatio()
+                if screenshot.isNull():
+                    continue
+                crop = QRect(
+                    *(round(value * ratio) for value in (origin.x(), origin.y(), button.width(), button.height()))
+                )
+                rgb = _pixels(screenshot.toImage().copy(crop))[:, :3].astype(int)
+                if all(np.count_nonzero(np.all(np.abs(rgb - color) <= 2, axis=1)) > 30 for color in colors):
+                    break
+            else:
+                pytest.fail(f"The {appearance} toolbar lacks contrast in the composed window.")
+    finally:
+        window.close()
 
 
 def test_document_actions_save_and_confirm_replacement(tmp_path, monkeypatch):
@@ -541,8 +892,8 @@ def test_sidebar_actions_follow_the_extension_layout():
     default = Viewer(doc)
     custom = Viewer(doc, extensions=[TwoSidebars()])
     try:
-        assert not _menu_action(default, "View", "Toggle Left Sidebar").isEnabled()
-        assert _menu_action(default, "View", "Toggle Right Sidebar").isEnabled()
+        assert not _menu_action(default, "View", "Sidebars", "Toggle Left Sidebar").isEnabled()
+        assert _menu_action(default, "View", "Sidebars", "Toggle Right Sidebar").isEnabled()
         for side in ("left", "right"):
             dock = custom.window.findChild(QDockWidget, f"app.{side}")
             action = _menu_action(custom, "View", f"Toggle {side.title()} Sidebar")
@@ -558,12 +909,27 @@ def test_sidebar_actions_follow_the_extension_layout():
 
 def test_settings_actions_commit_dialog_values_and_cancel(monkeypatch):
     viewer = Viewer(SceneDocument(wall()), config=ViewerConfig(appearance="light"))
+    original_camera = viewer.camera_settings
+    camera_action = _menu_action(viewer, "View", "Camera", "Camera Settings…")
+    camera_view = View.PERSPECTIVE
 
     def configure(dialog):
         match dialog.windowTitle():
             case "Camera Settings":
-                dialog.findChild(QComboBox).setCurrentText("Front")
-                dialog.findChild(QDoubleSpinBox).setValue(55)
+                for name, value in (
+                    ("target_x", -2.5),
+                    ("target_y", 3.25),
+                    ("target_z", 4.5),
+                    ("distance", 12.5),
+                    ("yaw", 31.25),
+                    ("pitch", -18.5),
+                    ("field_of_view", 55),
+                ):
+                    dialog.findChild(QDoubleSpinBox, f"camera.{name}").setValue(value)
+                dialog.findChild(QComboBox).setCurrentText(camera_view.value)
+                for name in ("yaw", "pitch", "field_of_view"):
+                    control = dialog.findChild(QDoubleSpinBox, f"camera.{name}")
+                    assert control.isEnabled() == (camera_view == View.PERSPECTIVE)
             case "Grid Settings":
                 dialog.findChild(QDoubleSpinBox).setValue(0.25)
                 dialog.findChild(QSpinBox).setValue(20)
@@ -579,21 +945,29 @@ def test_settings_actions_commit_dialog_values_and_cancel(monkeypatch):
     try:
         result = QDialog.DialogCode.Rejected
         monkeypatch.setattr(QDialog, "exec", configure)
-        _menu_action(viewer, "View", "Camera Settings…").trigger()
-        assert viewer.view is View.PERSPECTIVE and viewer.field_of_view == 40
+        camera_action.trigger()
+        assert viewer.camera_settings == original_camera
         result = QDialog.DialogCode.Accepted
-        _menu_action(viewer, "View", "Camera Settings…").trigger()
-        _menu_action(viewer, "View", "Grid Settings…").trigger()
-        assert viewer.view is View.FRONT and viewer.field_of_view == 55
+        camera_action.trigger()
+        perspective = viewer.camera_settings
+        assert perspective.view is View.PERSPECTIVE and perspective.field_of_view == 55
+        assert perspective.target == (-2.5, 3.25, 4.5) and perspective.distance == 12.5
+        assert (perspective.yaw, perspective.pitch) == pytest.approx((31.25, -18.5))
+
+        camera_view = View.FRONT
+        camera_action.trigger()
+        assert viewer.camera_settings == perspective.with_view(View.FRONT)
+
+        _menu_action(viewer, "View", "Grid and Axes", "Grid Settings…").trigger()
         assert viewer.grid_settings == GridSettings(visible=False, spacing=0.25, steps=20)
 
         monkeypatch.setattr(QInputDialog, "getItem", lambda *args: ("Dark", True))
-        _menu_action(viewer, "View", "Theme…").trigger()
+        _menu_action(viewer, "View", "Appearance", "Theme…").trigger()
         assert viewer.appearance == "dark"
         assert viewer.window.palette().color(QPalette.ColorRole.Window).name() == DARK_THEME.window.lower()
 
         monkeypatch.setattr(QColorDialog, "getColor", lambda *args: QColor("magenta"))
-        _menu_action(viewer, "View", "Viewport Colors…").trigger()
+        _menu_action(viewer, "View", "Appearance", "Viewport Colors…").trigger()
         assert viewer.viewport_colors.background == (1, 0, 1)
         assert viewer.viewport_base_theme.background == DARK_THEME.background
     finally:
@@ -632,9 +1006,9 @@ def test_selection_actions_and_undo_restore_order_bindings_and_visibility(monkey
         assert viewer.selected_object_guids == (a.guid, b.guid, c.guid, d.guid)
 
         viewer.select_objects((parent.guid, b.guid))
-        _menu_action(viewer, "Edit", "Hide Selected").trigger()
+        _menu_action(viewer, "Edit", "Visibility", "Hide Selected").trigger()
         assert not parent.show and not b.show
-        _menu_action(viewer, "Edit", "Show All").trigger()
+        _menu_action(viewer, "Edit", "Visibility", "Show All").trigger()
         assert parent.show and b.show
         viewer.editor.undo()
         assert not parent.show and not b.show
@@ -656,12 +1030,83 @@ def test_selection_actions_and_undo_restore_order_bindings_and_visibility(monkey
         viewer.window.close()
 
 
-def test_native_focus_selected_frames_visible_group(application):
+def test_isolation_filters_the_view_and_preserves_saved_visibility(tmp_path):
+    scene = Scene()
+    mesh = Box(1).to_tessellation().to_mesh()
+    ancestor = scene.add(mesh)
+    child = ancestor.add(Point(10, 0, 0))
+    group = scene.add_group("Selected group")
+    member = group.add(Point(20, 0, 0))
+    hidden = group.add(Point(100, 0, 0), show=False)
+    path = tmp_path / "isolation.compasscene"
+    viewer = Viewer(SceneDocument(scene))
+    try:
+        viewer.save_document(path)
+        isolate = _menu_action(viewer, "View", "Framing", "Isolate Selected")
+        end = _menu_action(viewer, "View", "Framing", "End Isolation")
+        assert not isolate.isEnabled() and not end.isEnabled()
+        viewer.select_objects((child.guid, group.guid))
+        assert isolate.isEnabled()
+        isolate.trigger()
+
+        assert viewer.is_isolated and end.isEnabled()
+        assert viewer._presenter.drawing.object_guids == {child.guid, member.guid}
+        np.testing.assert_array_equal(viewer._viewport._camera.target, [15, 0, 0])
+        assert ancestor.show and child.show and group.show and member.show and not hidden.show
+        assert not viewer.has_unsaved_changes and not viewer.editor.undo()
+
+        viewer.select_object(hidden.guid)
+        isolate.trigger()
+        assert viewer._presenter.drawing.object_guids == {child.guid, member.guid}
+        viewer.select_object(child.guid)
+        _menu_action(viewer, "Edit", "Visibility", "Hide Selected").trigger()
+        assert viewer._presenter.drawing.object_guids == {member.guid}
+        assert viewer.editor.undo() and not viewer.has_unsaved_changes
+        assert viewer._presenter.drawing.object_guids == {child.guid, member.guid}
+
+        viewer.select_object(ancestor.guid)
+        isolate.trigger()
+        assert viewer._presenter.drawing.object_guids == {ancestor.guid}
+        end.trigger()
+        assert not viewer.is_isolated and not end.isEnabled()
+        assert viewer._presenter.drawing.object_guids == {ancestor.guid, child.guid, member.guid}
+
+        viewer.select_object(child.guid)
+        isolate.trigger()
+        viewer.save_document()
+        viewer.open_document(path)
+        assert not viewer.is_isolated and not end.isEnabled()
+        assert viewer._presenter.drawing.object_guids == {ancestor.guid, child.guid, member.guid}
+        assert not viewer.scene.object(hidden.guid).show
+    finally:
+        viewer.window.close()
+
+
+def test_show_all_ends_isolation_and_fits_the_point_with_the_box():
+    scene = Scene()
+    box = scene.add(Box(1).to_polygonal_surface().to_mesh())
+    point = scene.add(Point(3, 0, 0))
+    viewer = Viewer(SceneDocument(scene))
+    try:
+        viewer.select_object(box.guid)
+        _menu_action(viewer, "View", "Framing", "Isolate Selected").trigger()
+        assert viewer._presenter.drawing.object_guids == {box.guid}
+        _menu_action(viewer, "Edit", "Visibility", "Show All").trigger()
+        assert not viewer.is_isolated
+        assert viewer._presenter.drawing.object_guids == {box.guid, point.guid}
+        np.testing.assert_allclose(viewer._viewport._camera.target, [1.25, 0, 0])
+        assert not viewer.editor.undo()
+    finally:
+        viewer.window.close()
+
+
+@pytest.mark.parametrize("action", ["Focus Selected", "Isolate Selected"])
+def test_native_framing_actions_center_visible_group(application, action):
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
         pytest.skip("This check needs a native Qt desktop and OpenGL.")
 
     scene = Scene(context="ViewerPrototype")
-    scene.add(Box(1, 1, 1).to_tessellation().to_mesh())
+    other = scene.add(Box(1, 1, 1).to_tessellation().to_mesh())
     group = scene.add_group("Survey")
     mesh = Box(1, 1, 1).to_tessellation().to_mesh()
     mesh.translate([50, 0, 0])
@@ -674,7 +1119,9 @@ def test_native_focus_selected_frames_visible_group(application):
     try:
         assert QTest.qWaitForWindowExposed(window, 4000)
         viewer.select_object(group.guid)
-        _menu_action(viewer, "View", "Focus Selected").trigger()
+        _menu_action(viewer, "View", "Framing", action).trigger()
+        expected = {target.guid} if action == "Isolate Selected" else {target.guid, other.guid}
+        assert viewer._presenter.drawing.object_guids == expected
         image = viewport.grabFramebuffer()
         center = image.pixelColor(image.width() // 2, image.height() // 2)
         assert center.blue() > center.red()

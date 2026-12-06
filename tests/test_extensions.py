@@ -2,7 +2,7 @@
 
 import pytest
 
-from compas_viewer_prototype.extensions import Action, ExtensionRegistry, WindowLayout
+from compas_viewer_prototype.extensions import Action, ExtensionRegistry, Menu, WindowLayout
 from compas_viewer_prototype.standard import DefaultViewerUI
 
 
@@ -15,24 +15,21 @@ def test_bare_and_standard_layouts_use_the_same_registry():
     layout = standard.resolve_layout()
     assert layout.right_panel == "viewer.scene"
     file_menu, edit_menu, view_menu, select_menu = layout.menus
-    assert layout.toolbar == view_menu.actions[: len(layout.toolbar)]
+    assert set(layout.toolbar) <= set(view_menu.action_ids())
     assert file_menu.actions == ("viewer.new", "viewer.open", "viewer.save", "viewer.save_as")
-    assert edit_menu.actions == (
-        "viewer.undo",
-        "viewer.redo",
-        "viewer.delete_selected",
-        "viewer.hide_selected",
-        "viewer.show_all",
-    )
-    assert "viewer.camera_settings" in view_menu.actions
-    assert "viewer.colors" in view_menu.actions
+    assert edit_menu.actions[-1] == Menu("Visibility", ("viewer.hide_selected", "viewer.show_all"))
+    groups = {item.title: item.actions for item in view_menu.actions if isinstance(item, Menu)}
+    assert list(groups) == ["Camera", "Framing", "Grid and Axes", "Appearance", "Sidebars"]
+    assert "viewer.camera_settings" in groups["Camera"]
+    assert "viewer.isolate_selected" in groups["Framing"]
+    assert "viewer.colors" in groups["Appearance"]
     assert "viewer.invert_selection" in select_menu.actions
-    assert set(standard.actions) == {action for menu in layout.menus for action in menu.actions}
+    assert set(standard.actions) == {action for menu in layout.menus for action in menu.action_ids()}
 
 
 def test_layout_may_precede_its_contributions():
     registry = ExtensionRegistry()
-    layout = WindowLayout(toolbar=("example.fit",))
+    layout = WindowLayout(menus=(Menu("View", (Menu("Framing", ("example.fit",)),)),))
     registry.set_layout(layout)
     with pytest.raises(ValueError, match="unknown action: example.fit"):
         registry.resolve_layout()

@@ -5,12 +5,12 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSize, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QCloseEvent
-from PySide6.QtWidgets import QApplication, QDockWidget, QMainWindow
+from PySide6.QtWidgets import QApplication, QDockWidget, QMainWindow, QMenu, QToolBar
 
-from ..extensions import ExtensionRegistry, Sidebar, WindowLayout
+from ..extensions import ExtensionRegistry, Menu, Sidebar, WindowLayout
 from ..theme import Appearance
 from .icons import action_icon
-from .theme import dock_separator_style, resolve_theme, window_palette
+from .theme import dock_separator_style, resolve_theme, toolbar_style, window_palette
 
 if TYPE_CHECKING:
     from importlib.resources.abc import Traversable
@@ -37,12 +37,14 @@ class ViewerWindow(QMainWindow):
 
     scene_refreshed = Signal()
     selection_changed = Signal()
+    isolation_changed = Signal()
 
     def __init__(self, viewport: "Viewport", title: str, config: "WindowConfig", appearance: Appearance) -> None:
         super().__init__()
         self._viewport = viewport
         self._appearance: Appearance = appearance
         self._sidebars: dict[Sidebar, QDockWidget] = {}
+        self._toolbar: QToolBar | None = None
         self._action_icons: list[tuple[QAction, Traversable]] = []
         self.setCentralWidget(viewport)
         self.setWindowTitle(title)
@@ -72,9 +74,8 @@ class ViewerWindow(QMainWindow):
 
     def build_layout(self, viewer: "Viewer", registry: ExtensionRegistry, layout: WindowLayout) -> None:
         """Mount registered contributions after the Viewer facade is ready."""
-        used_ids = dict.fromkeys((*layout.toolbar, *(key for menu in layout.menus for key in menu.actions)))
-        actions = {}
-        for key in used_ids:
+        actions: dict[str, QAction] = {}
+        for key in layout.action_ids():
             definition = registry.actions[key]
             action = QAction(definition.title, self)
             action.triggered.connect(partial(viewer.run_action, key))
@@ -83,15 +84,15 @@ class ViewerWindow(QMainWindow):
                 self._action_icons.append((action, definition.icon))
                 action.setIconVisibleInMenu(True)
         for definition in layout.menus:
-            menu = self.menuBar().addMenu(definition.title)
-            for key in definition.actions:
-                menu.addAction(actions[key])
+            self._populate_menu(self.menuBar().addMenu(definition.title), definition, actions)
         if layout.toolbar:
             toolbar = self.addToolBar("Tools")
+            toolbar.setObjectName("viewerTools")
             toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
             toolbar.setIconSize(QSize(20, 20))
             for key in layout.toolbar:
                 toolbar.addAction(actions[key])
+            self._toolbar = toolbar
         sidebars: tuple[tuple[Sidebar, str | None, Qt.DockWidgetArea], ...] = (
             ("left", layout.left_panel, Qt.DockWidgetArea.LeftDockWidgetArea),
             ("right", layout.right_panel, Qt.DockWidgetArea.RightDockWidgetArea),
@@ -106,11 +107,24 @@ class ViewerWindow(QMainWindow):
                 self.addDockWidget(area, dock)
                 self._sidebars[side] = dock
 
-        for key, action in actions.items():
-            if enabled := registry.actions[key].enabled:
-                action.setEnabled(enabled(viewer))
+        def update_enabled() -> None:
+            for key, action in actions.items():
+                if enabled := registry.actions[key].enabled:
+                    action.setEnabled(enabled(viewer))
+
+        self.scene_refreshed.connect(update_enabled)
+        self.selection_changed.connect(update_enabled)
+        self.isolation_changed.connect(update_enabled)
+        update_enabled()
 
         self._apply_theme(QApplication.styleHints().colorScheme())
+
+    def _populate_menu(self, menu: QMenu, definition: Menu, actions: dict[str, QAction]) -> None:
+        for item in definition.actions:
+            if isinstance(item, Menu):
+                self._populate_menu(menu.addMenu(item.title), item, actions)
+            else:
+                menu.addAction(actions[item])
 
     @Slot(Qt.ColorScheme)
     def _system_theme_changed(self, scheme: Qt.ColorScheme) -> None:
@@ -119,9 +133,11 @@ class ViewerWindow(QMainWindow):
 
     def _apply_theme(self, scheme: Qt.ColorScheme) -> None:
         theme = resolve_theme(self._appearance, scheme)
-        self.setPalette(window_palette(theme))
         if self._sidebars:
             self.setStyleSheet(dock_separator_style(theme))
+        if self._toolbar is not None:
+            self._toolbar.setStyleSheet(toolbar_style(theme))
+        self.setPalette(window_palette(theme))
         self._viewport.set_theme(theme)
         for action, source in self._action_icons:
             action.setIcon(action_icon(source, theme.text))
