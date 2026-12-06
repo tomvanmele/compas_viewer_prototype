@@ -8,8 +8,11 @@ from compas.colors import Color
 from compas.geometry import Arc
 from compas.geometry import Box
 from compas.geometry import Circle
+from compas.geometry import Ellipse
 from compas.geometry import Frame
+from compas.geometry import Hyperbola
 from compas.geometry import Line
+from compas.geometry import Parabola
 from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import Polyline
@@ -51,7 +54,7 @@ def _example_document() -> SceneDocument:
     --------
     >>> document = _example_document()
     >>> [obj.name for obj in document.scene.objects if obj.name.startswith("Survey")]
-    ['Survey point', 'Survey line', 'Survey circle', 'Survey arc', 'Survey polyline', 'Survey polygon']
+    ['Survey point', 'Survey line', 'Survey circle', 'Survey ellipse', 'Survey arc', 'Survey parabola', 'Survey hyperbola', 'Survey polyline', 'Survey polygon']
 
     """
     scene = Scene()
@@ -65,6 +68,8 @@ def _example_document() -> SceneDocument:
     circle = Circle(0.55)
     circle.center = [0.1, 1.6, 0.55]
     scene.add(circle, name="Survey circle", color=Color.from_hex("#008C82"), stroke_width=3.0)
+    ellipse = Ellipse(0.85, 0.4, frame=Frame([2.05, 1.7, 0.35], [2, 1, 0], [-1, 2, 0]))
+    scene.add(ellipse, name="Survey ellipse", color=Color.from_hex("#3C6BAA"), stroke_width=3.0)
     scene.add(
         Arc(0.6, pi / 5, 7 * pi / 5, frame=Frame([-1.9, 0.75, 0.3])),
         name="Survey arc",
@@ -73,6 +78,10 @@ def _example_document() -> SceneDocument:
         show_points=True,
         pointsize=9,
     )
+    parabola = Parabola(0.5, frame=Frame([-1.45, 1.7, 0.25]))
+    scene.add(parabola, name="Survey parabola", color=Color.from_hex("#AF7631"), stroke_width=3, show_points=True, pointsize=8)
+    hyperbola = Hyperbola(0.5, 0.33, frame=Frame([0.5, -1.65, 0.25]))
+    scene.add(hyperbola, name="Survey hyperbola", color=Color.from_hex("#8357AC"), stroke_width=3)
     scene.add(
         Polyline([[-2.0, -0.7, 0.3], [-1.5, -1.2, 0.3], [-0.7, -0.95, 0.3], [-0.15, -1.25, 0.3]]),
         name="Survey polyline",

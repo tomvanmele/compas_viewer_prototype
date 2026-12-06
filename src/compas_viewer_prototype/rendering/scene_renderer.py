@@ -8,16 +8,19 @@ import numpy as np
 
 from compas.scene import ArcObject
 from compas.scene import CircleObject
+from compas.scene import EllipseObject
 from compas.scene import Group
+from compas.scene import HyperbolaObject
 from compas.scene import LineObject
 from compas.scene import MeshObject
+from compas.scene import ParabolaObject
 from compas.scene import PointObject
 from compas.scene import PolygonObject
 from compas.scene import PolylineObject
 from compas.scene import Scene
 from compas.scene import SceneObject
 
-from .circle_renderer import draw_circle
+from .conic_renderer import draw_closed_conic
 from .mesh_renderer import MeshRenderer
 from .point_renderer import draw_point
 from .polygon_renderer import draw_polygon
@@ -26,6 +29,7 @@ from .scene_drawing import SceneDrawing
 from .stroke_renderer import draw_arc
 from .stroke_renderer import draw_line
 from .stroke_renderer import draw_polyline
+from .stroke_renderer import draw_unbounded_conic
 
 
 def _unsupported(target: SceneObject) -> ObjectDrawing:
@@ -84,7 +88,10 @@ class SceneRenderer:
         self.register(PointObject, draw_point)
         self.register(LineObject, draw_line)
         self.register(ArcObject, draw_arc)
-        self.register(CircleObject, draw_circle)
+        self.register(CircleObject, draw_closed_conic)
+        self.register(EllipseObject, draw_closed_conic)
+        self.register(HyperbolaObject, draw_unbounded_conic)
+        self.register(ParabolaObject, draw_unbounded_conic)
         self.register(PolygonObject, draw_polygon)
         self.register(PolylineObject, draw_polyline)
 

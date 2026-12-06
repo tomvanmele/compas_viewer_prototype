@@ -53,9 +53,11 @@ Select **Survey point** in the bundled example to edit the marker's **Point size
 
 Select **Survey line** to edit **Stroke width**, **Base color**, and **Visible**. A one-pixel stroke can be picked by clicking within four logical pixels of its centerline.
 
-Select **Survey circle** to edit the stroke and center marker independently. The stroke uses **Base color** and **Stroke width**. The optional center marker starts hidden and uses **Center color** and **Center size**.
+Select **Survey circle** or **Survey ellipse** to edit the stroke and center marker independently. The stroke uses **Base color** and **Stroke width**. The optional center marker starts hidden and uses **Center color** and **Center size**.
 
 Select **Survey arc** to edit **Visible**, **Base color**, and **Stroke width**. **Show points** toggles the start and end markers, and **Point size** sets their size in logical pixels. The example enables the markers. Coincident endpoints appear as a single marker. The saved scene retains the analytic arc, including its frame, radius, and endpoint angles.
+
+Select **Survey parabola** or **Survey hyperbola** to edit the stroke and its displayed span. **Start parameter** and **End parameter** default to `-1` and `1`. They use local x-coordinates for a parabola and hyperbolic parameters for a hyperbola. **Show points** displays the ends of that span. Each Core hyperbola represents one signed branch. To display both branches, add one occurrence for each sign.
 
 Select **Survey polyline** to edit its ordered path's **Base color** and **Stroke width**. **Survey polygon** has independent **Show fill** and **Show boundary** controls, with **Base color** for the fill and **Boundary color** and **Stroke width** for the perimeter. Wireframe displays the original perimeter for a polygon with a visible fill.
 

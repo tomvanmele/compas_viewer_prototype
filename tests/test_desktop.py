@@ -49,19 +49,25 @@ from compas.colors import Color
 from compas.data import json_dump
 from compas.datastructures import Mesh
 from compas.geometry import Arc
+from compas.geometry import Bezier
 from compas.geometry import Box
 from compas.geometry import Circle
 from compas.geometry import Ellipse
 from compas.geometry import Frame
+from compas.geometry import Hyperbola
 from compas.geometry import Line
+from compas.geometry import Parabola
 from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import Polyline
 from compas.geometry import Translation
 from compas.scene import ArcObject
 from compas.scene import CircleObject
+from compas.scene import EllipseObject
+from compas.scene import HyperbolaObject
 from compas.scene import LineObject
 from compas.scene import MeshObject
+from compas.scene import ParabolaObject
 from compas.scene import PointObject
 from compas.scene import PolygonObject
 from compas.scene import PolylineObject
@@ -476,7 +482,7 @@ def test_open_action_replaces_document_and_updates_scene_panel(tmp_path, monkeyp
 
     previous = viewer.editor
     unsupported = Scene(context="ViewerPrototype")
-    unsupported.add(Ellipse(2, 1))
+    unsupported.add(Bezier([[0, 0, 0], [1, 2, 0], [2, 0, 0]]))
     SceneFileStore().save(SceneDocument(unsupported), path)
     with pytest.raises(TypeError, match="No renderer"):
         viewer.open_document(path)
@@ -990,15 +996,15 @@ def test_native_shift_click_and_directional_selection_windows(application):
         window.close()
 
 
-def test_native_circle_channels_edit_pick_and_reopen_in_mixed_scene(application, tmp_path, monkeypatch):
+@pytest.mark.parametrize(("conic", "object_type"), [(Circle(1.0), CircleObject), (Ellipse(1.0, 0.55), EllipseObject)])
+def test_native_closed_conic_channels_edit_pick_and_reopen_in_mixed_scene(application, tmp_path, monkeypatch, conic, object_type):
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
         pytest.skip("This check needs a native Qt desktop and OpenGL.")
 
     scene = Scene()
     mesh = scene.add(Box(1).to_tessellation().to_mesh(), transformation=Translation.from_vector([-2.5, 0, 0]))
     point = scene.add(Point(2.5, 0, 0), color=Color.blue())
-    circle = Circle(1.0)
-    target = scene.add(circle, color=Color.red(), center_size=12)
+    target = scene.add(conic, color=Color.red(), center_size=12)
     viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
     window = viewer.window
     viewport = window.findChild(QOpenGLWidget)
@@ -1045,16 +1051,67 @@ def test_native_circle_channels_edit_pick_and_reopen_in_mixed_scene(application,
         assert not len(color_pixels([255, 0, 0]))
         pick_color([0, 255, 0])
 
-        path = tmp_path / "circle.compasscene"
+        path = tmp_path / "conic.compasscene"
         viewer.save_document(path)
         viewer.open_document(path)
         restored = viewer.scene.object(target.guid)
-        assert isinstance(restored, CircleObject) and restored.circle == circle
-        assert restored.circle.guid == circle.guid and restored.stroke_width == 1
+        assert isinstance(restored, object_type) and restored.item == conic
+        assert restored.item.guid == conic.guid and restored.stroke_width == 1
         assert restored.show_center and not restored.show_stroke and restored.center_size == 12
         assert restored.center_color == Color.green() and restored.color == Color.red()
         assert viewer._presenter.drawing.object_guids == {mesh.guid, point.guid, target.guid}
         pick_color([0, 255, 0])
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize(("conic", "object_type"), [(Parabola(0.5), ParabolaObject), (Hyperbola(0.5, 0.35, branch=-1), HyperbolaObject)])
+def test_native_unbounded_conic_span_controls_picking_and_archive(application, tmp_path, conic, object_type):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    target = scene.add(conic, color=Color.red(), stroke_width=3)
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+
+    def pick(parameter):
+        point = conic.point_at(parameter)
+        clip = viewport._camera.matrix(viewport.width(), viewport.height()) @ np.array([*point, 1])
+        cx, cy = clip[:2] / clip[3]
+        pixel = QPoint(round((cx + 1) * viewport.width() / 2), round((1 - cy) * viewport.height() / 2))
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pixel)
+        assert viewer.selected_object_guid == target.guid
+
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        assert np.any(np.all(_pixels(viewport.grabFramebuffer())[:, :3] == [255, 0, 0], axis=1))
+        pick(0)
+        start = window.findChild(QLineEdit, "object.start_parameter")
+        end = window.findChild(QLineEdit, "object.end_parameter")
+        assert float(start.text()) == -1 and float(end.text()) == 1
+        start.selectAll()
+        QTest.keyClicks(start, "-1.5")
+        QTest.keyClick(start, Qt.Key.Key_Return)
+        assert target.display_domain == (-1.5, 1.0)
+        assert viewer.editor.undo() and target.display_domain == (-1.0, 1.0)
+        assert viewer.editor.redo() and target.display_domain == (-1.5, 1.0)
+
+        window.findChild(QCheckBox, "object.show_points").click()
+        assert target.show_points
+        viewer.fit_scene()
+        pick(-1.5)
+
+        path = tmp_path / "unbounded-conic.compasscene"
+        viewer.save_document(path)
+        viewer.open_document(path)
+        restored = viewer.scene.object(target.guid)
+        assert isinstance(restored, object_type) and restored.item == conic
+        assert restored.item.guid == conic.guid and restored.display_domain == (-1.5, 1.0)
+        assert restored.show_points and restored.stroke_width == 3
+        pick(-1.5)
     finally:
         window.close()
 
@@ -1356,6 +1413,9 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
     group.add(Line([0, 0, 0], [1, 0, 0]), name="Line")
     group.add(Circle(1.0), name="Circle")
     group.add(Arc(1, 0, pi), name="Arc")
+    group.add(Ellipse(1, 0.5), name="Ellipse")
+    group.add(Parabola(0.7), name="Parabola")
+    group.add(Hyperbola(0.6, 0.35), name="Hyperbola")
     group.add(Polyline([[0, 0, 0], [1, 1, 0], [2, 0, 0]]), name="Polyline")
     group.add(Polygon([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), name="Polygon")
     viewer = Viewer(SceneDocument(scene))
@@ -1368,7 +1428,7 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
     try:
         assert QTest.qWaitForWindowExposed(window, 4000)
         assert branch.icon(0).isNull()
-        assert [child.text(0) for child in children] == ["Mesh", "Point", "Line", "Circle", "Arc", "Polyline", "Polygon"]
+        assert [child.text(0) for child in children] == ["Mesh", "Point", "Line", "Circle", "Arc", "Ellipse", "Parabola", "Hyperbola", "Polyline", "Polygon"]
         for appearance, theme in (("dark", DARK_THEME), ("light", LIGHT_THEME), ("dark", DARK_THEME)):
             viewer.set_appearance(appearance)
             masks = set()

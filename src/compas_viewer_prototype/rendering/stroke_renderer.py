@@ -8,7 +8,9 @@ from compas.colors import Color
 from compas.geometry import Point
 from compas.geometry import transform_points_numpy
 from compas.scene import ArcObject
+from compas.scene import HyperbolaObject
 from compas.scene import LineObject
+from compas.scene import ParabolaObject
 from compas.scene import PolylineObject
 from compas.scene import SceneObject
 
@@ -126,6 +128,58 @@ def draw_arc(target: ArcObject) -> ObjectDrawing:
     """
     arc = target.arc
     points = arc.to_polyline().points if arc.angle != 0 else [arc.point_at(0)]
+    return _draw_open_conic(target, points)
+
+
+def draw_unbounded_conic(target: HyperbolaObject | ParabolaObject) -> ObjectDrawing:
+    """Draw the authored finite span of an unbounded Core conic.
+
+    Parameters
+    ----------
+    target
+        The occurrence supplying the analytic item and display parameters.
+
+    Returns
+    -------
+    ObjectDrawing
+        The sampled stroke and any enabled markers at its ends.
+
+    Examples
+    --------
+    >>> from compas.geometry import Hyperbola
+    >>> target = HyperbolaObject(Hyperbola(2, 1), end_parameter=2, show_points=True)
+    >>> [batch.primitive.name for batch in draw_unbounded_conic(target).components]
+    ['LINES', 'POINTS']
+
+    """
+    conic = target.hyperbola if isinstance(target, HyperbolaObject) else target.parabola
+    return _draw_open_conic(target, conic.to_polyline(domain=target.display_domain).points)
+
+
+def _draw_open_conic(target: ArcObject | HyperbolaObject | ParabolaObject, points: list[Point]) -> ObjectDrawing:
+    """Prepare a sampled stroke with markers at its distinct ends.
+
+    Parameters
+    ----------
+    target
+        The occurrence that owns the authored stroke and marker settings.
+    points
+        One or more samples in item coordinates, ordered along the span.
+
+    Returns
+    -------
+    ObjectDrawing
+        The stroke and markers in world coordinates.
+
+    Examples
+    --------
+    >>> from compas.geometry import Parabola
+    >>> target = ParabolaObject(Parabola(1), show_points=True)
+    >>> drawing = _draw_open_conic(target, [target.parabola.point_at(-1), target.parabola.point_at(1)])
+    >>> len(drawing.components)
+    2
+
+    """
     components = []
     if len(points) > 1:
         components.append(stroke_component(target, points, target.stroke_width))

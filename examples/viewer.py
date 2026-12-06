@@ -5,8 +5,11 @@ from math import pi
 from compas.geometry import Arc
 from compas.geometry import Box
 from compas.geometry import Circle
+from compas.geometry import Ellipse
 from compas.geometry import Frame
+from compas.geometry import Hyperbola
 from compas.geometry import Line
+from compas.geometry import Parabola
 from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import Polyline
@@ -28,7 +31,16 @@ scene.add(Line([-1, -1, 0], [2, -1, 0]), name="Survey line", stroke_width=1)
 
 scene.add(Circle(2.0, frame=Frame([2, 1, 0])))
 
+ellipse = Ellipse(0.85, 0.4, frame=Frame([-0.9, 1.75, 0.15], [2, 1, 0], [-1, 2, 0]))
+scene.add(ellipse, name="Survey ellipse", color="3C6BAA", stroke_width=3)
+
 scene.add(Arc(0.65, pi / 6, 4 * pi / 3, frame=Frame([-1.9, -1.5, 0])), name="Survey arc", color="9C426C", stroke_width=3, show_points=True, pointsize=9)
+
+parabola = Parabola(0.45, frame=Frame([-3.3, -2.4, 0]))
+scene.add(parabola, name="Survey parabola", color="AF7631", stroke_width=3, show_points=True, pointsize=8)
+hyperbola = Hyperbola(0.5, 0.35, branch=-1, frame=Frame([2.25, -1.75, 0]))
+scene.add(hyperbola, name="Survey hyperbola", color="8357AC", stroke_width=3, start_parameter=-1.4, end_parameter=1.4)
+
 scene.add(Polyline([[-3.5, -1, 0], [-3, 0, 0], [-2, -0.5, 0]]), name="Survey polyline", color="D18A34", stroke_width=3)
 scene.add(
     Polygon([[-3.5, 1, 0], [-1.5, 1, 0], [-1.5, 1.7, 0], [-2.5, 1.7, 0], [-2.5, 2.6, 0], [-3.5, 2.6, 0]]),

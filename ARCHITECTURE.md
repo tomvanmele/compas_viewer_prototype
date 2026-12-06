@@ -70,7 +70,7 @@ Use those examples when reviewing Core decisions about which settings belong to 
 
 ## Scene-object and renderer pairing
 
-Core pairs `Mesh`, `Point`, `Line`, `Arc`, `Circle`, `Polyline`, and `Polygon` with their own scene-object types. The Viewer registers a drawing function for each type. The mesh renderer combines channel visibility with the selected Core keys. The point renderer uses the point’s authored marker size. Lines and polylines use their original segments. Arc and Circle use the same stroke conversion with samples from their Core `to_polyline()` methods. Arc can display its endpoint markers and Circle can display its center marker. The polygon renderer uses Core triangulation for the fill and original boundary segments for the perimeter and Wireframe. Drawing batches retain the owning scene-object GUID.
+Core pairs `Mesh`, `Point`, `Line`, `Arc`, `Circle`, `Ellipse`, `Parabola`, `Hyperbola`, `Polyline`, and `Polygon` with their own scene-object types. The Viewer registers a drawing function for each type. The mesh renderer combines channel visibility with the selected Core keys. The point renderer uses the point’s authored marker size. Lines and polylines use their original segments. Conic strokes use samples from their Core `to_polyline()` methods. Parabola and Hyperbola pass the occurrence's finite display parameters to that conversion. Arc, Parabola, and Hyperbola can display endpoint markers. Circle and Ellipse share a renderer for the stroke and optional center marker. The polygon renderer uses Core triangulation for the fill and original boundary segments for the perimeter and Wireframe. Drawing batches retain the owning scene-object GUID.
 
 An extension can register its own pairing in `register(registry)` with `registry.scene_renderer.register(WallObject, WallRenderer.draw)`. Each Viewer has its own registrations. Duplicate registrations for the same type raise an error. A per-object renderer returns an `ObjectDrawing` with face triangles and optional component batches. The rows contain three world coordinates and three RGB values. `SceneRenderer` retains each drawing’s owning scene-object GUID for picking, highlighting, and fitting.
 
@@ -108,7 +108,7 @@ Rendering mode is viewport state. Lit and Flat Color use the same face data with
 
 Use the bare Viewer, then compare the standard and masonry windows. Check that the extension API reads clearly, that the three layouts share the same viewport behavior, and that the files are easy to find from their responsibilities.
 
-The prototype draws bound Core meshes, point markers, line segments, analytic arcs and circles, polylines, and polygons. It establishes the setup-time extension API and a complete path from generated settings through rendering, undo, and save/reopen. Saved revision history and masonry calculations can each get their own small implementation once this structure has been reviewed. Keep decisions that change a boundary in this document alongside the code.
+The prototype draws bound Core meshes, point markers, line segments, analytic conics, polylines, and polygons. It establishes the setup-time extension API and a complete path from generated settings through rendering, undo, and save/reopen. Saved revision history and masonry calculations can each get their own small implementation once this structure has been reviewed. Keep decisions that change a boundary in this document alongside the code.
 
 ## Where later features belong
 

@@ -9,11 +9,14 @@ import pytest
 from compas.colors import Color
 from compas.datastructures import Mesh
 from compas.geometry import Arc
+from compas.geometry import Bezier
 from compas.geometry import Box
 from compas.geometry import Circle
 from compas.geometry import Ellipse
 from compas.geometry import Frame
+from compas.geometry import Hyperbola
 from compas.geometry import Line
+from compas.geometry import Parabola
 from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import Polyline
@@ -230,8 +233,8 @@ def test_wireframe_sample_boxes_draw_their_twelve_original_edges(example):
 
 def test_unsupported_visible_objects_report_the_scene_object_type():
     scene = Scene(context="ViewerPrototype")
-    target = scene.add(Ellipse(2, 1), name="Survey ellipse")
-    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey ellipse'"):
+    target = scene.add(Bezier([[0, 0, 0], [1, 2, 0], [2, 0, 0]]), name="Survey Bezier")
+    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey Bezier'"):
         SceneRenderer().draw(scene)
 
     target.show = False
@@ -262,6 +265,31 @@ def test_arc_preserves_endpoints_and_sweep_under_occurrence_placement(start, end
         else:
             assert not np.array_equal(stroke.rows[0], stroke.rows[-1])
     assert target.item is arc
+
+
+@pytest.mark.parametrize("conic", [Parabola(0.6), Hyperbola(0.35, 0.24, branch=1), Hyperbola(0.35, 0.24, branch=-1)])
+def test_unbounded_conic_drawing_uses_the_authored_ordered_span(conic):
+    scene = Scene()
+    group = scene.add_group("Survey", transformation=Translation.from_vector([0.1, -0.1, 0]))
+    target = scene.add(conic, parent=group, start_parameter=0.8, end_parameter=-1.2, color=Color.red(), stroke_width=3, show_points=True, pointsize=8)
+    renderer = SceneRenderer()
+    ends = [list(conic.point_at(parameter).transformed(target.worldtransformation)) for parameter in target.display_domain]
+    midpoint = conic.point_at(0).transformed(target.worldtransformation)
+
+    for wireframe in (False, True):
+        drawing = renderer.draw(scene, wireframe=wireframe)
+        stroke, markers = drawing.components
+        assert drawing.object_guids == {target.guid}
+        assert stroke.primitive is Primitive.LINES and stroke.size == 3
+        assert markers.primitive is Primitive.POINTS and markers.size == 8
+        np.testing.assert_allclose(stroke.rows[[0, -1], :3], ends, atol=1e-7)
+        np.testing.assert_allclose(markers.rows[:, :3], ends, atol=1e-7)
+        np.testing.assert_array_equal(markers.rows[:, 3:], [[1, 0, 0], [1, 0, 0]])
+        assert drawing.pick(np.eye(4, dtype=np.float32), 100 * (1 + midpoint.x), 100 * (1 - midpoint.y), 200, 200) == target.guid
+
+    target.show_points = False
+    assert len(renderer.draw(scene).components) == 1
+    assert target.item is conic
 
 
 def test_arc_picks_the_open_stroke_and_leaves_the_gap_and_interior_empty():
@@ -393,18 +421,19 @@ def test_point_drawing_uses_core_placement_appearance_and_visibility():
     assert not renderer.draw(scene).components
 
 
-def test_circle_drawing_keeps_analytic_binding_and_projects_each_enabled_channel():
+@pytest.mark.parametrize("conic", [Circle(0.5), Ellipse(0.5, 0.24)])
+def test_closed_conic_drawing_keeps_analytic_binding_and_projects_each_enabled_channel(conic):
     scene = Scene()
     group = scene.add_group("Survey", transformation=Translation.from_vector([0.25, 0, 0]))
-    circle = Circle(0.5)
-    target = scene.add(circle, parent=group, color=Color.red(), center_color=Color.blue(), center_size=8)
+    target = scene.add(conic, parent=group, color=Color.red(), center_color=Color.blue(), center_size=8)
     renderer = SceneRenderer()
     drawing = renderer.draw(scene)
     (stroke,) = drawing.components
     assert stroke.primitive is Primitive.LINES and stroke.size == 1
-    samples = circle.to_polyline().points
+    samples = conic.to_polyline().points
     assert len(stroke.rows) == 2 * (len(samples) - 1)
     np.testing.assert_allclose(stroke.rows[[0, -1], :3], [[0.75, 0, 0], [0.75, 0, 0]])
+    assert stroke.rows[:, 1].max() == pytest.approx(conic.point_at(0.25).y)
     np.testing.assert_array_equal(stroke.rows[0, 3:], [1, 0, 0])
     matrix = np.eye(4, dtype=np.float32)
     assert drawing.pick(matrix, 175, 100, 200, 200) == target.guid
@@ -426,7 +455,7 @@ def test_circle_drawing_keeps_analytic_binding_and_projects_each_enabled_channel
     assert drawing.pick(matrix, 125, 100, 200, 200) == target.guid
     assert drawing.pick(matrix, 175, 100, 200, 200) is None
     assert drawing.pick(matrix, 178, 100, 200, 200) is None
-    assert target.item is circle and circle.center == Point(0, 0, 0)
+    assert target.item is conic and conic.center == Point(0, 0, 0)
 
 
 def test_picking_returns_foreground_object_and_ignores_empty_pixels():
