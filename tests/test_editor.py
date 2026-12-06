@@ -103,3 +103,60 @@ def test_saved_state_tracks_undo_redo_and_divergent_edits():
     editor.mark_saved()
     editor.refresh_scene()
     assert editor.is_modified
+
+
+def test_seek_replays_multiple_edits_and_publishes_the_final_state_once():
+    scene = Scene(context="ViewerPrototype")
+    marker = scene.add(Point(0, 0, 0), name="Marker")
+    editor = DocumentEditor(SceneDocument(scene))
+    editor.execute(RenameObject(marker.guid, "Pier"))
+    editor.mark_saved()
+    editor.execute(SetObjectAttribute("show", {marker.guid: False}), label="Hide Selected")
+    assert [(entry.label, entry.change) for entry in editor.history] == [
+        ("Rename to 'Pier'", DocumentChange.OBJECT_NAME),
+        ("Hide Selected", DocumentChange.SCENE),
+    ]
+    changes = []
+    editor.subscribe(lambda change: changes.append((change, editor.history_position, marker.name, marker.show)))
+
+    assert editor.seek(0)
+    assert editor.is_modified
+    assert not editor.seek(0)
+    assert editor.seek(2)
+    assert changes == [
+        (DocumentChange.SCENE, 0, "Marker", True),
+        (DocumentChange.SCENE, 2, "Pier", False),
+    ]
+    assert editor.undo() and not editor.is_modified
+    assert editor.saved_history_position == editor.history_position == 1
+    with pytest.raises(IndexError):
+        editor.seek(3)
+    assert not editor.execute(RenameObject(marker.guid, "Pier"))
+    assert editor.redo()
+
+    assert editor.seek(0)
+    assert editor.execute(RenameObject(marker.guid, "Footing"))
+    assert [entry.label for entry in editor.history] == ["Rename to 'Footing'"]
+    assert editor.saved_history_position is None
+    assert not editor.redo()
+
+
+def test_seek_keeps_completed_replays_if_a_step_fails():
+    scene = Scene(context="ViewerPrototype")
+    first = scene.add_group("First")
+    second = scene.add_group("Second")
+    editor = DocumentEditor(SceneDocument(scene))
+    editor.execute(RenameObject(first.guid, "Renamed first"))
+    editor.execute(RenameObject(second.guid, "Renamed second"))
+    first.name = "First"
+    changes = []
+    editor.subscribe(changes.append)
+
+    with pytest.raises(RuntimeError, match="Renamed first"):
+        editor.seek(0)
+    assert editor.history_position == 1
+    assert second.name == "Second"
+    assert changes == [DocumentChange.OBJECT_NAME]
+    assert editor.redo()
+    assert editor.history_position == 2
+    assert second.name == "Renamed second"

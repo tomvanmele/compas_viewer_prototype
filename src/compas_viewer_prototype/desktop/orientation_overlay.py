@@ -32,9 +32,7 @@ class OrientationOverlay(QWidget):
 
     Examples
     --------
-    ```python
-    overlay = OrientationOverlay(camera, viewport)
-    ```
+    >>> overlay = OrientationOverlay(camera, viewport)  # doctest: +SKIP
 
     """
 
@@ -50,9 +48,7 @@ class OrientationOverlay(QWidget):
 
         Examples
         --------
-        ```python
-        overlay = OrientationOverlay(camera, viewport)
-        ```
+        >>> overlay = OrientationOverlay(camera, viewport)  # doctest: +SKIP
 
         """
         super().__init__(parent)
@@ -72,9 +68,7 @@ class OrientationOverlay(QWidget):
 
         Examples
         --------
-        ```python
-        overlay.set_theme(LIGHT_THEME)
-        ```
+        >>> overlay.set_theme(LIGHT_THEME)  # doctest: +SKIP
 
         """
         self._theme = theme
@@ -90,9 +84,9 @@ class OrientationOverlay(QWidget):
 
         Examples
         --------
-        ```python
-        overlay.update()  # Qt schedules the paint callback.
-        ```
+        Qt schedules the paint callback.
+
+        >>> overlay.update()  # doctest: +SKIP
 
         """
         painter = QPainter(self)

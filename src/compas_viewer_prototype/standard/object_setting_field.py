@@ -46,9 +46,8 @@ def field_kind(value: object, declared: type[object] | tuple[type[object], ...])
 
     Examples
     --------
-    ```python
-    kind = field_kind(True, bool)
-    ```
+    >>> field_kind(True, bool)
+    'boolean'
 
     """
     accepted = declared if isinstance(declared, tuple) else (declared,)
@@ -84,9 +83,8 @@ def _label(name: str) -> str:
 
     Examples
     --------
-    ```python
-    caption = _label("show_edges")
-    ```
+    >>> _label("show_edges")
+    'Show edges'
 
     """
     if name == "show":
@@ -117,9 +115,8 @@ def _component_keys(value: str) -> list[object]:
 
     Examples
     --------
-    ```python
-    keys = _component_keys("[[1, 3], [3, 5]]")
-    ```
+    >>> _component_keys("[[1, 3], [3, 5]]")
+    [(1, 3), (3, 5)]
 
     """
     keys = loads(value)
@@ -152,9 +149,7 @@ class ObjectSettingField(QWidget):
 
     Examples
     --------
-    ```python
-    field = ObjectSettingField("show_edges", "boolean", apply_change, show_error)
-    ```
+    >>> field = ObjectSettingField("show_edges", "boolean", apply_change, show_error)  # doctest: +SKIP
 
     """
 
@@ -180,9 +175,7 @@ class ObjectSettingField(QWidget):
 
         Examples
         --------
-        ```python
-        field = ObjectSettingField("show_edges", "boolean", apply_change, show_error)
-        ```
+        >>> field = ObjectSettingField("show_edges", "boolean", apply_change, show_error)  # doctest: +SKIP
 
         """
         super().__init__()
@@ -245,9 +238,7 @@ class ObjectSettingField(QWidget):
 
         Examples
         --------
-        ```python
-        field.set_values([True, False])
-        ```
+        >>> field.set_values([True, False])  # doctest: +SKIP
 
         """
         self._values = values
@@ -278,9 +269,9 @@ class ObjectSettingField(QWidget):
 
         Examples
         --------
-        ```python
-        field.set_values([Color.red(), Color.blue()])  # Refresh a color field.
-        ```
+        Refresh a color field.
+
+        >>> field.set_values([Color.red(), Color.blue()])  # doctest: +SKIP
 
         """
         names = tuple(dict.fromkeys(self._display(value) for value in self._values))
@@ -311,9 +302,7 @@ class ObjectSettingField(QWidget):
 
         Examples
         --------
-        ```python
-        label = field._display(Color.red())
-        ```
+        >>> label = field._display(Color.red())  # doctest: +SKIP
 
         """
         if isinstance(value, ColorDict):
@@ -331,9 +320,9 @@ class ObjectSettingField(QWidget):
 
         Examples
         --------
-        ```python
-        field._submit_text()  # The editingFinished slot uses the modified text.
-        ```
+        The editingFinished slot uses the modified text.
+
+        >>> field._submit_text()  # doctest: +SKIP
 
         """
         if self._text.isModified():
@@ -344,9 +333,9 @@ class ObjectSettingField(QWidget):
 
         Examples
         --------
-        ```python
-        field._choose_color()  # Open the picker for a color field.
-        ```
+        Open the picker for a color field.
+
+        >>> field._choose_color()  # doctest: +SKIP
 
         """
         color = QColorDialog.getColor(QColor(self._display(self._values[0])), self, self.label)
@@ -363,9 +352,9 @@ class ObjectSettingField(QWidget):
 
         Examples
         --------
-        ```python
-        field._submit(True)  # Submit a checked value for a boolean field.
-        ```
+        Submit a checked value for a boolean field.
+
+        >>> field._submit(True)  # doctest: +SKIP
 
         """
         try:
@@ -396,9 +385,9 @@ class ObjectSettingField(QWidget):
 
         Examples
         --------
-        ```python
-        width = field._parse("2.5")  # Parse a number field.
-        ```
+        Parse a number field.
+
+        >>> width = field._parse("2.5")  # doctest: +SKIP
 
         """
         if self.kind == "keys" and str(value).strip().casefold() == "all":
@@ -438,9 +427,9 @@ class ObjectSettingField(QWidget):
 
         Examples
         --------
-        ```python
-        updated = ObjectSettingField._replace_color(Color.red(), (0.0, 0.0, 1.0))
-        ```
+        >>> updated = ObjectSettingField._replace_color(Color.red(), (0.0, 0.0, 1.0))
+        >>> updated == Color.blue()
+        True
 
         """
         if isinstance(previous, ColorDict):

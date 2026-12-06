@@ -4,10 +4,13 @@ from collections.abc import Callable
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import IntEnum
+from itertools import chain
 from uuid import UUID
 
 import numpy as np
 from numpy.typing import NDArray
+
+from .window_picking import WindowPicker
 
 type VertexRows = NDArray[np.float32]
 
@@ -24,9 +27,8 @@ class Primitive(IntEnum):
 
     Examples
     --------
-    ```python
-    rows_per_segment = int(Primitive.LINES)
-    ```
+    >>> int(Primitive.LINES)
+    2
 
     """
 
@@ -51,9 +53,11 @@ class ComponentDrawing:
 
     Examples
     --------
-    ```python
-    batch = ComponentDrawing(occurrence.guid, Primitive.POINTS, rows, 6.0)
-    ```
+    >>> from uuid import uuid4
+    >>> rows = np.array([[0, 0, 0, 1, 0, 0]], dtype=np.float32)
+    >>> batch = ComponentDrawing(uuid4(), Primitive.POINTS, rows, 6.0)
+    >>> batch.size
+    6.0
 
     """
 
@@ -81,9 +85,11 @@ class ComponentDrawing:
 
         Examples
         --------
-        ```python
-        depth = batch.pick_depth(np.eye(4, dtype=np.float32), np.zeros(2), np.array([400, 300]))
-        ```
+        >>> from uuid import uuid4
+        >>> rows = np.array([[0, 0, 0, 1, 0, 0]], dtype=np.float32)
+        >>> batch = ComponentDrawing(uuid4(), Primitive.POINTS, rows, 6.0)
+        >>> batch.pick_depth(np.eye(4, dtype=np.float32), np.zeros(2), np.array([400, 300]))
+        0.0
 
         """
         depth, _ = self._pick_hit(matrix, screen, viewport)
@@ -108,9 +114,12 @@ class ComponentDrawing:
 
         Examples
         --------
-        ```python
-        depth, distance = batch._pick_hit(matrix, screen, viewport_half_size)
-        ```
+        >>> from uuid import uuid4
+        >>> rows = np.array([[0, 0, 0, 1, 0, 0]], dtype=np.float32)
+        >>> batch = ComponentDrawing(uuid4(), Primitive.POINTS, rows, 6.0)
+        >>> depth, distance = batch._pick_hit(np.eye(4, dtype=np.float32), np.zeros(2), np.array([400, 300]))
+        >>> depth, distance
+        (0.0, inf)
 
         """
         points = np.column_stack((self.rows[:, :3], np.ones(len(self.rows)))) @ matrix.T
@@ -164,9 +173,12 @@ class ObjectDrawing:
 
     Examples
     --------
-    ```python
-    drawing = ObjectDrawing(np.empty((0, 6), dtype=np.float32), (batch,))
-    ```
+    >>> from uuid import uuid4
+    >>> rows = np.array([[0, 0, 0, 1, 0, 0]], dtype=np.float32)
+    >>> batch = ComponentDrawing(uuid4(), Primitive.POINTS, rows, 6.0)
+    >>> drawing = ObjectDrawing(np.empty((0, 6), dtype=np.float32), (batch,))
+    >>> drawing.components[0] is batch
+    True
 
     """
 
@@ -184,9 +196,12 @@ class ObjectDrawing:
 
         Examples
         --------
-        ```python
-        batches = drawing.wireframe()
-        ```
+        >>> from uuid import uuid4
+        >>> rows = np.array([[0, 0, 0, 1, 0, 0]], dtype=np.float32)
+        >>> batch = ComponentDrawing(uuid4(), Primitive.POINTS, rows, 6.0)
+        >>> drawing = ObjectDrawing(np.empty((0, 6), dtype=np.float32), (batch,))
+        >>> drawing.wireframe() == (batch,)
+        True
 
         """
         outline = self.face_outline() if self.face_outline is not None else None
@@ -229,9 +244,12 @@ class SceneDrawing:
 
         Examples
         --------
-        ```python
-        drawing.object_guids
-        ```
+        >>> from uuid import uuid4
+        >>> rows = np.array([[0, 0, 0, 1, 0, 0]], dtype=np.float32)
+        >>> batch = ComponentDrawing(uuid4(), Primitive.POINTS, rows, 6.0)
+        >>> drawing = SceneDrawing(np.empty((0, 6), dtype=np.float32), {}, (batch,))
+        >>> drawing.object_guids == frozenset({batch.guid})
+        True
 
         """
         return frozenset(self.ranges).union(batch.guid for batch in self.components)
@@ -251,9 +269,12 @@ class SceneDrawing:
 
         Examples
         --------
-        ```python
-        points = drawing.positions(frozenset([occurrence.guid]))
-        ```
+        >>> from uuid import uuid4
+        >>> rows = np.array([[0, 0, 0, 1, 0, 0]], dtype=np.float32)
+        >>> batch = ComponentDrawing(uuid4(), Primitive.POINTS, rows, 6.0)
+        >>> drawing = SceneDrawing(np.empty((0, 6), dtype=np.float32), {}, (batch,))
+        >>> drawing.positions(frozenset({batch.guid})).tolist()
+        [[0.0, 0.0, 0.0]]
 
         """
         positions = [self.vertices[:, :3]] if guids is None else [self.vertices[span.start : span.stop, :3] for guid, span in self.ranges.items() if guid in guids]
@@ -283,9 +304,12 @@ class SceneDrawing:
 
         Examples
         --------
-        ```python
-        hit = drawing.pick(camera.matrix(800, 600), 400, 300, 800, 600)
-        ```
+        >>> from uuid import uuid4
+        >>> rows = np.array([[0, 0, 0, 1, 0, 0]], dtype=np.float32)
+        >>> batch = ComponentDrawing(uuid4(), Primitive.POINTS, rows, 6.0)
+        >>> drawing = SceneDrawing(np.empty((0, 6), dtype=np.float32), {}, (batch,))
+        >>> drawing.pick(np.eye(4, dtype=np.float32), 400, 300, 800, 600) == batch.guid
+        True
 
         """
         if width <= 0 or height <= 0 or not (0 <= x < width and 0 <= y < height):
@@ -302,6 +326,52 @@ class SceneDrawing:
             if line_distance <= _LINE_PICK_RADIUS and line_distance < nearby_distance:
                 nearby_guid, nearby_distance = component.guid, line_distance
         return nearby_guid if guid is None else guid
+
+    def pick_window(self, matrix: NDArray[np.float32], start: tuple[float, float], end: tuple[float, float], width: int, height: int) -> tuple[UUID, ...]:
+        """Select occurrences by containment or overlap, according to drag direction.
+
+        Parameters
+        ----------
+        matrix
+            The world-to-clip transform.
+        start
+            The starting cursor position in logical pixels.
+        end
+            The ending cursor position in logical pixels.
+        width
+            The logical viewport width.
+        height
+            The logical viewport height.
+
+        Returns
+        -------
+        tuple[UUID, ...]
+            The matching occurrence GUIDs, including those behind other drawn objects.
+
+        Examples
+        --------
+        >>> drawing = SceneDrawing(np.empty((0, 6), dtype=np.float32), {})
+        >>> drawing.pick_window(np.eye(4, dtype=np.float32), (10, 10), (80, 80), 100, 100)
+        ()
+
+        """
+        x0, y0 = start
+        x1, y1 = end
+        lower = (max(0.0, min(x0, x1)), max(0.0, min(y0, y1)))
+        upper = (min(width, max(x0, x1)), min(height, max(y0, y1)))
+        if lower[0] >= upper[0] or lower[1] >= upper[1]:
+            return ()
+
+        picker = WindowPicker(matrix, (width, height), (lower, upper), crossing=x1 < x0)
+        faces = ((guid, self.vertices[span.start : span.stop, :3], 3, None) for guid, span in self.ranges.items())
+        components = ((batch.guid, batch.rows[:, :3], int(batch.primitive), batch.size) for batch in self.components)
+        matches: dict[UUID, list[bool]] = {}
+        for guid, positions, count, size in chain(faces, components):
+            match = picker.matches(positions, count, size=size)
+            if match is not None:
+                matches.setdefault(guid, []).append(match)
+        accepts = any if picker.crossing else all
+        return tuple(guid for guid, batches in matches.items() if accepts(batches))
 
     def _pick_triangle(self, matrix: VertexRows, clip_x: float, clip_y: float) -> tuple[UUID | None, float]:
         """Find the nearest intersected face inside the clip volume.
@@ -322,9 +392,9 @@ class SceneDrawing:
 
         Examples
         --------
-        ```python
-        hit, depth = drawing._pick_triangle(matrix, 0.0, 0.0)
-        ```
+        >>> drawing = SceneDrawing(np.empty((0, 6), dtype=np.float32), {})
+        >>> drawing._pick_triangle(np.eye(4, dtype=np.float32), 0.0, 0.0)
+        (None, inf)
 
         """
         if not len(self.vertices):

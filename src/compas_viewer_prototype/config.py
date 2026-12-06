@@ -84,9 +84,9 @@ class GridSettings:
 
         Examples
         --------
-        ```python
-        grid = GridSettings(spacing=0.25, steps=8)
-        ```
+        >>> grid = GridSettings(spacing=0.25, steps=8)
+        >>> grid.steps
+        8
 
         """
         if not isfinite(self.spacing) or self.spacing <= 0:

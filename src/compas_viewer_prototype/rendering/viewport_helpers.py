@@ -28,9 +28,10 @@ def grid_vertices(spacing: float, steps: int, theme: Theme) -> NDArray[np.float3
 
     Examples
     --------
-    ```python
-    guides = grid_vertices(spacing=1.0, steps=10, theme=LIGHT_THEME)
-    ```
+    >>> from compas_viewer_prototype.theme import LIGHT_THEME
+    >>> guides = grid_vertices(spacing=1.0, steps=10, theme=LIGHT_THEME)
+    >>> guides.shape[1]
+    6
 
     """
     extent = steps * spacing

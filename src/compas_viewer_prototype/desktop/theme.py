@@ -27,9 +27,8 @@ def resolve_theme(appearance: Appearance, scheme: Qt.ColorScheme) -> Theme:
 
     Examples
     --------
-    ```python
-    theme = resolve_theme("dark", Qt.ColorScheme.Light)
-    ```
+    >>> resolve_theme("dark", Qt.ColorScheme.Light) is DARK_THEME
+    True
 
     """
     dark = appearance == "dark" or (appearance == "system" and scheme == Qt.ColorScheme.Dark)
@@ -51,9 +50,9 @@ def window_palette(theme: Theme) -> QPalette:
 
     Examples
     --------
-    ```python
-    window.setPalette(window_palette(LIGHT_THEME))
-    ```
+    >>> palette = window_palette(LIGHT_THEME)
+    >>> palette.color(QPalette.ColorRole.Window) == QColor(LIGHT_THEME.window)
+    True
 
     """
     palette = QPalette()
@@ -89,9 +88,8 @@ def dock_separator_style(theme: Theme) -> str:
 
     Examples
     --------
-    ```python
-    window.setStyleSheet(dock_separator_style(LIGHT_THEME))
-    ```
+    >>> "QMainWindow::separator:hover" in dock_separator_style(LIGHT_THEME)
+    True
 
     """
     return f"""
@@ -121,9 +119,8 @@ def sidebar_style(theme: Theme) -> str:
 
     Examples
     --------
-    ```python
-    dock.setStyleSheet(sidebar_style(LIGHT_THEME))
-    ```
+    >>> "QLineEdit:focus" in sidebar_style(LIGHT_THEME)
+    True
 
     """
     return f"""
@@ -181,9 +178,8 @@ def toolbar_style(theme: Theme) -> str:
 
     Examples
     --------
-    ```python
-    toolbar.setStyleSheet(toolbar_style(DARK_THEME))
-    ```
+    >>> DARK_THEME.window in toolbar_style(DARK_THEME)
+    True
 
     """
     return f"""

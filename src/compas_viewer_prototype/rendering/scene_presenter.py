@@ -49,9 +49,12 @@ class ScenePresenter:
 
         Examples
         --------
-        ```python
-        presenter = ScenePresenter(document, SceneRenderer())
-        ```
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> document = SceneDocument(scene)
+        >>> presenter = ScenePresenter(document, SceneRenderer())
+        >>> presenter.is_isolated
+        False
 
         """
         self._document = document
@@ -71,9 +74,11 @@ class ScenePresenter:
 
         Examples
         --------
-        ```python
-        presenter.drawing
-        ```
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> presenter = ScenePresenter(SceneDocument(scene), SceneRenderer())
+        >>> presenter.drawing.vertices.shape
+        (0, 6)
 
         """
         return self._drawing
@@ -89,9 +94,11 @@ class ScenePresenter:
 
         Examples
         --------
-        ```python
-        presenter.is_isolated
-        ```
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> presenter = ScenePresenter(SceneDocument(scene), SceneRenderer())
+        >>> presenter.is_isolated
+        False
 
         """
         return bool(self._isolated_selection)
@@ -111,9 +118,13 @@ class ScenePresenter:
 
         Examples
         --------
-        ```python
-        presenter.isolate((occurrence.guid,))
-        ```
+        >>> from compas.geometry import Point
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> occurrence = scene.add(Point(0, 0, 0), name="Marker")
+        >>> presenter = ScenePresenter(SceneDocument(scene), SceneRenderer())
+        >>> presenter.isolate((occurrence.guid,))
+        True
 
         """
         drawing = self._draw(selection, wireframe=self._wireframe)
@@ -138,9 +149,11 @@ class ScenePresenter:
 
         Examples
         --------
-        ```python
-        presenter.set_wireframe(True)
-        ```
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> presenter = ScenePresenter(SceneDocument(scene), SceneRenderer())
+        >>> presenter.set_wireframe(True)
+        True
 
         """
         if self._wireframe == wireframe:
@@ -164,9 +177,11 @@ class ScenePresenter:
 
         Examples
         --------
-        ```python
-        has_new_drawing = presenter.refresh(DocumentChange.SCENE)
-        ```
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> presenter = ScenePresenter(SceneDocument(scene), SceneRenderer())
+        >>> presenter.refresh(DocumentChange.SCENE)
+        True
 
         """
         if change is DocumentChange.OBJECT_NAME:
@@ -191,9 +206,15 @@ class ScenePresenter:
 
         Examples
         --------
-        ```python
-        highlighted = presenter.highlighted_objects((group.guid,))
-        ```
+        >>> from compas.geometry import Point
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> group = scene.add_group("Assembly")
+        >>> occurrence = group.add(Point(0, 0, 0))
+        >>> presenter = ScenePresenter(SceneDocument(scene), SceneRenderer())
+        >>> highlighted = presenter.highlighted_objects((group.guid,))
+        >>> highlighted == (occurrence.guid,)
+        True
 
         """
         drawn = self._drawing.object_guids
@@ -216,9 +237,15 @@ class ScenePresenter:
 
         Examples
         --------
-        ```python
-        drawing = presenter._draw((group.guid,), wireframe=True)
-        ```
+        >>> from compas.geometry import Point
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> group = scene.add_group("Assembly")
+        >>> occurrence = group.add(Point(0, 0, 0))
+        >>> presenter = ScenePresenter(SceneDocument(scene), SceneRenderer())
+        >>> drawing = presenter._draw((group.guid,), wireframe=True)
+        >>> drawing.object_guids == frozenset({occurrence.guid})
+        True
 
         """
         include = frozenset(self._expanded_selection(selection)) if selection else None
@@ -239,9 +266,15 @@ class ScenePresenter:
 
         Examples
         --------
-        ```python
-        occurrence_ids = presenter._expanded_selection((group.guid,))
-        ```
+        >>> from compas.geometry import Point
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> group = scene.add_group("Assembly")
+        >>> occurrence = group.add(Point(0, 0, 0))
+        >>> presenter = ScenePresenter(SceneDocument(scene), SceneRenderer())
+        >>> occurrence_ids = presenter._expanded_selection((group.guid,))
+        >>> occurrence.guid in occurrence_ids
+        True
 
         """
         scene = self._document.scene

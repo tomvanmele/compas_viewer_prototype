@@ -8,6 +8,7 @@ from PySide6.QtCore import QRect
 from PySide6.QtCore import QSize
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
+from PySide6.QtGui import QIcon
 from PySide6.QtGui import QImage
 from PySide6.QtGui import QPalette
 from PySide6.QtGui import QSurfaceFormat
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import QGroupBox
 from PySide6.QtWidgets import QInputDialog
 from PySide6.QtWidgets import QLabel
 from PySide6.QtWidgets import QLineEdit
+from PySide6.QtWidgets import QListWidget
 from PySide6.QtWidgets import QMenuBar
 from PySide6.QtWidgets import QMessageBox
 from PySide6.QtWidgets import QPushButton
@@ -36,6 +38,7 @@ from PySide6.QtWidgets import QStyleOptionButton
 from PySide6.QtWidgets import QToolBar
 from PySide6.QtWidgets import QToolButton
 from PySide6.QtWidgets import QTreeWidget
+from PySide6.QtWidgets import QWidget
 
 from compas.colors import Color
 from compas.datastructures import Mesh
@@ -678,6 +681,72 @@ def test_native_line_picks_near_thin_stroke_and_reopens_with_edited_width(applic
         window.close()
 
 
+def test_native_shift_click_and_directional_selection_windows(application):
+    """Exercise the gesture, dashed overlay, and shared selection in a native window."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene(context="ViewerPrototype")
+    first = scene.add(Point(0, 0, 0), name="First")
+    second = scene.add(Point(0.5, 0.3, 0), name="Second")
+    outside = scene.add(Point(-1.7, 0.6, 0), name="Outside")
+    crossing = scene.add(Line([-2, -0.25, 0], [2, -0.25, 0]), name="Crossing")
+    scene.add(Point(-0.5, 0.3, 0), name="Hidden", show=False)
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(appearance="light", viewport=ViewportConfig(initial_view=View.TOP)))
+    window = viewer.window
+    viewport = viewer._viewport
+    overlay = viewport.findChild(QWidget, "viewport.selectionWindow")
+    window.show()
+    window.activateWindow()
+
+    def screen(x, y):
+        clip = viewport._camera.matrix(viewport.width(), viewport.height()) @ np.array([x, y, 0, 1])
+        cx, cy = clip[:2] / clip[3]
+        return QPoint(round((cx + 1) * viewport.width() / 2), round((1 - cy) * viewport.height() / 2))
+
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=screen(0, 0))
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier, pos=screen(0.5, 0.3))
+        assert viewer.selected_object_guids == (first.guid, second.guid)
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier, pos=screen(0.5, 0.3))
+        assert viewer.selected_object_guids == (first.guid,)
+
+        a, b = screen(-0.85, 0.8), screen(0.85, -0.8)
+        top_left = QPoint(min(a.x(), b.x()), min(a.y(), b.y()))
+        bottom_right = QPoint(max(a.x(), b.x()), max(a.y(), b.y()))
+        QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=top_left)
+        QTest.mouseMove(viewport, bottom_right)
+        assert overlay.isVisible()
+        assert viewer.selected_object_guids == (first.guid,)
+        outline = overlay.grab(QRect(top_left.x() + 8, top_left.y() - 2, bottom_right.x() - top_left.x() - 16, 5)).toImage()
+        pixels = _pixels(outline).reshape(outline.height(), outline.width(), 4)
+        dashes = np.all(pixels == QColor(LIGHT_THEME.accent).getRgb(), axis=2).any(axis=0)
+        assert dashes.any() and not dashes.all()
+        QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=bottom_right)
+        assert set(viewer.selected_object_guids) == {first.guid, second.guid}
+        assert overlay.isHidden()
+
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=screen(-1.7, 0.6))
+        QTest.mousePress(viewport, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier, pos=bottom_right)
+        QTest.mouseMove(viewport, top_left)
+        QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier, pos=top_left)
+        assert viewer.selected_object_guids[0] == outside.guid
+        assert set(viewer.selected_object_guids) == {first.guid, second.guid, outside.guid, crossing.guid}
+        tree = window.findChild(QTreeWidget)
+        assert {item.text(0) for item in tree.selectedItems()} == {"First", "Second", "Outside", "Crossing"}
+
+        QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=top_left)
+        QTest.mouseMove(viewport, bottom_right)
+        QTest.keyClick(viewport, Qt.Key.Key_Escape)
+        QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=bottom_right)
+        assert overlay.isHidden()
+        assert len(viewer.selected_object_guids) == 4
+        assert not viewer.editor.is_modified
+    finally:
+        window.close()
+
+
 def test_native_circle_channels_edit_pick_and_reopen_in_mixed_scene(application, tmp_path, monkeypatch):
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
         pytest.skip("This check needs a native Qt desktop and OpenGL.")
@@ -1030,6 +1099,63 @@ def test_native_sidebar_background_and_text_follow_theme_changes(application):
         window.close()
 
 
+def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
+    """Verify the rendered scene icons and branch mouse targets in both themes."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native desktop window.")
+
+    scene = Scene(context="ViewerPrototype")
+    group = scene.add_group("Assembly")
+    group.add(Box(1, 1, 1).to_polygonal_surface().to_mesh(), name="Mesh")
+    group.add(Point(0, 0, 0), name="Point")
+    group.add(Line([0, 0, 0], [1, 0, 0]), name="Line")
+    group.add(Circle(1.0), name="Circle")
+    viewer = Viewer(SceneDocument(scene))
+    window = viewer.window
+    tree = window.findChild(QTreeWidget)
+    branch = tree.topLevelItem(0)
+    children = [branch.child(i) for i in range(branch.childCount())]
+    window.show()
+    window.activateWindow()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        assert branch.icon(0).isNull()
+        assert [child.text(0) for child in children] == ["Mesh", "Point", "Line", "Circle"]
+        for appearance, theme in (("dark", DARK_THEME), ("light", LIGHT_THEME), ("dark", DARK_THEME)):
+            viewer.set_appearance(appearance)
+            masks = set()
+            for child in children:
+                icon = child.icon(0)
+                for mode, color in ((QIcon.Mode.Normal, theme.text), (QIcon.Mode.Selected, theme.accent_text)):
+                    pixels = _pixels(icon.pixmap(tree.iconSize(), 2.0, mode).toImage())
+                    assert np.any(np.all(pixels == QColor(color).getRgb(), axis=1))
+                masks.add((pixels[:, 3] > 0).tobytes())
+            assert len(masks) == len(children)
+
+            row = tree.visualItemRect(branch)
+            indicator = row.adjusted(-tree.indentation(), 0, -row.width(), 0)
+            expanded = tree.viewport().grab(indicator).toImage()
+            text = QColor(theme.text).getRgb()
+            assert np.any(np.all(_pixels(expanded) == text, axis=1))
+            QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=indicator.center())
+            assert not branch.isExpanded()
+            collapsed = tree.viewport().grab(indicator).toImage()
+            assert np.any(np.all(_pixels(collapsed) == text, axis=1))
+            assert expanded != collapsed
+            QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=indicator.center())
+            assert branch.isExpanded()
+
+            row = tree.visualItemRect(children[1])
+            icon_rect = QRect(row.x(), row.y(), tree.iconSize().width() + 4, row.height())
+            assert np.any(np.all(_pixels(tree.viewport().grab(icon_rect).toImage()) == text, axis=1))
+            viewer.select_object(group.children[1].guid)
+            selected = _pixels(tree.viewport().grab(icon_rect).toImage())
+            assert np.any(np.all(selected == QColor(theme.accent_text).getRgb(), axis=1))
+            viewer.select_objects(())
+    finally:
+        window.close()
+
+
 def test_native_toolbar_uses_matching_background_and_icon_colors(application):
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
         pytest.skip("This check needs a composed native desktop window.")
@@ -1124,6 +1250,62 @@ def test_sidebar_actions_follow_the_extension_layout():
     finally:
         default.window.close()
         custom.window.close()
+
+
+def test_document_history_menu_rewinds_and_fast_forwards(monkeypatch, tmp_path):
+    """The Edit menu jumps through saved, hidden, and deleted document states."""
+    scene = Scene(context="ViewerPrototype")
+    group = scene.add_group("Assembly")
+    point = group.add(Point(0, 0, 0), name="Point")
+    viewer = Viewer(SceneDocument(scene))
+    tree = viewer.window.findChild(QTreeWidget)
+    viewer.select_object(point.guid)
+    tree.topLevelItem(0).child(0).setText(0, "Control point")
+    path = tmp_path / "history.compasscene"
+    viewer.save_document(path)
+    viewer.run_action("viewer.hide_selected")
+    viewer.run_action("viewer.delete_selected")
+    viewer.set_view(View.TOP)
+
+    def interact(dialog):
+        timeline = dialog.findChild(QListWidget)
+        go = next(button for button in dialog.findChildren(QPushButton) if button.text() == "Go to State")
+        assert [timeline.item(row).text() for row in range(timeline.count())] == [
+            "Start of history",
+            "Rename to 'Control point'  (Saved)",
+            "Hide Selected",
+            "Delete Selected  (Current)",
+        ]
+        assert not go.isEnabled()
+        timeline.setCurrentRow(0)
+        go.click()
+        assert scene.object(point.guid) is point and point.show
+        assert tree.topLevelItem(0).child(0).text(0) == "Point"
+        assert viewer.has_unsaved_changes
+        timeline.setCurrentRow(1)
+        go.click()
+        assert not viewer.has_unsaved_changes
+        assert tree.topLevelItem(0).child(0).text(0) == "Control point"
+        timeline.setCurrentRow(2)
+        go.click()
+        assert not point.show
+        timeline.setCurrentRow(3)
+        go.click()
+        assert tree.topLevelItem(0).childCount() == 0
+        assert viewer.view is View.TOP
+        assert timeline.currentRow() == viewer.editor.history_position == 3
+        return QDialog.DialogCode.Rejected
+
+    try:
+        monkeypatch.setattr(QDialog, "exec", interact)
+        _menu_action(viewer, "Edit", "Document History…").trigger()
+        assert viewer.editor.history_position == 3
+        viewer.open_document(path)
+        assert viewer.editor.history == ()
+        assert not viewer.has_unsaved_changes
+        assert tree.topLevelItem(0).child(0).text(0) == "Control point"
+    finally:
+        viewer.window.close()
 
 
 def test_settings_actions_commit_dialog_values_and_cancel(monkeypatch):

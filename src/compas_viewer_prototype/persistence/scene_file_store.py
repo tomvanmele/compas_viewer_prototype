@@ -49,9 +49,14 @@ class SceneFileStore:
 
         Examples
         --------
-        ```python
-        document = SceneFileStore().load(Path("survey.compasscene"))
-        ```
+        >>> document = SceneDocument(Scene(name="Survey", context="ViewerPrototype"))
+        >>> store = SceneFileStore()
+        >>> with TemporaryDirectory() as directory:
+        ...     path = Path(directory) / "survey.compasscene"
+        ...     store.save(document, path)
+        ...     reopened = store.load(path)
+        >>> reopened.scene.name
+        'Survey'
 
         """
         try:
@@ -82,9 +87,15 @@ class SceneFileStore:
 
         Examples
         --------
-        ```python
-        SceneFileStore().save(document, Path("survey.compasscene"))
-        ```
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> document = SceneDocument(scene)
+        >>> store = SceneFileStore()
+        >>> with TemporaryDirectory() as directory:
+        ...     path = Path(directory) / "survey.compasscene"
+        ...     store.save(document, path)
+        ...     saved = path.is_file()
+        >>> saved
+        True
 
         """
         scene = document.scene
@@ -109,9 +120,9 @@ def _check_bindings(scene: Scene) -> None:
 
     Examples
     --------
-    ```python
-    _check_bindings(document.scene)
-    ```
+    >>> scene = Scene(context="ViewerPrototype")
+    >>> _ = scene.add_group("Assembly")
+    >>> _check_bindings(scene)
 
     """
     items = scene.item_store

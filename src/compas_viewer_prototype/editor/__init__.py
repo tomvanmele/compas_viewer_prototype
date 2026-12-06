@@ -1,10 +1,11 @@
-"""Headless document editing and undo."""
+"""Headless document editing and history."""
 
 from .commands import EditCommand
 from .commands import RenameObject
 from .commands import SetObjectAttribute
 from .delete_objects import DeleteObjects
 from .document_editor import DocumentEditor
+from .document_editor import HistoryEntry
 from .document_store import DocumentStore
 from .scene_document import DocumentChange
 from .scene_document import SceneDocument
@@ -15,6 +16,7 @@ __all__ = [
     "DocumentEditor",
     "DocumentStore",
     "EditCommand",
+    "HistoryEntry",
     "RenameObject",
     "SceneDocument",
     "SetObjectAttribute",

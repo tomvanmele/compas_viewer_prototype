@@ -7,6 +7,7 @@ from ..extensions import Action
 from ..extensions import ExtensionRegistry
 from ..extensions import Menu
 from ..extensions import WindowLayout
+from .document_history import show_document_history
 from .file_actions import register_file_actions
 from .scene_panel import scene_panel
 from .selection_actions import register_object_actions
@@ -42,9 +43,10 @@ class DefaultViewerUI:
 
         Examples
         --------
-        ```python
-        DefaultViewerUI().register(registry)
-        ```
+        >>> registry = ExtensionRegistry()
+        >>> DefaultViewerUI().register(registry)
+        >>> registry.resolve_layout().right_panel
+        'viewer.scene'
 
         """
         file_actions = register_file_actions(registry)
@@ -58,6 +60,7 @@ class DefaultViewerUI:
         camera_settings, grid_settings, *appearance_actions = settings_actions
         registry.add_action(Action("viewer.undo", "Undo", _undo, icon_resource("undo")))
         registry.add_action(Action("viewer.redo", "Redo", _redo, icon_resource("redo")))
+        registry.add_action(Action("viewer.document_history", "Document History…", show_document_history))
         registry.add_action(Action("viewer.focus_selected", "Focus Selected", lambda v: v.focus_selected(), icon_resource("focus")))
         registry.add_action(
             Action(
@@ -84,7 +87,7 @@ class DefaultViewerUI:
                     Menu("File", file_actions),
                     Menu(
                         "Edit",
-                        ("viewer.undo", "viewer.redo", delete_selected, None, *visibility_actions),
+                        ("viewer.undo", "viewer.redo", "viewer.document_history", delete_selected, None, *visibility_actions),
                     ),
                     Menu(
                         "View",
@@ -125,9 +128,7 @@ def _undo(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.undo")
-    ```
+    >>> viewer.run_action("viewer.undo")  # doctest: +SKIP
 
     """
     viewer.editor.undo()
@@ -143,9 +144,7 @@ def _redo(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.redo")
-    ```
+    >>> viewer.run_action("viewer.redo")  # doctest: +SKIP
 
     """
     viewer.editor.redo()

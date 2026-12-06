@@ -37,9 +37,12 @@ def _rows(target: MeshObject, points: Sequence[Sequence[float]], colors: Sequenc
 
     Examples
     --------
-    ```python
-    rows = _rows(mesh_object, [(0, 0, 0)], [(1, 0, 0)])
-    ```
+    >>> from compas.geometry import Box
+    >>> mesh = Box(1, 1, 1).to_polygonal_surface().to_mesh()
+    >>> mesh_object = MeshObject(item=mesh)
+    >>> rows = _rows(mesh_object, [(0, 0, 0)], [(1, 0, 0)])
+    >>> rows.tolist()
+    [[0.0, 0.0, 0.0, 1.0, 0.0, 0.0]]
 
     """
     if not points:
@@ -53,9 +56,12 @@ class MeshRenderer:
 
     Examples
     --------
-    ```python
-    drawing = MeshRenderer.draw(mesh_object)
-    ```
+    >>> from compas.geometry import Box
+    >>> mesh = Box(1, 1, 1).to_polygonal_surface().to_mesh()
+    >>> mesh_object = MeshObject(item=mesh)
+    >>> drawing = MeshRenderer.draw(mesh_object)
+    >>> drawing.faces.shape
+    (36, 6)
 
     """
 
@@ -75,9 +81,12 @@ class MeshRenderer:
 
         Examples
         --------
-        ```python
-        drawing = MeshRenderer.draw(mesh_object)
-        ```
+        >>> from compas.geometry import Box
+        >>> mesh = Box(1, 1, 1).to_polygonal_surface().to_mesh()
+        >>> mesh_object = MeshObject(item=mesh)
+        >>> drawing = MeshRenderer.draw(mesh_object)
+        >>> drawing.faces.shape
+        (36, 6)
 
         """
         mesh = target.item
@@ -104,9 +113,12 @@ class MeshRenderer:
 
         Examples
         --------
-        ```python
-        outline = MeshRenderer._face_outline(mesh_object, mesh_object.mesh)
-        ```
+        >>> from compas.geometry import Box
+        >>> mesh = Box(1, 1, 1).to_polygonal_surface().to_mesh()
+        >>> mesh_object = MeshObject(item=mesh)
+        >>> outline = MeshRenderer._face_outline(mesh_object, mesh_object.mesh)
+        >>> outline.rows.shape
+        (24, 6)
 
         """
         if not target.show_faces:
@@ -144,9 +156,12 @@ class MeshRenderer:
 
         Examples
         --------
-        ```python
-        face_rows = MeshRenderer._faces(mesh_object, mesh_object.mesh)
-        ```
+        >>> from compas.geometry import Box
+        >>> mesh = Box(1, 1, 1).to_polygonal_surface().to_mesh()
+        >>> mesh_object = MeshObject(item=mesh)
+        >>> face_rows = MeshRenderer._faces(mesh_object, mesh_object.mesh)
+        >>> face_rows.shape
+        (36, 6)
 
         """
         points = []
@@ -183,9 +198,13 @@ class MeshRenderer:
 
         Examples
         --------
-        ```python
-        batches = MeshRenderer._components(mesh_object, mesh_object.mesh)
-        ```
+        >>> from compas.geometry import Box
+        >>> mesh = Box(1, 1, 1).to_polygonal_surface().to_mesh()
+        >>> mesh_object = MeshObject(item=mesh)
+        >>> mesh_object.show_edges = True
+        >>> batches = MeshRenderer._components(mesh_object, mesh_object.mesh)
+        >>> any(batch.primitive is Primitive.LINES for batch in batches)
+        True
 
         """
         edges = target.selected_edges() if target.show_edges else ()

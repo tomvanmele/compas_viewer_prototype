@@ -1,14 +1,16 @@
-"""Host the OpenGL renderer and translate Qt input to camera operations."""
+"""Host the OpenGL renderer and translate Qt input to navigation and picking."""
 
 from dataclasses import replace
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from PySide6.QtCore import QPointF
+from PySide6.QtCore import QRectF
 from PySide6.QtCore import Qt
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
+from PySide6.QtWidgets import QApplication
 
 from ..config import GridSettings
 from ..config import RenderMode
@@ -21,6 +23,7 @@ from ..theme import LIGHT_THEME
 from ..theme import Theme
 from ..theme import ViewportColors
 from .orientation_overlay import OrientationOverlay
+from .selection_overlay import SelectionOverlay
 
 if TYPE_CHECKING:
     import numpy as np
@@ -49,9 +52,8 @@ def surface_format(samples: int = 4) -> QSurfaceFormat:
 
     Examples
     --------
-    ```python
-    QSurfaceFormat.setDefaultFormat(surface_format(samples=4))
-    ```
+    >>> surface_format(samples=4).samples()
+    4
 
     """
     fmt = QSurfaceFormat()
@@ -64,6 +66,9 @@ def surface_format(samples: int = 4) -> QSurfaceFormat:
 
 class Viewport(QOpenGLWidget):
     """Draw mesh data and handle viewport navigation independently of the window layout.
+
+    The method examples use the `viewport` and `drawing` created below. Show
+    the viewport before trying the Qt event examples.
 
     Parameters
     ----------
@@ -88,6 +93,7 @@ class Viewport(QOpenGLWidget):
     """
 
     object_picked = Signal(object, bool)
+    objects_picked = Signal(object, bool)
 
     def __init__(self, drawing: SceneDrawing, config: "ViewportConfig") -> None:
         """Build the viewport and frame its initial drawing.
@@ -101,9 +107,9 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport = Viewport(drawing, ViewportConfig(initial_view=View.TOP))
-        ```
+        Create the viewport after starting a Qt application.
+
+        >>> viewport = Viewport(drawing, ViewportConfig(initial_view=View.TOP))  # doctest: +SKIP
 
         """
         super().__init__()
@@ -112,6 +118,7 @@ class Viewport(QOpenGLWidget):
         self._camera = Camera(config.initial_view, config.field_of_view)
         self._render_mode = config.initial_render_mode
         self._orientation = OrientationOverlay(self._camera, self)
+        self._selection_overlay = SelectionOverlay(self)
         self._colors = ViewportColors(background=config.background)
         self._base_theme = LIGHT_THEME
         self._theme = self._colors.apply(self._base_theme)
@@ -120,6 +127,7 @@ class Viewport(QOpenGLWidget):
         self._selected: frozenset[UUID] = frozenset()
         self._renderer: OpenGLRenderer | None = None
         self._last_position: QPointF | None = None
+        self._selection_start: QPointF | None = None
         self.set_drawing(drawing)
         self.fit_scene()
 
@@ -134,9 +142,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        mode = viewport.render_mode
-        ```
+        >>> mode = viewport.render_mode  # doctest: +SKIP
 
         """
         return self._render_mode
@@ -152,9 +158,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.view
-        ```
+        >>> viewport.view  # doctest: +SKIP
 
         """
         return self._camera.view
@@ -170,9 +174,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.field_of_view
-        ```
+        >>> viewport.field_of_view  # doctest: +SKIP
 
         """
         return self._camera.field_of_view
@@ -188,9 +190,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.camera_settings
-        ```
+        >>> viewport.camera_settings  # doctest: +SKIP
 
         """
         return self._camera.settings
@@ -206,9 +206,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.grid_settings
-        ```
+        >>> viewport.grid_settings  # doctest: +SKIP
 
         """
         return self._grid
@@ -224,9 +222,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.colors
-        ```
+        >>> viewport.colors  # doctest: +SKIP
 
         """
         return self._colors
@@ -242,9 +238,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.base_theme
-        ```
+        >>> viewport.base_theme  # doctest: +SKIP
 
         """
         return self._base_theme
@@ -259,9 +253,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.set_drawing(SceneRenderer().draw(scene))
-        ```
+        >>> viewport.set_drawing(SceneRenderer().draw(scene))  # doctest: +SKIP
 
         """
         self._drawing = drawing
@@ -274,9 +266,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.fit_scene()
-        ```
+        >>> viewport.fit_scene()  # doctest: +SKIP
 
         """
         self.fit(self._drawing.positions())
@@ -291,9 +281,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.fit(drawing.positions())
-        ```
+        >>> viewport.fit(drawing.positions())  # doctest: +SKIP
 
         """
         self._camera.fit(points)
@@ -309,9 +297,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.set_view(View.FRONT)
-        ```
+        >>> viewport.set_view(View.FRONT)  # doctest: +SKIP
 
         """
         self._camera.set_view(view)
@@ -328,9 +314,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.set_render_mode(RenderMode.FLAT)
-        ```
+        >>> viewport.set_render_mode(RenderMode.FLAT)  # doctest: +SKIP
 
         """
         self._render_mode = mode
@@ -346,9 +330,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.set_field_of_view(50)
-        ```
+        >>> viewport.set_field_of_view(50)  # doctest: +SKIP
 
         """
         self._camera.set_field_of_view(degrees)
@@ -364,9 +346,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.set_camera_settings(viewport.camera_settings.with_view(View.TOP))
-        ```
+        >>> viewport.set_camera_settings(viewport.camera_settings.with_view(View.TOP))  # doctest: +SKIP
 
         """
         self._camera.set_settings(settings)
@@ -383,9 +363,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.set_theme(DARK_THEME)
-        ```
+        >>> viewport.set_theme(DARK_THEME)  # doctest: +SKIP
 
         """
         self._base_theme = theme
@@ -401,9 +379,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.set_colors(ViewportColors(background=(0.2, 0.2, 0.2)))
-        ```
+        >>> viewport.set_colors(ViewportColors(background=(0.2, 0.2, 0.2)))  # doctest: +SKIP
 
         """
         self._colors = colors
@@ -429,9 +405,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.set_selected((occurrence.guid,))
-        ```
+        >>> viewport.set_selected((occurrence.guid,))  # doctest: +SKIP
 
         """
         selected = frozenset(guids)
@@ -444,9 +418,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.toggle_grid()
-        ```
+        >>> viewport.toggle_grid()  # doctest: +SKIP
 
         """
         self.set_grid_settings(replace(self._grid, visible=not self._grid.visible))
@@ -461,9 +433,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.set_grid_settings(GridSettings(spacing=0.25, steps=12))
-        ```
+        >>> viewport.set_grid_settings(GridSettings(spacing=0.25, steps=12))  # doctest: +SKIP
 
         """
         if settings != self._grid:
@@ -478,15 +448,15 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.show()  # Qt initializes OpenGL once a surface is available.
-        ```
+        Qt initializes OpenGL once a surface is available.
+
+        >>> viewport.show()  # doctest: +SKIP
 
         """
         self.context().aboutToBeDestroyed.connect(self.release_renderer)
 
     def resizeEvent(self, event: "QResizeEvent") -> None:
-        """Keep the orientation overlay anchored while the viewport resizes.
+        """Keep the orientation and selection overlays aligned with the viewport.
 
         Parameters
         ----------
@@ -495,22 +465,23 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.resize(800, 600)  # Qt updates the overlay anchor.
-        ```
+        Qt updates the overlay anchor.
+
+        >>> viewport.resize(800, 600)  # doctest: +SKIP
 
         """
         super().resizeEvent(event)
         self._orientation.move(12, max(0, self.height() - self._orientation.height() - 12))
+        self._selection_overlay.setGeometry(self.rect())
 
     def paintGL(self) -> None:
         """Upload pending data and draw the current frame.
 
         Examples
         --------
-        ```python
-        viewport.update()  # Qt schedules the OpenGL repaint.
-        ```
+        Qt schedules the OpenGL repaint.
+
+        >>> viewport.update()  # doctest: +SKIP
 
         """
         if self._renderer is None:
@@ -540,9 +511,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport.release_renderer()
-        ```
+        >>> viewport.release_renderer()  # doctest: +SKIP
 
         """
         if self._renderer is not None:
@@ -554,7 +523,7 @@ class Viewport(QOpenGLWidget):
                 self.doneCurrent()
 
     def mousePressEvent(self, event: "QMouseEvent") -> None:
-        """Start camera navigation when a navigation button is pressed.
+        """Start a selection or camera gesture according to the pressed button.
 
         Parameters
         ----------
@@ -563,19 +532,24 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        QTest.mousePress(viewport, Qt.MouseButton.RightButton, pos=start)
-        ```
+        Press on an exposed viewport using Qt Test.
+
+        >>> QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=start)  # doctest: +SKIP
 
         """
-        if event.button() in (Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton):
+        if self._last_position is not None or self._selection_start is not None:
+            event.accept()
+        elif event.button() == Qt.MouseButton.LeftButton:
+            self._selection_start = event.position()
+            event.accept()
+        elif event.button() in (Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton):
             self._last_position = event.position()
             event.accept()
         else:
             super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: "QMouseEvent") -> None:
-        """Pan or orbit in response to an active navigation drag.
+        """Update the selection rectangle or navigate with the active drag.
 
         Parameters
         ----------
@@ -584,11 +558,18 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        QTest.mouseMove(viewport, end)  # After pressing a camera navigation button.
-        ```
+        Move the pointer after pressing a mouse button on the viewport.
+
+        >>> QTest.mouseMove(viewport, end)  # doctest: +SKIP
 
         """
+        if self._selection_start is not None:
+            position = event.position()
+            if self._is_selection_drag(self._selection_start, position):
+                bounds = QRectF(self._selection_start, position).normalized()
+                self._selection_overlay.show_rectangle(bounds, self._theme.accent)
+            event.accept()
+            return
         if self._last_position is None:
             super().mouseMoveEvent(event)
             return
@@ -603,7 +584,7 @@ class Viewport(QOpenGLWidget):
         event.accept()
 
     def mouseReleaseEvent(self, event: "QMouseEvent") -> None:
-        """End a drag or emit the occurrence picked by a left click.
+        """Finish navigation, a single pick, or a directional window pick.
 
         Parameters
         ----------
@@ -612,19 +593,29 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        QTest.mouseRelease(viewport, Qt.MouseButton.RightButton, pos=end)
-        ```
+        Release the left button to finish a pick or selection window.
+
+        >>> QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=end)  # doctest: +SKIP
 
         """
-        if self._last_position is not None:
+        if self._last_position is not None and event.button() in (Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton):
             self._last_position = None
             event.accept()
-        elif event.button() == Qt.MouseButton.LeftButton:
+        elif self._selection_start is not None and event.button() == Qt.MouseButton.LeftButton:
+            start = self._selection_start
             position = event.position()
+            dragged = self._is_selection_drag(start, position)
+            self._selection_start = None
+            self._selection_overlay.hide()
             width, height = self.width(), self.height()
-            guid = self._drawing.pick(self._camera.matrix(width, height), position.x(), position.y(), width, height)
-            self.object_picked.emit(guid, bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier))
+            matrix = self._camera.matrix(width, height)
+            extend = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+            if dragged:
+                guids = self._drawing.pick_window(matrix, start.toTuple(), position.toTuple(), width, height)
+                self.objects_picked.emit(guids, extend)
+            else:
+                guid = self._drawing.pick(matrix, position.x(), position.y(), width, height)
+                self.object_picked.emit(guid, extend)
             event.accept()
         else:
             super().mouseReleaseEvent(event)
@@ -639,9 +630,9 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        QApplication.sendEvent(viewport, wheel_event)
-        ```
+        Send a wheel event to an exposed viewport.
+
+        >>> QApplication.sendEvent(viewport, wheel_event)  # doctest: +SKIP
 
         """
         pixels = event.pixelDelta().y()
@@ -651,7 +642,7 @@ class Viewport(QOpenGLWidget):
         event.accept()
 
     def keyPressEvent(self, event: "QKeyEvent") -> None:
-        """Apply the camera preset or framing shortcut for a supported key.
+        """Apply a viewport shortcut or cancel a selection drag.
 
         Parameters
         ----------
@@ -660,9 +651,9 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        QTest.keyClick(viewport, Qt.Key.Key_2)  # Top view.
-        ```
+        Send the Top view shortcut to the viewport.
+
+        >>> QTest.keyClick(viewport, Qt.Key.Key_2)  # doctest: +SKIP
 
         """
         views: dict[int, View] = {
@@ -671,7 +662,10 @@ class Viewport(QOpenGLWidget):
             Qt.Key.Key_3: View.FRONT,
             Qt.Key.Key_4: View.RIGHT,
         }
-        if event.key() in views:
+        if event.key() == Qt.Key.Key_Escape and self._selection_start is not None:
+            self._selection_start = None
+            self._selection_overlay.hide()
+        elif event.key() in views:
             self.set_view(views[event.key()])
         elif event.key() == Qt.Key.Key_H:
             self.fit_scene()
@@ -679,6 +673,28 @@ class Viewport(QOpenGLWidget):
             super().keyPressEvent(event)
             return
         event.accept()
+
+    def _is_selection_drag(self, start: QPointF, end: QPointF) -> bool:
+        """Check whether a left gesture has started drawing a selection window.
+
+        Parameters
+        ----------
+        start
+            The initial cursor position.
+        end
+            The current cursor position.
+
+        Returns
+        -------
+        bool
+            Whether the gesture is a window drag.
+
+        Examples
+        --------
+        >>> viewport._is_selection_drag(QPointF(0, 0), QPointF(100, 100))  # doctest: +SKIP
+
+        """
+        return not self._selection_overlay.isHidden() or (end - start).manhattanLength() >= QApplication.startDragDistance()
 
     def _grid_vertices(self) -> "NDArray[np.float32] | None":
         """Prepare guide vertices for the current grid and theme.
@@ -690,9 +706,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        guides = viewport._grid_vertices()
-        ```
+        >>> guides = viewport._grid_vertices()  # doctest: +SKIP
 
         """
         return grid_vertices(self._grid.spacing, self._grid.steps, self._theme) if self._grid.visible else None
@@ -702,9 +716,7 @@ class Viewport(QOpenGLWidget):
 
         Examples
         --------
-        ```python
-        viewport._update_clip_bounds()
-        ```
+        >>> viewport._update_clip_bounds()  # doctest: +SKIP
 
         """
         positions = self._drawing.positions()

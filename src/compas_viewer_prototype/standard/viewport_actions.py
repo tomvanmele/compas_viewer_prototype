@@ -50,9 +50,10 @@ def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
     Examples
     --------
-    ```python
-    toolbar = register_view_actions(registry)
-    ```
+    >>> registry = ExtensionRegistry()
+    >>> toolbar = register_view_actions(registry)
+    >>> "viewer.fit" in toolbar
+    True
 
     """
     actions = tuple(
@@ -87,9 +88,10 @@ def register_render_mode_actions(registry: ExtensionRegistry) -> tuple[str, ...]
 
     Examples
     --------
-    ```python
-    rendering_actions = register_render_mode_actions(registry)
-    ```
+    >>> registry = ExtensionRegistry()
+    >>> rendering_actions = register_render_mode_actions(registry)
+    >>> "viewer.render_wireframe" in rendering_actions
+    True
 
     """
     actions = tuple(
@@ -121,9 +123,10 @@ def register_viewport_settings_actions(registry: ExtensionRegistry) -> tuple[str
 
     Examples
     --------
-    ```python
-    settings_actions = register_viewport_settings_actions(registry)
-    ```
+    >>> registry = ExtensionRegistry()
+    >>> settings_actions = register_viewport_settings_actions(registry)
+    >>> "viewer.camera_settings" in settings_actions
+    True
 
     """
     actions = (
@@ -152,9 +155,11 @@ def register_sidebar_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
     Examples
     --------
-    ```python
-    sidebar_menu = Menu("Sidebars", register_sidebar_actions(registry))
-    ```
+    >>> from compas_viewer_prototype.extensions import Menu
+    >>> registry = ExtensionRegistry()
+    >>> sidebar_menu = Menu("Sidebars", register_sidebar_actions(registry))
+    >>> next(sidebar_menu.action_ids())
+    'viewer.toggle_left_sidebar'
 
     """
     actions = (
@@ -188,9 +193,7 @@ def _camera_settings(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.camera_settings")
-    ```
+    >>> viewer.run_action("viewer.camera_settings")  # doctest: +SKIP
 
     """
     dialog = QDialog(viewer.window)
@@ -222,9 +225,7 @@ def _camera_settings(viewer: "Viewer") -> None:
 
         Examples
         --------
-        ```python
-        field = number("yaw", -55.0, -360.0, 360.0, angle=True)
-        ```
+        >>> field = number("yaw", -55.0, -360.0, 360.0, angle=True)  # doctest: +SKIP
 
         """
         field = QDoubleSpinBox()
@@ -252,9 +253,7 @@ def _camera_settings(viewer: "Viewer") -> None:
 
         Examples
         --------
-        ```python
-        yaw = value(field)
-        ```
+        >>> yaw = value(field)  # doctest: +SKIP
 
         """
         initial, displayed = originals[field]
@@ -323,9 +322,7 @@ def _grid_settings(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.grid_settings")
-    ```
+    >>> viewer.run_action("viewer.grid_settings")  # doctest: +SKIP
 
     """
     dialog = QDialog(viewer.window)
@@ -365,9 +362,7 @@ def _theme(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.theme")
-    ```
+    >>> viewer.run_action("viewer.theme")  # doctest: +SKIP
 
     """
     choices: dict[str, Appearance] = {"System": "system", "Light": "light", "Dark": "dark"}
@@ -388,9 +383,7 @@ def _viewport_colors(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.colors")
-    ```
+    >>> viewer.run_action("viewer.colors")  # doctest: +SKIP
 
     """
     dialog = _ViewportColorsDialog(viewer)
@@ -434,9 +427,7 @@ class _ViewportColorsDialog(QDialog):
 
         Examples
         --------
-        ```python
-        dialog = _ViewportColorsDialog(viewer)
-        ```
+        >>> dialog = _ViewportColorsDialog(viewer)  # doctest: +SKIP
 
         """
         super().__init__(viewer.window)
@@ -476,9 +467,7 @@ class _ViewportColorsDialog(QDialog):
 
         Examples
         --------
-        ```python
-        background = dialog._color("background")
-        ```
+        >>> background = dialog._color("background")  # doctest: +SKIP
 
         """
         override = getattr(self.colors, role)
@@ -494,9 +483,7 @@ class _ViewportColorsDialog(QDialog):
 
         Examples
         --------
-        ```python
-        dialog._choose("grid")
-        ```
+        >>> dialog._choose("grid")  # doctest: +SKIP
 
         """
         color = QColorDialog.getColor(self._color(role), self, self.roles[role])
@@ -514,9 +501,7 @@ class _ViewportColorsDialog(QDialog):
 
         Examples
         --------
-        ```python
-        dialog._reset("background")
-        ```
+        >>> dialog._reset("background")  # doctest: +SKIP
 
         """
         self.colors = replace(self.colors, **{role: None})
@@ -532,9 +517,7 @@ class _ViewportColorsDialog(QDialog):
 
         Examples
         --------
-        ```python
-        dialog._refresh("selection")
-        ```
+        >>> dialog._refresh("selection")  # doctest: +SKIP
 
         """
         choose, reset = self._controls[role]

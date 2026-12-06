@@ -44,9 +44,9 @@ def _example_document() -> SceneDocument:
 
     Examples
     --------
-    ```python
-    document = _example_document()
-    ```
+    >>> document = _example_document()
+    >>> [obj.name for obj in document.scene.objects if obj.name.startswith("Survey")]
+    ['Survey point', 'Survey line', 'Survey circle']
 
     """
     scene = Scene()

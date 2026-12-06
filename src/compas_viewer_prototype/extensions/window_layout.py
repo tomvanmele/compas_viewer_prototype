@@ -40,9 +40,9 @@ class Menu:
 
         Examples
         --------
-        ```python
-        actions = tuple(Menu("View", ("viewer.fit",)).action_ids())
-        ```
+        >>> actions = tuple(Menu("View", ("viewer.fit",)).action_ids())
+        >>> actions
+        ('viewer.fit',)
 
         """
         for action in self.actions:
@@ -93,9 +93,9 @@ class WindowLayout:
 
         Examples
         --------
-        ```python
-        actions = WindowLayout(toolbar=("viewer.fit",)).action_ids()
-        ```
+        >>> actions = WindowLayout(toolbar=("viewer.fit",)).action_ids()
+        >>> actions
+        ('viewer.fit',)
 
         """
         return tuple(dict.fromkeys((*self.toolbar, *(key for menu in self.menus for key in menu.action_ids()))))

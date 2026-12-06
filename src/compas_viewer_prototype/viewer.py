@@ -37,7 +37,8 @@ class Viewer:
     Omit extensions for the standard UI. Pass an empty iterable for the bare
     viewport. An explicit list supplies the contributions for this instance.
 
-    Call `show()` from a desktop Python session.
+    Call `show()` from a desktop Python session. The method examples use the
+    `viewer` instance created below and the objects in its working scene.
 
     Parameters
     ----------
@@ -89,9 +90,9 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer = Viewer(document, config=ViewerConfig(appearance="light"))
-        ```
+        Construct a Viewer for an existing scene document in a desktop session.
+
+        >>> viewer = Viewer(document, config=ViewerConfig(appearance="light"))  # doctest: +SKIP
 
         """
         self.config = config if config is not None else ViewerConfig()
@@ -126,6 +127,7 @@ class Viewer:
         self._app = app
         self._viewport = Viewport(self._presenter.drawing, self.config.viewport)
         self._viewport.object_picked.connect(self._pick_object)
+        self._viewport.objects_picked.connect(self._pick_objects)
         self._actions = dict(registry.actions)
         self._window = ViewerWindow(self._viewport, layout.title, self.config.window, self.config.appearance)
         self._unsubscribe_editor = self.editor.subscribe(self._document_changed)
@@ -142,9 +144,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.window
-        ```
+        >>> viewer.window  # doctest: +SKIP
 
         """
         return self._window
@@ -160,9 +160,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.scene
-        ```
+        >>> viewer.scene  # doctest: +SKIP
 
         """
         return self.editor.document.scene
@@ -178,9 +176,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.document_path
-        ```
+        >>> viewer.document_path  # doctest: +SKIP
 
         """
         return self._document_path
@@ -196,9 +192,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.has_unsaved_changes
-        ```
+        >>> viewer.has_unsaved_changes  # doctest: +SKIP
 
         """
         return self.editor.is_modified or (self.document_path is None and bool(self.scene.objects or self.scene.annotations))
@@ -214,9 +208,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        mode = viewer.render_mode
-        ```
+        >>> mode = viewer.render_mode  # doctest: +SKIP
 
         """
         return self._viewport.render_mode
@@ -232,9 +224,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.view
-        ```
+        >>> viewer.view  # doctest: +SKIP
 
         """
         return self._viewport.view
@@ -250,9 +240,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.field_of_view
-        ```
+        >>> viewer.field_of_view  # doctest: +SKIP
 
         """
         return self._viewport.field_of_view
@@ -268,9 +256,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.camera_settings
-        ```
+        >>> viewer.camera_settings  # doctest: +SKIP
 
         """
         return self._viewport.camera_settings
@@ -286,9 +272,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.grid_settings
-        ```
+        >>> viewer.grid_settings  # doctest: +SKIP
 
         """
         return self._viewport.grid_settings
@@ -304,9 +288,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.appearance
-        ```
+        >>> viewer.appearance  # doctest: +SKIP
 
         """
         return self._window.appearance
@@ -322,9 +304,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.viewport_colors
-        ```
+        >>> viewer.viewport_colors  # doctest: +SKIP
 
         """
         return self._viewport.colors
@@ -340,9 +320,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.viewport_base_theme
-        ```
+        >>> viewer.viewport_base_theme  # doctest: +SKIP
 
         """
         return self._viewport.base_theme
@@ -358,9 +336,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.scene_refreshed
-        ```
+        >>> viewer.scene_refreshed  # doctest: +SKIP
 
         """
         return self._window.scene_refreshed
@@ -376,9 +352,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.selection_changed
-        ```
+        >>> viewer.selection_changed  # doctest: +SKIP
 
         """
         return self._window.selection_changed
@@ -394,9 +368,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.selected_object_guids
-        ```
+        >>> viewer.selected_object_guids  # doctest: +SKIP
 
         """
         return self._selected_object_guids
@@ -412,9 +384,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.selected_object_guid
-        ```
+        >>> viewer.selected_object_guid  # doctest: +SKIP
 
         """
         return self._selected_object_guids[0] if self._selected_object_guids else None
@@ -430,9 +400,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.is_isolated
-        ```
+        >>> viewer.is_isolated  # doctest: +SKIP
 
         """
         return self._presenter.is_isolated
@@ -447,9 +415,9 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.select_object(occurrence.guid)
-        ```
+        Select an occurrence already present in the working scene.
+
+        >>> viewer.select_object(occurrence.guid)  # doctest: +SKIP
 
         """
         self.select_objects((guid,) if guid is not None else ())
@@ -464,9 +432,9 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.select_objects((base.guid, cover.guid))
-        ```
+        Select two occurrences from the working scene.
+
+        >>> viewer.select_objects((base.guid, cover.guid))  # doctest: +SKIP
 
         """
         selection = tuple(dict.fromkeys(guids))
@@ -481,9 +449,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.toggle_grid()
-        ```
+        >>> viewer.toggle_grid()  # doctest: +SKIP
 
         """
         self._viewport.toggle_grid()
@@ -493,9 +459,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.new_document()
-        ```
+        >>> viewer.new_document()  # doctest: +SKIP
 
         """
         self._replace_document(SceneDocument(Scene(context=self.scene.context)), None)
@@ -510,9 +474,9 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.open_document(Path("survey.compasscene"))
-        ```
+        Open an existing scene archive.
+
+        >>> viewer.open_document(Path("survey.compasscene"))  # doctest: +SKIP
 
         """
         self._replace_document(self.store.load(path), path)
@@ -527,9 +491,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.save_document(Path("survey.compasscene"))
-        ```
+        >>> viewer.save_document(Path("survey.compasscene"))  # doctest: +SKIP
 
         """
         path = path if path is not None else self._document_path
@@ -549,9 +511,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.run_action("viewer.fit")
-        ```
+        >>> viewer.run_action("viewer.fit")  # doctest: +SKIP
 
         """
         self._actions[action_id].run(self)
@@ -561,9 +521,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.fit_scene()
-        ```
+        >>> viewer.fit_scene()  # doctest: +SKIP
 
         """
         self._viewport.fit_scene()
@@ -573,9 +531,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.focus_selected()
-        ```
+        >>> viewer.focus_selected()  # doctest: +SKIP
 
         """
         drawing = self._presenter.drawing
@@ -588,9 +544,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.isolate_selected()
-        ```
+        >>> viewer.isolate_selected()  # doctest: +SKIP
 
         """
         if self._selected_object_guids:
@@ -601,9 +555,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.end_isolation()
-        ```
+        >>> viewer.end_isolation()  # doctest: +SKIP
 
         """
         if self.is_isolated:
@@ -619,9 +571,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.set_view(View.TOP)
-        ```
+        >>> viewer.set_view(View.TOP)  # doctest: +SKIP
 
         """
         self._viewport.set_view(view)
@@ -636,9 +586,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.set_render_mode(RenderMode.WIREFRAME)
-        ```
+        >>> viewer.set_render_mode(RenderMode.WIREFRAME)  # doctest: +SKIP
 
         """
         if mode is self.render_mode:
@@ -659,9 +607,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.set_field_of_view(55)
-        ```
+        >>> viewer.set_field_of_view(55)  # doctest: +SKIP
 
         """
         self._viewport.set_field_of_view(degrees)
@@ -676,9 +622,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.set_camera_settings(viewer.camera_settings.with_view(View.FRONT))
-        ```
+        >>> viewer.set_camera_settings(viewer.camera_settings.with_view(View.FRONT))  # doctest: +SKIP
 
         """
         self._viewport.set_camera_settings(settings)
@@ -693,9 +637,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.set_grid_settings(GridSettings(spacing=0.5, steps=12))
-        ```
+        >>> viewer.set_grid_settings(GridSettings(spacing=0.5, steps=12))  # doctest: +SKIP
 
         """
         self._viewport.set_grid_settings(settings)
@@ -710,9 +652,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.set_appearance("dark")
-        ```
+        >>> viewer.set_appearance("dark")  # doctest: +SKIP
 
         """
         self._window.set_appearance(appearance)
@@ -727,9 +667,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.set_viewport_colors(ViewportColors(background=(0.1, 0.2, 0.3)))
-        ```
+        >>> viewer.set_viewport_colors(ViewportColors(background=(0.1, 0.2, 0.3)))  # doctest: +SKIP
 
         """
         self._viewport.set_colors(colors)
@@ -749,9 +687,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        has_scene_panel = viewer.has_sidebar("right")
-        ```
+        >>> has_scene_panel = viewer.has_sidebar("right")  # doctest: +SKIP
 
         """
         return self._window.has_sidebar(side)
@@ -766,9 +702,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.toggle_sidebar("right")
-        ```
+        >>> viewer.toggle_sidebar("right")  # doctest: +SKIP
 
         """
         self._window.toggle_sidebar(side)
@@ -778,10 +712,8 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        occurrence.show = False
-        viewer.refresh_scene()
-        ```
+        >>> occurrence.show = False  # doctest: +SKIP
+        >>> viewer.refresh_scene()  # doctest: +SKIP
 
         """
         self.editor.refresh_scene()
@@ -791,9 +723,9 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer.show()
-        ```
+        Start the Qt event loop in a desktop session.
+
+        >>> viewer.show()  # doctest: +SKIP
 
         """
         self._window.show()
@@ -813,9 +745,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer._replace_document(document, Path("survey.compasscene"))
-        ```
+        >>> viewer._replace_document(document, Path("survey.compasscene"))  # doctest: +SKIP
 
         """
         presenter = ScenePresenter(document, self._scene_renderer, wireframe=self.render_mode is RenderMode.WIREFRAME)
@@ -839,9 +769,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer._document_changed(DocumentChange.SCENE)
-        ```
+        >>> viewer._document_changed(DocumentChange.SCENE)  # doctest: +SKIP
 
         """
         if self._presenter.refresh(change):
@@ -859,9 +787,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer._set_isolation((occurrence.guid,))
-        ```
+        >>> viewer._set_isolation((occurrence.guid,))  # doctest: +SKIP
 
         """
         if self._presenter.isolate(selection):
@@ -882,9 +808,7 @@ class Viewer:
 
         Examples
         --------
-        ```python
-        viewer._pick_object(occurrence.guid, extend=True)
-        ```
+        >>> viewer._pick_object(occurrence.guid, extend=True)  # doctest: +SKIP
 
         """
         if not extend:
@@ -894,3 +818,20 @@ class Viewer:
                 self.select_objects(selected for selected in self._selected_object_guids if selected != guid)
             else:
                 self.select_objects((*self._selected_object_guids, guid))
+
+    def _pick_objects(self, guids: tuple[UUID, ...], extend: bool) -> None:
+        """Replace or extend the ordered selection with a window pick.
+
+        Parameters
+        ----------
+        guids
+            The occurrence GUIDs inside or crossing the selection rectangle.
+        extend
+            Whether to keep the current selection.
+
+        Examples
+        --------
+        >>> viewer._pick_objects((base.guid, cover.guid), extend=True)  # doctest: +SKIP
+
+        """
+        self.select_objects((*self._selected_object_guids, *guids) if extend else guids)

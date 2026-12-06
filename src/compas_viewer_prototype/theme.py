@@ -103,9 +103,9 @@ class ViewportColors:
 
         Examples
         --------
-        ```python
-        theme = ViewportColors(background=(0.1, 0.2, 0.3)).apply(LIGHT_THEME)
-        ```
+        >>> theme = ViewportColors(background=(0.1, 0.2, 0.3)).apply(LIGHT_THEME)
+        >>> theme.background
+        (0.1, 0.2, 0.3)
 
         """
         return replace(

@@ -24,9 +24,9 @@ class ExtensionRegistry:
 
         Examples
         --------
-        ```python
-        registry = ExtensionRegistry()
-        ```
+        >>> registry = ExtensionRegistry()
+        >>> len(registry.actions)
+        0
 
         """
         self.scene_renderer = SceneRenderer()
@@ -44,9 +44,10 @@ class ExtensionRegistry:
 
         Examples
         --------
-        ```python
-        registry.add_action(Action("app.fit", "Fit", lambda viewer: viewer.fit_scene()))
-        ```
+        >>> registry = ExtensionRegistry()
+        >>> registry.add_action(Action("app.fit", "Fit", lambda viewer: viewer.fit_scene()))
+        >>> registry.actions["app.fit"].title
+        'Fit'
 
         """
         if action.id in self.actions:
@@ -63,9 +64,11 @@ class ExtensionRegistry:
 
         Examples
         --------
-        ```python
-        registry.add_panel(Panel("app.count", "Count", lambda viewer: QLabel(str(len(viewer.scene.objects)))))
-        ```
+        >>> from PySide6.QtWidgets import QLabel
+        >>> registry = ExtensionRegistry()
+        >>> registry.add_panel(Panel("app.count", "Count", lambda viewer: QLabel(str(len(viewer.scene.objects)))))
+        >>> registry.panels["app.count"].title
+        'Count'
 
         """
         if panel.id in self.panels:
@@ -82,9 +85,11 @@ class ExtensionRegistry:
 
         Examples
         --------
-        ```python
-        registry.set_layout(WindowLayout(toolbar=("app.fit",)))
-        ```
+        >>> registry = ExtensionRegistry()
+        >>> registry.add_action(Action("app.fit", "Fit", lambda viewer: viewer.fit_scene()))
+        >>> registry.set_layout(WindowLayout(toolbar=("app.fit",)))
+        >>> registry.resolve_layout().toolbar
+        ('app.fit',)
 
         """
         if self._layout is not None:
@@ -101,9 +106,12 @@ class ExtensionRegistry:
 
         Examples
         --------
-        ```python
-        layout = registry.resolve_layout()  # After registering contributions.
-        ```
+        >>> registry = ExtensionRegistry()
+        >>> registry.add_action(Action("app.fit", "Fit", lambda viewer: viewer.fit_scene()))
+        >>> registry.set_layout(WindowLayout(toolbar=("app.fit",)))
+        >>> layout = registry.resolve_layout()  # After registering contributions.
+        >>> layout.toolbar
+        ('app.fit',)
 
         """
         layout = self._layout or WindowLayout()

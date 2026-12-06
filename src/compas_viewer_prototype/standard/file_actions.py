@@ -29,9 +29,11 @@ def register_file_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
     Examples
     --------
-    ```python
-    file_menu = Menu("File", register_file_actions(registry))
-    ```
+    >>> from compas_viewer_prototype.extensions import Menu
+    >>> registry = ExtensionRegistry()
+    >>> file_menu = Menu("File", register_file_actions(registry))
+    >>> next(file_menu.action_ids())
+    'viewer.new'
 
     """
     actions = (
@@ -55,9 +57,7 @@ def _new_document(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.new")
-    ```
+    >>> viewer.run_action("viewer.new")  # doctest: +SKIP
 
     """
     if _can_replace_document(viewer):
@@ -74,9 +74,7 @@ def _open_document(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.open")
-    ```
+    >>> viewer.run_action("viewer.open")  # doctest: +SKIP
 
     """
     filename, _ = QFileDialog.getOpenFileName(viewer.window, "Open Document", filter=_file_filter(viewer))
@@ -102,9 +100,7 @@ def _save_document(viewer: "Viewer") -> bool:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.save")
-    ```
+    >>> viewer.run_action("viewer.save")  # doctest: +SKIP
 
     """
     if viewer.document_path is None:
@@ -127,9 +123,7 @@ def _save_document_as(viewer: "Viewer") -> bool:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.save_as")
-    ```
+    >>> viewer.run_action("viewer.save_as")  # doctest: +SKIP
 
     """
     dialog = QFileDialog(viewer.window, "Save Document As")
@@ -158,9 +152,7 @@ def _write_document(viewer: "Viewer", path: Path | None = None) -> bool:
 
     Examples
     --------
-    ```python
-    written = _write_document(viewer, Path("survey.compasscene"))
-    ```
+    >>> written = _write_document(viewer, Path("survey.compasscene"))  # doctest: +SKIP
 
     """
     try:
@@ -186,10 +178,8 @@ def _can_replace_document(viewer: "Viewer") -> bool:
 
     Examples
     --------
-    ```python
-    if _can_replace_document(viewer):
-        viewer.new_document()
-    ```
+    >>> if _can_replace_document(viewer):  # doctest: +SKIP
+    ...     viewer.new_document()
 
     """
     if not viewer.has_unsaved_changes:
@@ -221,9 +211,7 @@ def _file_filter(viewer: "Viewer") -> str:
 
     Examples
     --------
-    ```python
-    file_filter = _file_filter(viewer)
-    ```
+    >>> file_filter = _file_filter(viewer)  # doctest: +SKIP
 
     """
     return f"Scene documents (*{viewer.store.suffix})"

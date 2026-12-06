@@ -29,9 +29,7 @@ class ObjectSettings(QGroupBox):
 
     Examples
     --------
-    ```python
-    panel = ObjectSettings(viewer)
-    ```
+    >>> panel = ObjectSettings(viewer)  # doctest: +SKIP
 
     """
 
@@ -45,9 +43,7 @@ class ObjectSettings(QGroupBox):
 
         Examples
         --------
-        ```python
-        panel = ObjectSettings(viewer)
-        ```
+        >>> panel = ObjectSettings(viewer)  # doctest: +SKIP
 
         """
         super().__init__("Object Settings")
@@ -83,9 +79,7 @@ class ObjectSettings(QGroupBox):
 
         Examples
         --------
-        ```python
-        panel.refresh()
-        ```
+        >>> panel.refresh()  # doctest: +SKIP
 
         """
         objects = tuple(self._viewer.scene.object(guid) for guid in self._viewer.selected_object_guids)
@@ -120,9 +114,7 @@ class ObjectSettings(QGroupBox):
 
         Examples
         --------
-        ```python
-        panel._rebuild_fields({"show": "boolean"})
-        ```
+        >>> panel._rebuild_fields({"show": "boolean"})  # doctest: +SKIP
 
         """
         for name, field in self._fields.items():
@@ -151,13 +143,13 @@ class ObjectSettings(QGroupBox):
 
         Examples
         --------
-        ```python
-        panel._apply("show", [False])  # One value for the single selected object.
-        ```
+        One value for the single selected object.
+
+        >>> panel._apply("show", [False])  # doctest: +SKIP
 
         """
         changes = {obj.guid: value for obj, value in zip(self._selected, values, strict=True)}
-        self._viewer.editor.execute(SetObjectAttribute(name, changes))
+        self._viewer.editor.execute(SetObjectAttribute(name, changes), label=f"Object Settings · {self._fields[name].label}")
         self._show_error("")
         self.refresh()
 
@@ -171,9 +163,7 @@ class ObjectSettings(QGroupBox):
 
         Examples
         --------
-        ```python
-        panel._show_error("Enter a valid number.")
-        ```
+        >>> panel._show_error("Enter a valid number.")  # doctest: +SKIP
 
         """
         self._error.setText(message)
@@ -197,9 +187,8 @@ def _section(name: str, kind: FieldKind) -> str:
 
     Examples
     --------
-    ```python
-    group = _section("facecolor", "color_dict")
-    ```
+    >>> _section("facecolor", "color_dict")
+    'Color'
 
     """
     if name == "name":

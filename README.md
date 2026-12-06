@@ -2,6 +2,8 @@
 
 A separate, small desktop project for trying an extensible Viewer architecture. The three examples use the same Core Scene and viewport APIs. The window layout comes from extensions.
 
+See the [Viewer architecture diagrams](VIEWER_DIAGRAMS.md) for how one Viewer starts up, edits a scene, draws frames, and saves a document.
+
 ## Run it
 
 Use Python 3.12 or newer in an environment with a working desktop OpenGL driver.
@@ -23,8 +25,14 @@ python -m pytest
 | 1, 2, 3, 4 | Perspective, Top, Front, Right |
 | H | Fit Scene |
 | Click geometry or a Scene row | Select and highlight the object |
+| Shift-click geometry | Add or remove that object |
+| Left-button drag from left to right | Select objects fully inside the rectangle |
+| Left-button drag from right to left | Select objects inside or crossing the rectangle |
+| Shift with either drag direction | Add the matches to the current selection |
 
 Keyboard navigation works while the viewport has focus. The X, Y, and Z indicator in the bottom-left corner follows the camera orientation. The standard profile adds a View menu, a navigation toolbar, and an editable Scene tree. Double-click an object name to rename it. Undo and Redo are in the Edit menu. The masonry example supplies its own layout with a wall inventory and a Wall Elevation action and reuses the standard Fit Scene action. It uses sample blocks to demonstrate the UI extension API.
+
+The viewport shows a dashed rectangle during a selection drag. Press Esc to cancel it. Window selection tests the drawn faces, strokes, and markers, including geometry behind other drawn objects. Hidden objects and objects outside the current isolation are excluded.
 
 ## Edit object settings
 
@@ -45,7 +53,7 @@ Click a color square to open the color picker. A split square indicates mixed co
 | Menu | Actions |
 | --- | --- |
 | File | New Document, Open Document, Save Document, and Save Document As. New and Open prompt when the current document has unsaved changes. |
-| Edit | Undo, Redo, Delete Selected, Hide Selected, and Show All. |
+| Edit | Undo, Redo, Document History, Delete Selected, Hide Selected, and Show All. |
 | View | Camera, rendering modes, framing, grid and axes, appearance, and sidebar controls. |
 | Select | Select by an object name substring, a base color from the scene, or an exact scene-object type. Invert Selection selects the remaining scene objects. |
 
@@ -54,6 +62,14 @@ Focus Selected frames the visible selected geometry. Isolate Selected displays a
 The flat **View** menu uses dividers between sections. **Lit** applies directional lighting to face colors and is the default. **Flat Color** uses the authored colors without lighting. **Wireframe** draws the original edges of visible mesh faces and keeps visible lines and markers pickable. **Ghosted** displays scene faces, strokes, and markers at 50% opacity. Change the mode from Python with `viewer.set_render_mode(RenderMode.GHOSTED)` or set `ViewportConfig(initial_render_mode=RenderMode.GHOSTED)` at startup.
 
 When converting a solid such as a box into a mesh for the Viewer, use `box.to_polygonal_surface().to_mesh()` to preserve its original face boundaries. Wireframe follows the topology of the mesh supplied to the scene.
+
+## Rewind or fast-forward document edits
+
+Open **Edit → Document History**, select a state, and click **Go to State**. **Start of history** is the state before the first recorded edit. The timeline marks the current state and, when available, the state saved to disk. Undo and Redo move one step on the same timeline. Making a new edit after rewinding replaces the edits ahead of that position.
+
+From Python, read `viewer.editor.history` and `viewer.editor.history_position`. Call `viewer.editor.seek(0)` to move to the start or `viewer.editor.seek(len(viewer.editor.history))` to move to the end. Extensions can name an edit with `editor.execute(command, label="Move supports")`.
+
+History belongs to the current editing session. Opening or creating a document starts a new timeline. Calling `viewer.refresh_scene()` after editing Core directly also resets the timeline. A `.compasscene` archive saves the scene and its bound items at the current position.
 
 ## Configure and save
 

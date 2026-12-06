@@ -29,9 +29,10 @@ class DocumentStore(Protocol):
 
         Examples
         --------
-        ```python
-        store.suffix
-        ```
+        >>> from compas_viewer_prototype.persistence import SceneFileStore
+        >>> store: DocumentStore = SceneFileStore()
+        >>> store.suffix
+        '.compasscene'
 
         """
         ...
@@ -51,9 +52,17 @@ class DocumentStore(Protocol):
 
         Examples
         --------
-        ```python
-        document = store.load(Path("survey.compasscene"))
-        ```
+        >>> from compas.scene import Scene
+        >>> from compas_viewer_prototype.persistence import SceneFileStore
+        >>> from tempfile import TemporaryDirectory
+        >>> document = SceneDocument(Scene(name="Survey", context="ViewerPrototype"))
+        >>> store: DocumentStore = SceneFileStore()
+        >>> with TemporaryDirectory() as directory:
+        ...     path = Path(directory) / "survey.compasscene"
+        ...     store.save(document, path)
+        ...     reopened = store.load(path)
+        >>> reopened.scene.name
+        'Survey'
 
         """
         ...
@@ -70,9 +79,18 @@ class DocumentStore(Protocol):
 
         Examples
         --------
-        ```python
-        store.save(document, Path("survey.compasscene"))
-        ```
+        >>> from compas.scene import Scene
+        >>> from compas_viewer_prototype.persistence import SceneFileStore
+        >>> from tempfile import TemporaryDirectory
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> document = SceneDocument(scene)
+        >>> store: DocumentStore = SceneFileStore()
+        >>> with TemporaryDirectory() as directory:
+        ...     path = Path(directory) / "survey.compasscene"
+        ...     store.save(document, path)
+        ...     saved = path.is_file()
+        >>> saved
+        True
 
         """
         ...

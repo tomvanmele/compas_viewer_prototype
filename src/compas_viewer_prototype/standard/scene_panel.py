@@ -3,10 +3,17 @@
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from PySide6.QtCore import QEvent
 from PySide6.QtCore import QItemSelectionModel
+from PySide6.QtCore import QPointF
 from PySide6.QtCore import QSignalBlocker
+from PySide6.QtCore import QSize
 from PySide6.QtCore import Qt
 from PySide6.QtCore import Slot
+from PySide6.QtGui import QIcon
+from PySide6.QtGui import QPainter
+from PySide6.QtGui import QPen
+from PySide6.QtGui import QPolygonF
 from PySide6.QtWidgets import QAbstractItemView
 from PySide6.QtWidgets import QFrame
 from PySide6.QtWidgets import QScrollArea
@@ -17,18 +24,34 @@ from PySide6.QtWidgets import QTreeWidgetItem
 from PySide6.QtWidgets import QVBoxLayout
 from PySide6.QtWidgets import QWidget
 
+from compas.datastructures import Mesh
+from compas.geometry import Circle
+from compas.geometry import Line
+from compas.geometry import Point
+from compas.scene import Group
+
+from ..assets import icon_resource
+from ..desktop.icons import svg_icon
 from ..editor import RenameObject
 from ..extensions import Panel
 from .object_settings import ObjectSettings
 
 if TYPE_CHECKING:
+    from PySide6.QtCore import QModelIndex
+    from PySide6.QtCore import QRect
     from PySide6.QtGui import QShowEvent
+
+    from compas.scene import SceneObject
 
     from ..viewer import Viewer
 
 
+_ICON_SIZE = 16
+_GEOMETRY_ICONS = {Mesh: "type", Point: "geometry_point", Line: "geometry_line", Circle: "geometry_circle"}
+
+
 class _SceneTree(QTreeWidget):
-    """Display the Core scene-object hierarchy and synchronize selection.
+    """Display the Core scene-object hierarchy with geometry icons.
 
     Parameters
     ----------
@@ -56,16 +79,16 @@ class _SceneTree(QTreeWidget):
 
         Examples
         --------
-        ```python
-        tree = _SceneTree(viewer)
-        ```
+        >>> tree = _SceneTree(viewer)  # doctest: +SKIP
 
         """
         super().__init__()
         self._viewer = viewer
         self._items: dict[UUID, QTreeWidgetItem] = {}
+        self._icons: dict[str, QIcon] = {}
         self._hierarchy: tuple[tuple[UUID, UUID], ...] = ()
         self.setHeaderHidden(True)
+        self.setIconSize(QSize(_ICON_SIZE, _ICON_SIZE))
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.itemSelectionChanged.connect(self._select)
         self.itemChanged.connect(self._rename)
@@ -75,13 +98,11 @@ class _SceneTree(QTreeWidget):
 
     @Slot()
     def refresh(self) -> None:
-        """Update names and rebuild rows when the Core hierarchy changes.
+        """Update row names and icons and rebuild rows when the hierarchy changes.
 
         Examples
         --------
-        ```python
-        tree.refresh()
-        ```
+        >>> tree.refresh()  # doctest: +SKIP
 
         """
         scene = self._viewer.scene
@@ -105,8 +126,92 @@ class _SceneTree(QTreeWidget):
                 self._hierarchy = hierarchy
 
             for guid, item in self._items.items():
-                item.setText(0, scene.object(guid).name)
+                occurrence = scene.object(guid)
+                item.setText(0, occurrence.name)
+                item.setIcon(0, self._scene_icon(occurrence))
         self._sync_selection(reveal=False)
+
+    def changeEvent(self, event: QEvent) -> None:
+        """Refresh the geometry icon colors when the tree palette changes.
+
+        Parameters
+        ----------
+        event
+            The event supplied by Qt.
+
+        Examples
+        --------
+        Switch the active Viewer to Dark mode to update the tree palette.
+
+        >>> viewer.set_appearance("dark")  # doctest: +SKIP
+
+        """
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange:
+            self._icons.clear()
+            self.refresh()
+
+    def drawBranches(self, painter: QPainter, rect: "QRect", index: "QModelIndex") -> None:
+        """Draw a theme-colored disclosure chevron in Qt's branch area.
+
+        Parameters
+        ----------
+        painter
+            The painter supplied by Qt.
+        rect
+            The indentation area beside the row.
+        index
+            The model index for the row.
+
+        Examples
+        --------
+        Qt redraws the chevron after a group is collapsed.
+
+        >>> group_row.setExpanded(False)  # doctest: +SKIP
+
+        """
+        if not self.model().hasChildren(index):
+            return
+        right_to_left = self.layoutDirection() == Qt.LayoutDirection.RightToLeft
+        half_indent = self.indentation() / 2
+        x = rect.left() + half_indent if right_to_left else rect.right() + 1 - half_indent
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(self.palette().text().color(), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.translate(x, rect.y() + rect.height() / 2)
+        if self.isExpanded(index):
+            painter.rotate(90)
+        elif right_to_left:
+            painter.rotate(180)
+        painter.drawPolyline(QPolygonF([QPointF(-1.75, -3.5), QPointF(1.75, 0), QPointF(-1.75, 3.5)]))
+        painter.restore()
+
+    def _scene_icon(self, occurrence: "SceneObject") -> QIcon:
+        """Choose a geometry icon from the item bound to the occurrence.
+
+        Parameters
+        ----------
+        occurrence
+            The Core scene object represented by the row.
+
+        Returns
+        -------
+        QIcon
+            The geometry icon, or an empty icon for a group.
+
+        Examples
+        --------
+        >>> icon = tree._scene_icon(viewer.scene.objects[0])  # doctest: +SKIP
+
+        """
+        if isinstance(occurrence, Group):
+            return QIcon()
+        geometry = occurrence.item
+        name = next((name for kind, name in _GEOMETRY_ICONS.items() if isinstance(geometry, kind)), "geometry_generic")
+        if name not in self._icons:
+            palette = self.palette()
+            self._icons[name] = svg_icon(icon_resource(name), palette.text().color().name(), size=_ICON_SIZE, selected_foreground=palette.highlightedText().color().name())
+        return self._icons[name]
 
     @Slot()
     def _sync_selection(self, *, reveal: bool = True) -> None:
@@ -119,9 +224,7 @@ class _SceneTree(QTreeWidget):
 
         Examples
         --------
-        ```python
-        tree._sync_selection(reveal=False)
-        ```
+        >>> tree._sync_selection(reveal=False)  # doctest: +SKIP
 
         """
         selected = set(self._viewer.selected_object_guids)
@@ -147,9 +250,9 @@ class _SceneTree(QTreeWidget):
 
         Examples
         --------
-        ```python
-        tree._select()  # Publish the current Qt selection.
-        ```
+        Publish the current Qt selection.
+
+        >>> tree._select()  # doctest: +SKIP
 
         """
         self._viewer.select_objects(item.data(0, Qt.ItemDataRole.UserRole) for item in self.selectedItems())
@@ -167,9 +270,7 @@ class _SceneTree(QTreeWidget):
 
         Examples
         --------
-        ```python
-        tree._rename(item, column=0)
-        ```
+        >>> tree._rename(item, column=0)  # doctest: +SKIP
 
         """
         guid = item.data(0, Qt.ItemDataRole.UserRole)
@@ -201,9 +302,7 @@ class _ScenePanel(QWidget):
 
         Examples
         --------
-        ```python
-        panel = _ScenePanel(viewer)
-        ```
+        >>> panel = _ScenePanel(viewer)  # doctest: +SKIP
 
         """
         super().__init__()
@@ -237,9 +336,9 @@ class _ScenePanel(QWidget):
 
         Examples
         --------
-        ```python
-        panel.show()  # Qt runs the initial splitter sizing callback.
-        ```
+        Qt runs the initial splitter sizing callback.
+
+        >>> panel.show()  # doctest: +SKIP
 
         """
         super().showEvent(event)
@@ -260,9 +359,11 @@ def scene_panel() -> Panel:
 
     Examples
     --------
-    ```python
-    registry.add_panel(scene_panel())
-    ```
+    >>> from compas_viewer_prototype.extensions import ExtensionRegistry
+    >>> registry = ExtensionRegistry()
+    >>> registry.add_panel(scene_panel())
+    >>> registry.panels["viewer.scene"].title
+    'Scene'
 
     """
     return Panel("viewer.scene", "Scene", _ScenePanel)

@@ -35,9 +35,9 @@ class OpenGLRenderer:
 
         Examples
         --------
-        ```python
-        renderer = OpenGLRenderer()  # With its viewport context current.
-        ```
+        With the viewport’s OpenGL context current, create its renderer.
+
+        >>> renderer = OpenGLRenderer()  # doctest: +SKIP
 
         """
         self._program = compileProgram(
@@ -102,9 +102,7 @@ class OpenGLRenderer:
 
         Examples
         --------
-        ```python
-        renderer.upload(drawing.vertices, components=drawing.components)
-        ```
+        >>> renderer.upload(drawing.vertices, components=drawing.components)  # doctest: +SKIP
 
         """
         self._count = len(vertices)
@@ -158,9 +156,7 @@ class OpenGLRenderer:
 
         Examples
         --------
-        ```python
-        renderer.draw(camera.matrix(800, 600), 800, 600, LIGHT_THEME.background)
-        ```
+        >>> renderer.draw(camera.matrix(800, 600), 800, 600, LIGHT_THEME.background)  # doctest: +SKIP
 
         """
         GL.glViewport(0, 0, width, height)
@@ -203,9 +199,7 @@ class OpenGLRenderer:
 
         Examples
         --------
-        ```python
-        renderer._draw_opaque((), frozenset(), 1.0)
-        ```
+        >>> renderer._draw_opaque((), frozenset(), 1.0)  # doctest: +SKIP
 
         """
         GL.glUniform1i(self._selected_uniform, False)
@@ -232,9 +226,7 @@ class OpenGLRenderer:
 
         Examples
         --------
-        ```python
-        renderer._draw_guides()
-        ```
+        >>> renderer._draw_guides()  # doctest: +SKIP
 
         """
         if self._guide_count:
@@ -267,9 +259,7 @@ class OpenGLRenderer:
 
         Examples
         --------
-        ```python
-        mode = renderer._select_component_program(batch, selected=False, pixel_ratio=2.0)
-        ```
+        >>> mode = renderer._select_component_program(batch, selected=False, pixel_ratio=2.0)  # doctest: +SKIP
 
         """
         if batch.primitive is Primitive.LINES:
@@ -293,9 +283,7 @@ class OpenGLRenderer:
 
         Examples
         --------
-        ```python
-        centers, starts, sizes, batches = renderer._primitive_layout()
-        ```
+        >>> centers, starts, sizes, batches = renderer._primitive_layout()  # doctest: +SKIP
 
         """
         if self._primitives is None:
@@ -330,9 +318,7 @@ class OpenGLRenderer:
 
         Examples
         --------
-        ```python
-        renderer._draw_translucent(camera.matrix(800, 600), (), frozenset(), 1.0, lit=False)
-        ```
+        >>> renderer._draw_translucent(camera.matrix(800, 600), (), frozenset(), 1.0, lit=False)  # doctest: +SKIP
 
         """
         centers, starts, sizes, batches = self._primitive_layout()
@@ -382,9 +368,9 @@ class OpenGLRenderer:
 
         Examples
         --------
-        ```python
-        renderer.close()  # With the owning OpenGL context current.
-        ```
+        Make the owning OpenGL context current before releasing its resources.
+
+        >>> renderer.close()  # doctest: +SKIP
 
         """
         GL.glDeleteBuffers(2, [self._buffer, self._indices])

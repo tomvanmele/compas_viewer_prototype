@@ -11,7 +11,7 @@
 - Follow the project's Python 3.12+ and Ruff settings in [pyproject.toml](pyproject.toml), including single-name imports and import ordering. Use `snake_case` for modules, functions, and attributes, `PascalCase` for classes, and the Qt-defined spelling for framework overrides. Name modules after their primary class or responsibility. Maintain explicit `__all__` in package initializers.
 - Use precise modern type annotations, `TYPE_CHECKING` for type-only imports, and simple code that preserves existing behavior. Fix a contract at its source when that makes downstream code simpler.
 - Document every new or changed function and class in the package and runnable examples, including private helpers. Use NumPy-style Markdown docstrings with a short description, `Parameters` for inputs, `Returns` for returned values, and one or more `Examples` showing meaningful use. Omit parameter types already in the signature and empty sections, including `Returns` for functions that return `None`. Document properties on the getter and leave a blank line before the closing quotes of multiline docstrings.
-- Use executable doctests for examples that can run without an interactive desktop. For Qt callback or GUI examples, show how callers trigger the behavior or state the required context.
+- Write Python examples with interactive interpreter prompts (`>>>` and `...`). Make examples self-contained doctests wherever practical. For examples that depend on a running GUI, a Qt callback, or an OpenGL context, explain the setup or trigger and use `# doctest: +SKIP` on statements that require that context. Use fenced `sh` blocks for shell commands.
 
 ## Checks and skills
 

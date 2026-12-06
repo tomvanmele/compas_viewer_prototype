@@ -32,9 +32,12 @@ class ViewerExtension(Protocol):
 
         Examples
         --------
-        ```python
-        extension.register(registry)
-        ```
+        >>> from compas_viewer_prototype.standard import DefaultViewerUI
+        >>> extension: ViewerExtension = DefaultViewerUI()
+        >>> registry = ExtensionRegistry()
+        >>> extension.register(registry)
+        >>> "viewer.fit" in registry.actions
+        True
 
         """
         ...

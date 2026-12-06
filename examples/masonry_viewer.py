@@ -27,9 +27,7 @@ def inspect_elevation(viewer: Viewer) -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("masonry.elevation")
-    ```
+    >>> viewer.run_action("masonry.elevation")  # doctest: +SKIP
 
     """
     viewer.set_view(View.FRONT)
@@ -51,9 +49,7 @@ def inventory(viewer: Viewer) -> QLabel:
 
     Examples
     --------
-    ```python
-    label = inventory(viewer)
-    ```
+    >>> label = inventory(viewer)  # doctest: +SKIP
 
     """
     label = QLabel(f"Mesh blocks in this wall: {len(viewer.scene.objects)}")
@@ -83,9 +79,10 @@ class MasonryExtension:
 
         Examples
         --------
-        ```python
-        MasonryExtension().register(registry)
-        ```
+        >>> registry = ExtensionRegistry()
+        >>> MasonryExtension().register(registry)
+        >>> "masonry.inventory" in registry.panels
+        True
 
         """
         registry.add_action(Action("masonry.elevation", "Wall Elevation", inspect_elevation, icon_resource("front")))
@@ -115,9 +112,11 @@ class MasonryUI:
 
         Examples
         --------
-        ```python
-        MasonryUI().register(registry)
-        ```
+        >>> registry = ExtensionRegistry()
+        >>> MasonryExtension().register(registry)
+        >>> MasonryUI().register(registry)
+        >>> registry.resolve_layout().left_panel
+        'masonry.inventory'
 
         """
         register_view_actions(registry)
@@ -140,9 +139,9 @@ def wall() -> Scene:
 
     Examples
     --------
-    ```python
-    document = SceneDocument(wall())
-    ```
+    >>> document = SceneDocument(wall())
+    >>> bool(document.scene.objects)
+    True
 
     """
     scene = Scene(context="ViewerPrototype")

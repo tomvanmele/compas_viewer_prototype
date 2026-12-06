@@ -69,9 +69,9 @@ class CameraSettings:
 
     Examples
     --------
-    ```python
-    settings = CameraSettings(View.TOP, (0, 0, 0), 3.6, -90, 90, 40)
-    ```
+    >>> settings = CameraSettings(View.TOP, (0, 0, 0), 3.6, -90, 90, 40)
+    >>> settings.distance
+    3.6
 
     """
 
@@ -97,9 +97,10 @@ class CameraSettings:
 
         Examples
         --------
-        ```python
-        top = camera.settings.with_view(View.TOP)
-        ```
+        >>> camera = Camera(View.PERSPECTIVE)
+        >>> top = camera.settings.with_view(View.TOP)
+        >>> top.view is View.TOP
+        True
 
         """
         yaw, pitch = _ANGLES[view]
@@ -139,9 +140,9 @@ class Camera:
 
         Examples
         --------
-        ```python
-        camera = Camera(View.TOP)
-        ```
+        >>> camera = Camera(View.TOP)
+        >>> camera.view is View.TOP
+        True
 
         """
         self.target = np.zeros(3)
@@ -162,9 +163,9 @@ class Camera:
 
         Examples
         --------
-        ```python
-        camera.field_of_view
-        ```
+        >>> camera = Camera(View.TOP)
+        >>> camera.field_of_view
+        40.0
 
         """
         return self._field_of_view
@@ -180,9 +181,9 @@ class Camera:
 
         Examples
         --------
-        ```python
-        camera.settings
-        ```
+        >>> camera = Camera(View.TOP)
+        >>> camera.settings.view is View.TOP
+        True
 
         """
         x, y, z = self.target
@@ -205,9 +206,10 @@ class Camera:
 
         Examples
         --------
-        ```python
-        camera.set_settings(camera.settings.with_view(View.FRONT))
-        ```
+        >>> camera = Camera(View.TOP)
+        >>> camera.set_settings(camera.settings.with_view(View.FRONT))
+        >>> camera.view is View.FRONT
+        True
 
         """
         view = View(settings.view)
@@ -238,9 +240,10 @@ class Camera:
 
         Examples
         --------
-        ```python
-        camera.set_field_of_view(60)
-        ```
+        >>> camera = Camera(View.PERSPECTIVE)
+        >>> camera.set_field_of_view(60.0)
+        >>> camera.field_of_view
+        60.0
 
         """
         if not 1 <= degrees <= 179:
@@ -257,9 +260,10 @@ class Camera:
 
         Examples
         --------
-        ```python
-        camera.set_view(View.TOP)
-        ```
+        >>> camera = Camera(View.PERSPECTIVE)
+        >>> camera.set_view(View.TOP)
+        >>> camera.view is View.TOP
+        True
 
         """
         self.view = view
@@ -277,9 +281,10 @@ class Camera:
 
         Examples
         --------
-        ```python
-        camera.fit(np.array([[0, 0, 0], [1, 2, 3]], dtype=np.float32))
-        ```
+        >>> camera = Camera(View.TOP)
+        >>> camera.fit(np.array([[0, 0, 0], [1, 2, 3]], dtype=np.float32))
+        >>> camera.target.tolist()
+        [0.5, 1.0, 1.5]
 
         """
         if len(points):
@@ -303,9 +308,9 @@ class Camera:
 
         Examples
         --------
-        ```python
-        camera.set_clip_bounds(drawing.positions(), guide_vertices[:, :3])
-        ```
+        >>> camera = Camera(View.TOP)
+        >>> points = np.array([[0, 0, 0], [1, 2, 3]], dtype=np.float32)
+        >>> camera.set_clip_bounds(points)
 
         """
         bounds = [(points.min(axis=0), points.max(axis=0)) for points in point_sets if len(points)]
@@ -323,9 +328,10 @@ class Camera:
 
         Examples
         --------
-        ```python
-        camera.orbit(dx=20, dy=-10)
-        ```
+        >>> camera = Camera(View.PERSPECTIVE)
+        >>> camera.orbit(dx=20, dy=-10)
+        >>> camera.view is View.PERSPECTIVE
+        True
 
         """
         if self.view != View.PERSPECTIVE:
@@ -350,9 +356,10 @@ class Camera:
 
         Examples
         --------
-        ```python
-        camera.pan(dx=20, dy=-10, width=800, height=600)
-        ```
+        >>> camera = Camera(View.TOP)
+        >>> camera.pan(dx=20, dy=-10, width=800, height=600)
+        >>> bool(np.any(camera.target))
+        True
 
         """
         right, up, _ = self._axes()
@@ -369,9 +376,11 @@ class Camera:
 
         Examples
         --------
-        ```python
-        camera.zoom(steps=1)
-        ```
+        >>> camera = Camera(View.TOP)
+        >>> before = camera.distance
+        >>> camera.zoom(steps=1)
+        >>> camera.distance < before
+        True
 
         """
         distance = self.distance * exp(-0.15 * float(np.clip(steps, -20, 20)))
@@ -394,9 +403,10 @@ class Camera:
 
         Examples
         --------
-        ```python
-        x_axis, y_axis, z_axis = camera.world_axes_in_view()
-        ```
+        >>> camera = Camera(View.TOP)
+        >>> x_axis, y_axis, z_axis = camera.world_axes_in_view()
+        >>> np.allclose(z_axis, (0, 0, 1))
+        True
 
         """
         return np.column_stack(self._axes())
@@ -418,9 +428,10 @@ class Camera:
 
         Examples
         --------
-        ```python
-        world_to_clip = camera.matrix(800, 600)
-        ```
+        >>> camera = Camera(View.TOP)
+        >>> world_to_clip = camera.matrix(800, 600)
+        >>> world_to_clip.shape
+        (4, 4)
 
         """
         right, up, back = self._axes()
@@ -459,9 +470,10 @@ class Camera:
 
         Examples
         --------
-        ```python
-        right, up, back = camera._axes()
-        ```
+        >>> camera = Camera(View.TOP)
+        >>> right, up, back = camera._axes()
+        >>> np.allclose(back, (0, 0, 1))
+        True
 
         """
         right = np.array([-sin(self.yaw), cos(self.yaw), 0.0])
@@ -485,9 +497,10 @@ class Camera:
 
         Examples
         --------
-        ```python
-        half_span = camera._half_height(800, 600)
-        ```
+        >>> camera = Camera(View.TOP)
+        >>> half_span = camera._half_height(800, 600)
+        >>> half_span > 0
+        True
 
         """
         return self.distance * tan(self._half_fov()) / min(1, max(1, width) / max(1, height))
@@ -502,9 +515,10 @@ class Camera:
 
         Examples
         --------
-        ```python
-        half_angle = camera._half_fov()
-        ```
+        >>> camera = Camera(View.PERSPECTIVE)
+        >>> half_angle = camera._half_fov()
+        >>> half_angle > 0
+        True
 
         """
         return radians(self.field_of_view / 2) if self.view == View.PERSPECTIVE else _DEFAULT_HALF_FOV
@@ -528,9 +542,11 @@ class Camera:
 
         Examples
         --------
-        ```python
-        near, far = camera._depth_range(back, camera.distance, perspective=True)
-        ```
+        >>> camera = Camera(View.PERSPECTIVE)
+        >>> _, _, back = camera._axes()
+        >>> near, far = camera._depth_range(back, camera.distance, perspective=True)
+        >>> near < far
+        True
 
         """
         near, far = depth - 2 * self.radius, depth + 2 * self.radius

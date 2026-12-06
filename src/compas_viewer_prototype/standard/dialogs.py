@@ -23,9 +23,7 @@ def dialog_buttons(dialog: QDialog) -> QDialogButtonBox:
 
     Examples
     --------
-    ```python
-    form.addRow(dialog_buttons(dialog))
-    ```
+    >>> form.addRow(dialog_buttons(dialog))  # doctest: +SKIP
 
     """
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -51,9 +49,7 @@ def color_swatch(color: QColor, second: QColor | None = None) -> QIcon:
 
     Examples
     --------
-    ```python
-    button.setIcon(color_swatch(QColor("red"), QColor("blue")))
-    ```
+    >>> button.setIcon(color_swatch(QColor("red"), QColor("blue")))  # doctest: +SKIP
 
     """
     swatch = QPixmap(16, 16)

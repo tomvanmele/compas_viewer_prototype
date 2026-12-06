@@ -20,7 +20,7 @@ from ..extensions import Menu
 from ..extensions import Sidebar
 from ..extensions import WindowLayout
 from ..theme import Appearance
-from .icons import action_icon
+from .icons import svg_icon
 from .theme import dock_separator_style
 from .theme import resolve_theme
 from .theme import sidebar_style
@@ -82,9 +82,7 @@ class ViewerWindow(QMainWindow):
 
         Examples
         --------
-        ```python
-        window = ViewerWindow(viewport, "Survey", WindowConfig(), "system")
-        ```
+        >>> window = ViewerWindow(viewport, "Survey", WindowConfig(), "system")  # doctest: +SKIP
 
         """
         super().__init__()
@@ -111,9 +109,7 @@ class ViewerWindow(QMainWindow):
 
         Examples
         --------
-        ```python
-        window.appearance
-        ```
+        >>> window.appearance  # doctest: +SKIP
 
         """
         return self._appearance
@@ -128,9 +124,7 @@ class ViewerWindow(QMainWindow):
 
         Examples
         --------
-        ```python
-        window.set_appearance("dark")
-        ```
+        >>> window.set_appearance("dark")  # doctest: +SKIP
 
         """
         self._appearance = appearance
@@ -151,9 +145,7 @@ class ViewerWindow(QMainWindow):
 
         Examples
         --------
-        ```python
-        has_scene_panel = window.has_sidebar("right")
-        ```
+        >>> has_scene_panel = window.has_sidebar("right")  # doctest: +SKIP
 
         """
         return side in self._sidebars
@@ -168,9 +160,7 @@ class ViewerWindow(QMainWindow):
 
         Examples
         --------
-        ```python
-        window.toggle_sidebar("right")
-        ```
+        >>> window.toggle_sidebar("right")  # doctest: +SKIP
 
         """
         if dock := self._sidebars.get(side):
@@ -190,9 +180,7 @@ class ViewerWindow(QMainWindow):
 
         Examples
         --------
-        ```python
-        window.build_layout(viewer, registry, registry.resolve_layout())
-        ```
+        >>> window.build_layout(viewer, registry, registry.resolve_layout())  # doctest: +SKIP
 
         """
         actions: dict[str, QAction] = {}
@@ -234,9 +222,9 @@ class ViewerWindow(QMainWindow):
 
             Examples
             --------
-            ```python
-            update_actions()  # Refresh action state after mounting controls.
-            ```
+            Refresh action state after mounting controls.
+
+            >>> update_actions()  # doctest: +SKIP
 
             """
             for key, action in actions.items():
@@ -271,9 +259,7 @@ class ViewerWindow(QMainWindow):
 
         Examples
         --------
-        ```python
-        window._populate_menu(menu, Menu("View", ("viewer.fit",)), actions)
-        ```
+        >>> window._populate_menu(menu, Menu("View", ("viewer.fit",)), actions)  # doctest: +SKIP
 
         """
         for item in definition.actions:
@@ -295,9 +281,7 @@ class ViewerWindow(QMainWindow):
 
         Examples
         --------
-        ```python
-        QApplication.styleHints().colorSchemeChanged.connect(window._system_theme_changed)
-        ```
+        >>> QApplication.styleHints().colorSchemeChanged.connect(window._system_theme_changed)  # doctest: +SKIP
 
         """
         if self._appearance == "system":
@@ -313,9 +297,7 @@ class ViewerWindow(QMainWindow):
 
         Examples
         --------
-        ```python
-        window._apply_theme(QApplication.styleHints().colorScheme())
-        ```
+        >>> window._apply_theme(QApplication.styleHints().colorScheme())  # doctest: +SKIP
 
         """
         theme = resolve_theme(self._appearance, scheme)
@@ -328,7 +310,7 @@ class ViewerWindow(QMainWindow):
         self.setPalette(window_palette(theme))
         self._viewport.set_theme(theme)
         for action, source in self._action_icons:
-            action.setIcon(action_icon(source, theme.text))
+            action.setIcon(svg_icon(source, theme.text))
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Release viewport resources before Qt closes the window.
@@ -340,9 +322,9 @@ class ViewerWindow(QMainWindow):
 
         Examples
         --------
-        ```python
-        window.close()  # Qt invokes closeEvent before destroying the viewport.
-        ```
+        Qt invokes closeEvent before destroying the viewport.
+
+        >>> window.close()  # doctest: +SKIP
 
         """
         self._viewport.release_renderer()

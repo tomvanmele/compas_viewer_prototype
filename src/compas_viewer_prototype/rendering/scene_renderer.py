@@ -37,9 +37,10 @@ def _unsupported(target: SceneObject) -> ObjectDrawing:
 
     Examples
     --------
-    ```python
-    renderer.draw(scene)  # An unregistered visible occurrence invokes the fallback.
-    ```
+    >>> _unsupported(SceneObject(name="Unsupported"))
+    Traceback (most recent call last):
+        ...
+    TypeError: No renderer for SceneObject 'Unsupported'.
 
     """
     raise TypeError(f"No renderer for {type(target).__name__} {target.name!r}.")
@@ -67,9 +68,9 @@ class SceneRenderer:
 
         Examples
         --------
-        ```python
-        renderer = SceneRenderer()
-        ```
+        >>> renderer = SceneRenderer()
+        >>> renderer.draw(Scene(context="ViewerPrototype")).vertices.shape
+        (0, 6)
 
         """
         self._draw = singledispatch(_unsupported)
@@ -90,9 +91,10 @@ class SceneRenderer:
 
         Examples
         --------
-        ```python
-        renderer.register(WallObject, MeshRenderer.draw)
-        ```
+        >>> class WallObject(MeshObject):
+        ...     pass
+        >>> renderer = SceneRenderer()
+        >>> renderer.register(WallObject, MeshRenderer.draw)
 
         """
         if scene_object_type in self._draw.registry:
@@ -118,9 +120,12 @@ class SceneRenderer:
 
         Examples
         --------
-        ```python
-        drawing = SceneRenderer().draw(scene)
-        ```
+        >>> from compas.geometry import Point
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> occurrence = scene.add(Point(0, 0, 0), name="Marker")
+        >>> drawing = SceneRenderer().draw(scene)
+        >>> occurrence.guid in drawing.object_guids
+        True
 
         """
         batches = []

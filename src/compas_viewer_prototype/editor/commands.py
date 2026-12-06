@@ -34,9 +34,13 @@ class EditCommand(Protocol):
 
         Examples
         --------
-        ```python
-        command.change
-        ```
+        >>> from compas.scene import Scene
+        >>> from compas.geometry import Point
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> occurrence = scene.add(Point(0, 0, 0), name="Marker")
+        >>> command: EditCommand = RenameObject(occurrence.guid, "Pier")
+        >>> command.change is DocumentChange.OBJECT_NAME
+        True
 
         """
         ...
@@ -56,9 +60,15 @@ class EditCommand(Protocol):
 
         Examples
         --------
-        ```python
-        inverse = command.apply(document)
-        ```
+        >>> from compas.scene import Scene
+        >>> from compas.geometry import Point
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> occurrence = scene.add(Point(0, 0, 0), name="Marker")
+        >>> document = SceneDocument(scene)
+        >>> command: EditCommand = RenameObject(occurrence.guid, "Pier")
+        >>> inverse = command.apply(document)
+        >>> inverse is not None
+        True
 
         """
         ...
@@ -94,6 +104,24 @@ class RenameObject:
     name: str
 
     @property
+    def history_label(self) -> str:
+        """Describe the new name in the document history.
+
+        Returns
+        -------
+        str
+            The history label for the rename.
+
+        Examples
+        --------
+        >>> from uuid import uuid4
+        >>> RenameObject(uuid4(), "Pier").history_label
+        "Rename to 'Pier'"
+
+        """
+        return f"Rename to {self.name!r}"
+
+    @property
     def change(self) -> DocumentChange:
         """A rename changes the object name.
 
@@ -104,9 +132,10 @@ class RenameObject:
 
         Examples
         --------
-        ```python
-        command.change
-        ```
+        >>> from uuid import uuid4
+        >>> command = RenameObject(uuid4(), "Pier")
+        >>> command.change is DocumentChange.OBJECT_NAME
+        True
 
         """
         return DocumentChange.OBJECT_NAME
@@ -126,9 +155,14 @@ class RenameObject:
 
         Examples
         --------
-        ```python
-        inverse = RenameObject(occurrence.guid, "Pier").apply(document)
-        ```
+        >>> from compas.scene import Scene
+        >>> from compas.geometry import Point
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> occurrence = scene.add(Point(0, 0, 0), name="Marker")
+        >>> document = SceneDocument(scene)
+        >>> inverse = RenameObject(occurrence.guid, "Pier").apply(document)
+        >>> occurrence.name
+        'Pier'
 
         """
         target = document.scene.object(self.object_guid)
@@ -166,6 +200,24 @@ class SetObjectAttribute:
     values: Mapping[UUID, object]
 
     @property
+    def history_label(self) -> str:
+        """Describe the updated setting in the document history.
+
+        Returns
+        -------
+        str
+            The history label for the attribute edit.
+
+        Examples
+        --------
+        >>> from uuid import uuid4
+        >>> SetObjectAttribute("pointsize", {uuid4(): 10}).history_label
+        'Edit pointsize'
+
+        """
+        return f"Edit {self.attribute.replace('_', ' ')}"
+
+    @property
     def change(self) -> DocumentChange:
         """Names are metadata. Other editable attributes can affect drawing.
 
@@ -176,9 +228,10 @@ class SetObjectAttribute:
 
         Examples
         --------
-        ```python
-        command.change
-        ```
+        >>> from uuid import uuid4
+        >>> command = SetObjectAttribute("show", {uuid4(): False})
+        >>> command.change is DocumentChange.SCENE
+        True
 
         """
         return DocumentChange.OBJECT_NAME if self.attribute == "name" else DocumentChange.SCENE
@@ -198,9 +251,14 @@ class SetObjectAttribute:
 
         Examples
         --------
-        ```python
-        inverse = SetObjectAttribute("show", {occurrence.guid: False}).apply(document)
-        ```
+        >>> from compas.scene import Scene
+        >>> from compas.geometry import Point
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> occurrence = scene.add(Point(0, 0, 0), name="Marker")
+        >>> document = SceneDocument(scene)
+        >>> inverse = SetObjectAttribute("show", {occurrence.guid: False}).apply(document)
+        >>> occurrence.show
+        False
 
         """
         updates = []

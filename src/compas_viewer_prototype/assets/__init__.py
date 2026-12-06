@@ -19,9 +19,9 @@ def shader_source(name: str) -> str:
 
     Examples
     --------
-    ```python
-    source = shader_source("mesh.vert")
-    ```
+    >>> source = shader_source("mesh.vert")
+    >>> bool(source)
+    True
 
     """
     return files(__package__).joinpath("shaders", name).read_text(encoding="utf-8")
@@ -42,9 +42,9 @@ def icon_resource(name: str) -> Traversable:
 
     Examples
     --------
-    ```python
-    icon = icon_resource("fit")
-    ```
+    >>> icon = icon_resource("fit")
+    >>> icon.is_file()
+    True
 
     """
     return files(__package__).joinpath("icons", f"{name}.svg")

@@ -43,6 +43,52 @@ def test_mesh_conversion_keeps_occurrence_placement_and_visibility():
     assert mesh.number_of_faces() == 12
 
 
+def test_window_picking_uses_drawn_primitives_and_all_channels_per_occurrence():
+    scene = Scene(context="ViewerPrototype")
+    inner = scene.add(Point(0, 0, 0), pointsize=5)
+    behind = scene.add(Point(0, 0, 0.5), pointsize=5)
+    wide = scene.add(Point(0.18, 0, 0), pointsize=8)
+    line = scene.add(Line([-0.9, 0.1, 0], [0.9, 0.1, 0]), stroke_width=2)
+    face = scene.add(Mesh.from_vertices_and_faces([[-0.8, -0.7, 0.3], [0.8, -0.7, 0.3], [0, 0.8, 0.3]], [[0, 1, 2]]))
+    scene.add(Circle(0.8))
+    scene.add(Point(0, 0, 1.2))
+    scene.add(Point(0, 0, 0), show=False)
+    scene.add(Mesh.from_vertices_and_faces([[-0.2, 0, -0.1], [0.2, 0, -0.1], [0, 0, 0.2]], [[0, 1, 2]]))
+    corner = scene.add(Mesh.from_vertices_and_faces([[0.45, -0.8, 0], [0.8, -0.8, 0], [0.8, -0.45, 0]], [[0, 1, 2]]))
+    drawing = SceneRenderer().draw(scene)
+    matrix = np.eye(4, dtype=np.float32)
+    start, end = (38, 38), (62, 62)
+
+    assert set(drawing.pick_window(matrix, start, end, 100, 100)) == {inner.guid, behind.guid}
+    assert set(drawing.pick_window(matrix, end, start, 100, 100)) == {inner.guid, behind.guid, wide.guid, line.guid, face.guid}
+    # The rightmost triangle overlaps these bounds, but the triangle itself misses the window.
+    assert corner.guid not in drawing.pick_window(matrix, (78, 75), (74, 73), 100, 100)
+
+    scene = Scene(context="ViewerPrototype")
+    circle = scene.add(Circle(0.8), show_center=True)
+    drawing = SceneRenderer().draw(scene)
+    assert drawing.pick_window(matrix, start, end, 100, 100) == ()
+    assert drawing.pick_window(matrix, end, start, 100, 100) == (circle.guid,)
+
+    scene = Scene(context="ViewerPrototype")
+    scene.add(Point(1.1, 0, 0), pointsize=40)
+    drawing = SceneRenderer().draw(scene)
+    assert drawing.pick_window(matrix, (100, 60), (95, 40), 100, 100) == ()
+
+
+def test_window_picking_clips_strokes_and_faces_at_the_camera_depth_limits():
+    scene = Scene(context="ViewerPrototype")
+    stroke = scene.add(Line([-1, 0, -2], [1, 0, 0]), stroke_width=6)
+    face = scene.add(Mesh.from_vertices_and_faces([[-1, -0.8, 2], [0.8, -0.8, 0], [0.8, 0.8, 0]], [[0, 1, 2]]))
+    drawing = SceneRenderer().draw(scene)
+    matrix = np.eye(4, dtype=np.float32)
+
+    assert drawing.pick_window(matrix, (43, 80), (15, 20), 100, 100) == ()
+    assert set(drawing.pick_window(matrix, (67, 76), (55, 37), 100, 100)) == {stroke.guid, face.guid}
+    assert drawing.pick_window(matrix, (55, 51), (65, 52), 100, 100) == ()
+    assert set(drawing.pick_window(matrix, (65, 52), (55, 51), 100, 100)) == {stroke.guid, face.guid}
+
+
 def test_mesh_drawing_uses_independent_component_sets_and_colors():
     scene = Scene(context="ViewerPrototype")
     mesh = Box(1, 1, 1).to_tessellation().to_mesh()

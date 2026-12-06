@@ -10,8 +10,8 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 
-def action_icon(source: Traversable, foreground: str) -> QIcon:
-    """Render an action SVG with the window foreground.
+def svg_icon(source: Traversable, foreground: str, *, size: int = 20, selected_foreground: str | None = None) -> QIcon:
+    """Render an SVG icon in the requested colors and logical size.
 
     SVGs using `currentColor` are symbolic. Native menus can tint them
     against their own background.
@@ -21,34 +21,42 @@ def action_icon(source: Traversable, foreground: str) -> QIcon:
     source
         The SVG resource to render.
     foreground
-        The display color used for the action icon.
+        The display color used for symbolic SVGs.
+    size
+        The logical width and height of the icon.
+    selected_foreground
+        The optional display color for selected items.
 
     Returns
     -------
     QIcon
-        The icon ready for a Qt action.
+        The icon ready for a Qt action or item.
 
     Examples
     --------
-    ```python
-    icon = action_icon(icon_resource("fit"), "#242B35")
-    ```
+    With a Qt application running, load and tint the Fit icon.
+
+    >>> from compas_viewer_prototype.assets import icon_resource
+    >>> icon = svg_icon(icon_resource("fit"), "#242B35")  # doctest: +SKIP
 
     """
     data = source.read_bytes()
     symbolic = b"currentColor" in data
-    data = data.replace(b"currentColor", foreground.encode("ascii"))
-    svg = QSvgRenderer(QByteArray(data))
+    modes = [(QIcon.Mode.Normal, foreground)]
+    if selected_foreground is not None:
+        modes.append((QIcon.Mode.Selected, selected_foreground))
     icon = QIcon()
-    for ratio in (1, 2):
-        pixmap = QPixmap(20 * ratio, 20 * ratio)
-        pixmap.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pixmap)
-        try:
-            svg.render(painter)
-        finally:
-            painter.end()
-        pixmap.setDevicePixelRatio(ratio)
-        icon.addPixmap(pixmap)
+    for mode, color in modes:
+        svg = QSvgRenderer(QByteArray(data.replace(b"currentColor", color.encode("ascii"))))
+        for ratio in (1, 2):
+            pixmap = QPixmap(size * ratio, size * ratio)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pixmap)
+            try:
+                svg.render(painter)
+            finally:
+                painter.end()
+            pixmap.setDevicePixelRatio(ratio)
+            icon.addPixmap(pixmap, mode)
     icon.setIsMask(symbolic)
     return icon

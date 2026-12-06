@@ -37,9 +37,11 @@ def register_selection_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
     Examples
     --------
-    ```python
-    select_menu = Menu("Select", register_selection_actions(registry))
-    ```
+    >>> from compas_viewer_prototype.extensions import Menu
+    >>> registry = ExtensionRegistry()
+    >>> select_menu = Menu("Select", register_selection_actions(registry))
+    >>> next(select_menu.action_ids())
+    'viewer.select_by_name'
 
     """
     actions = (
@@ -68,9 +70,10 @@ def register_object_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
     Examples
     --------
-    ```python
-    delete_action, *visibility_actions = register_object_actions(registry)
-    ```
+    >>> registry = ExtensionRegistry()
+    >>> delete_action, *visibility_actions = register_object_actions(registry)
+    >>> delete_action
+    'viewer.delete_selected'
 
     """
     actions = (
@@ -93,9 +96,7 @@ def _by_name(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.select_by_name")
-    ```
+    >>> viewer.run_action("viewer.select_by_name")  # doctest: +SKIP
 
     """
     query, accepted = QInputDialog.getText(viewer.window, "Select by Name", "Name contains")
@@ -114,9 +115,7 @@ def _by_color(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.select_by_color")
-    ```
+    >>> viewer.run_action("viewer.select_by_color")  # doctest: +SKIP
 
     """
     color_by_object = {obj.guid: obj.color.hex for obj in viewer.scene.objects if not isinstance(obj, Group) and obj.color is not None}
@@ -147,9 +146,7 @@ def _by_type(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.select_by_type")
-    ```
+    >>> viewer.run_action("viewer.select_by_type")  # doctest: +SKIP
 
     """
     objects = viewer.scene.objects
@@ -171,9 +168,7 @@ def _invert(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.invert_selection")
-    ```
+    >>> viewer.run_action("viewer.invert_selection")  # doctest: +SKIP
 
     """
     selected = set(viewer.selected_object_guids)
@@ -190,12 +185,10 @@ def _delete(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.delete_selected")
-    ```
+    >>> viewer.run_action("viewer.delete_selected")  # doctest: +SKIP
 
     """
-    viewer.editor.execute(DeleteObjects(viewer.selected_object_guids))
+    viewer.editor.execute(DeleteObjects(viewer.selected_object_guids), label="Delete Selected")
 
 
 def _hide(viewer: "Viewer") -> None:
@@ -208,12 +201,10 @@ def _hide(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.hide_selected")
-    ```
+    >>> viewer.run_action("viewer.hide_selected")  # doctest: +SKIP
 
     """
-    viewer.editor.execute(SetObjectAttribute("show", dict.fromkeys(viewer.selected_object_guids, False)))
+    viewer.editor.execute(SetObjectAttribute("show", dict.fromkeys(viewer.selected_object_guids, False)), label="Hide Selected")
 
 
 def _show_all(viewer: "Viewer") -> None:
@@ -226,10 +217,8 @@ def _show_all(viewer: "Viewer") -> None:
 
     Examples
     --------
-    ```python
-    viewer.run_action("viewer.show_all")
-    ```
+    >>> viewer.run_action("viewer.show_all")  # doctest: +SKIP
 
     """
-    viewer.editor.execute(SetObjectAttribute("show", {obj.guid: True for obj in viewer.scene.objects}))
+    viewer.editor.execute(SetObjectAttribute("show", {obj.guid: True for obj in viewer.scene.objects}), label="Show All")
     viewer.end_isolation()

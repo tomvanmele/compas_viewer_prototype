@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from typing import ClassVar
 from uuid import UUID
 
 from .scene_document import DocumentChange
@@ -40,6 +41,7 @@ class DeleteObjects:
     """
 
     guids: tuple[UUID, ...]
+    history_label: ClassVar[str] = "Delete objects"
 
     @property
     def change(self) -> DocumentChange:
@@ -52,9 +54,10 @@ class DeleteObjects:
 
         Examples
         --------
-        ```python
-        command.change
-        ```
+        >>> from uuid import uuid4
+        >>> command = DeleteObjects((uuid4(),))
+        >>> command.change is DocumentChange.SCENE
+        True
 
         """
         return DocumentChange.SCENE
@@ -74,9 +77,13 @@ class DeleteObjects:
 
         Examples
         --------
-        ```python
-        restore = DeleteObjects((occurrence.guid,)).apply(document)
-        ```
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> group = scene.add_group("Assembly")
+        >>> document = SceneDocument(scene)
+        >>> restore = DeleteObjects((group.guid,)).apply(document)
+        >>> scene.objects
+        []
 
         """
         scene = document.scene
@@ -149,9 +156,13 @@ class _RestoreObjects:
 
         Examples
         --------
-        ```python
-        inverse.change
-        ```
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> group = scene.add_group("Assembly")
+        >>> document = SceneDocument(scene)
+        >>> inverse = DeleteObjects((group.guid,)).apply(document)
+        >>> inverse.change is DocumentChange.SCENE
+        True
 
         """
         return DocumentChange.SCENE
@@ -171,9 +182,14 @@ class _RestoreObjects:
 
         Examples
         --------
-        ```python
-        redo = inverse.apply(document)
-        ```
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> group = scene.add_group("Assembly")
+        >>> document = SceneDocument(scene)
+        >>> inverse = DeleteObjects((group.guid,)).apply(document)
+        >>> redo = inverse.apply(document)
+        >>> scene.objects[0] is group
+        True
 
         """
         scene = document.scene
@@ -196,9 +212,14 @@ class _RestoreObjects:
 
         Examples
         --------
-        ```python
-        inverse.restore(document.scene)
-        ```
+        >>> from compas.scene import Scene
+        >>> scene = Scene(context="ViewerPrototype")
+        >>> group = scene.add_group("Assembly")
+        >>> document = SceneDocument(scene)
+        >>> inverse = DeleteObjects((group.guid,)).apply(document)
+        >>> inverse.restore(document.scene)
+        >>> scene.objects[0] is group
+        True
 
         """
         for obj, parent, index in self.placements:

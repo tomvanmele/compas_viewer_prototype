@@ -1,5 +1,7 @@
 # Prototype architecture
 
+The [Viewer architecture diagrams](VIEWER_DIAGRAMS.md) trace startup, document state, editing, rendering, selection, and file operations through a single Viewer instance.
+
 ## Decisions
 
 1. Develop this in a separate local project so the new design can be read from top to bottom. When a boundary starts accumulating special cases, revisit the underlying design before adding features. Renaming, moving, or deleting prototype code is part of the work.
@@ -37,6 +39,8 @@ Layouts can reuse the stock `scene_panel()` and `register_view_actions()` indepe
 `SceneDocument` holds the working Core Scene. `DocumentEditor` applies reversible commands and notifies its subscribers after changes commit. The standard Scene panel submits `RenameObject` from its tree and `SetObjectAttribute` from its Object Settings section. A vertical splitter starts with two-thirds of the sidebar for the tree and one-third for the scrollable settings. The Qt dock divider controls sidebar width independently of the settings contents. The settings section intersects the attributes declared editable by the selected Core objects and builds controls from their declared types and current values. Edits use Core's `update_editable_attribute()` and store each occurrence's previous value for one reversible batch. The Edit menu contributes Undo and Redo through the same action registry as the navigation controls. Python can execute the same command through `viewer.editor`.
 
 `ScenePresenter` owns the current CPU geometry for a document. It delegates drawing to `SceneRenderer` when a change affects the scene's render data. A rename updates the Scene panel using `viewer.scene_refreshed` and reuses the prepared drawing. The Viewer wires those notifications to the desktop. An application that edits Core data directly can call `viewer.refresh_scene()` to rebuild presentation and clear the edit history, which only tracks commands sent to the editor.
+
+`DocumentEditor` keeps one command timeline and a cursor for the working document. Every committed edit records a label and a change category. Commands before the cursor can be undone and commands after it can be redone. Undo, Redo, and **Document History** all move the same cursor. A jump applies the crossed commands in order and publishes one consolidated change for the resulting scene. The saved position tracks the state written to disk for the File actions' modified-document checks.
 
 ## Scene hierarchy and item storage
 
@@ -89,6 +93,8 @@ The bottom-left orientation overlay projects the positive world axes using the c
 An `Action` can carry an SVG resource. Menus show it beside the label, and the toolbar uses it as the button content. Use `currentColor` for symbolic SVGs. The Qt host paints them with the window foreground. Native menus can tint those symbols to suit the system appearance. Fixed-color SVGs retain their authored colors.
 
 The Viewer owns an ordered selection of transient scene-object GUIDs. The Scene tree and viewport observe that shared state. Selecting a group highlights its drawable descendants while the group remains the selected object for editing. Viewport picking compares ray hits on faces with screen-space hits on edges and vertices and resolves the closest owner's GUID. Selection changes a draw pass tint without rewriting scene data or re-uploading geometry. Selection queries use scene occurrences and update this same selection.
+
+`Viewport` handles Qt mouse and keyboard events and displays the dashed selection overlay during a left-button drag. `SceneDrawing.pick_window()` uses the current CPU drawing to test projected faces, strokes, and markers against the rectangle. A left-to-right drag requires every drawn channel of an occurrence to fit. A right-to-left drag accepts any overlapping primitive. The Viewer then replaces or extends its selection using the returned GUIDs. Camera math stays under `interaction/` and the rectangle geometry tests run without Qt.
 
 The stock View and Edit menus use dividers between groups of actions. View includes camera, rendering mode, framing, grid and axes, appearance, and sidebar controls. Focus Selected fits the visible geometry for the selection. Isolate Selected asks the presenter to draw and frame only that geometry, and End Isolation restores the full scene drawing. The presenter stores isolation as transient state, using the same group expansion and Core visibility as normal drawing. Edit contains document mutations. Delete Selected uses a reversible editor command with Core's ordered scene insertion to restore the same objects, item bindings, parents, and sibling positions. Hide Selected and Show All use the same visibility edit as Object Settings. Show All also ends active isolation and fits the full scene.
 
