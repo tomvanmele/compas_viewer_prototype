@@ -24,7 +24,14 @@ def test_bare_and_standard_layouts_use_the_same_registry():
     assert all(not isinstance(item, Menu) for menu in layout.menus for item in menu.actions)
     assert view_menu.actions.count(None) == 5
     mode_start = view_menu.actions.index("viewer.render_wireframe")
-    assert view_menu.actions[mode_start - 1 : mode_start + 4] == (None, "viewer.render_wireframe", "viewer.render_flat", "viewer.render_lit", None)
+    assert view_menu.actions[mode_start - 1 : mode_start + 5] == (
+        None,
+        "viewer.render_wireframe",
+        "viewer.render_flat",
+        "viewer.render_lit",
+        "viewer.render_ghosted",
+        None,
+    )
     assert "viewer.invert_selection" in select_menu.actions
     assert set(standard.actions) == {action for menu in layout.menus for action in menu.action_ids()}
 

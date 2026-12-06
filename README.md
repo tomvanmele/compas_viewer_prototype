@@ -36,7 +36,7 @@ Select **Survey line** to edit **Stroke width**, **Base color**, and **Visible**
 
 Select **Survey circle** to edit the stroke and center marker independently. The stroke uses **Base color** and **Stroke width**. The optional center marker starts hidden and uses **Center color** and **Center size**.
 
-Click a color square to open the color picker. A split square indicates mixed colors in the selection. For meshes, **Show vertices**, **Show edges**, and **Show faces** switch their respective sets on or off. Enter `All` in a key field for the whole channel, `[1, 3]` to select vertices or faces, or `[[1, 2], [4, 5]]` to select edges by their endpoint keys. Turning a channel off preserves its set. Channel color squares edit the default display colors and preserve per-component overrides. Opacity is stored in the scene. The prototype viewport renders opaque geometry.
+Click a color square to open the color picker. A split square indicates mixed colors in the selection. For meshes, **Show vertices**, **Show edges**, and **Show faces** switch their respective sets on or off. Enter `All` in a key field for the whole channel, `[1, 3]` to select vertices or faces, or `[[1, 2], [4, 5]]` to select edges by their endpoint keys. Turning a channel off preserves its set. Channel color squares edit the default display colors and preserve per-component overrides.
 
 ## Menus
 
@@ -49,7 +49,7 @@ Click a color square to open the color picker. A split square indicates mixed co
 
 Focus Selected frames the visible selected geometry. Isolate Selected displays and frames just that geometry, including visible descendants of selected groups. End Isolation restores and fits the full visible scene. Isolation is a temporary view setting. Hide Selected and Show All edit the document and can be undone. Show All also ends active isolation and fits the whole scene. The stock Scene panel occupies the right sidebar. The left toggle is enabled in layouts that place a panel on the left.
 
-The flat **View** menu uses dividers between sections. **Lit** applies directional lighting to face colors and is the default. **Flat Color** uses the authored colors without lighting. **Wireframe** draws the original edges of visible mesh faces and keeps visible lines and markers pickable. Change the mode from Python with `viewer.set_render_mode(RenderMode.WIREFRAME)` or set `ViewportConfig(initial_render_mode=RenderMode.WIREFRAME)` at startup.
+The flat **View** menu uses dividers between sections. **Lit** applies directional lighting to face colors and is the default. **Flat Color** uses the authored colors without lighting. **Wireframe** draws the original edges of visible mesh faces and keeps visible lines and markers pickable. **Ghosted** displays scene faces, strokes, and markers at 50% opacity. Change the mode from Python with `viewer.set_render_mode(RenderMode.GHOSTED)` or set `ViewportConfig(initial_render_mode=RenderMode.GHOSTED)` at startup.
 
 ## Configure and save
 

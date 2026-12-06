@@ -910,6 +910,48 @@ def test_native_render_modes_change_pixels_and_wireframe_pick_targets(applicatio
         window.close()
 
 
+def test_native_ghosted_blends_faces_strokes_and_markers_in_depth_order(application):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    quad = Mesh.from_vertices_and_faces([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], [[0, 1, 2, 3]])
+    scene.add(quad, facecolor=Color.red(), transformation=Translation.from_vector([0, 0, 0.25]))
+    scene.add(Line([-0.6, -0.4, 0], [0.6, -0.4, 0]), color=Color.green(), stroke_width=12)
+    scene.add(Point(0.4, 0.4, 0.5), color=Color.yellow(), pointsize=14)
+    scene.add(quad, facecolor=Color.blue(), transformation=Translation.from_vector([0, 0, -0.25]))
+    config = ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, background=(0, 0, 0), show_grid=False))
+    viewer = Viewer(SceneDocument(scene), config=config)
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        action = _menu_action(viewer, "View", "Ghosted")
+        action.trigger()
+        assert action.isChecked() and viewer.render_mode is RenderMode.GHOSTED
+        image = viewport.grabFramebuffer()
+        matrix = viewport._camera.matrix(viewport.width(), viewport.height())
+
+        def sample(xyz):
+            clip = matrix @ np.array([*xyz, 1])
+            x, y = clip[:2] / clip[3]
+            px = round((x + 1) * image.width() / 2)
+            py = round((1 - y) * image.height() / 2)
+            return image.pixelColor(px, py).getRgb()
+
+        np.testing.assert_allclose(sample((0, 0, 0)), (128, 0, 64, 255), atol=2)
+        np.testing.assert_allclose(sample((0, -0.4, 0)), (128, 64, 32, 255), atol=2)
+        np.testing.assert_allclose(sample((0.4, 0.4, 0.5)), (191, 128, 32, 255), atol=2)
+
+        viewer.set_render_mode(RenderMode.FLAT)
+        assert not action.isChecked()
+        flat = viewport.grabFramebuffer()
+        assert flat.pixelColor(flat.rect().center()).getRgb() == (255, 0, 0, 255)
+    finally:
+        window.close()
+
+
 def test_theme_switch_updates_toolbar_and_native_menu_icons():
     viewer = Viewer(SceneDocument(wall()), config=ViewerConfig(appearance="light"))
     toolbar = viewer.window.findChild(QToolBar)

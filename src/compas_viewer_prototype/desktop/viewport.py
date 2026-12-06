@@ -532,6 +532,7 @@ class Viewport(QOpenGLWidget):
             selected=self._selected,
             pixel_ratio=ratio,
             lit=self._render_mode is RenderMode.LIT,
+            opacity=0.5 if self._render_mode is RenderMode.GHOSTED else 1.0,
         )
 
     def release_renderer(self) -> None:

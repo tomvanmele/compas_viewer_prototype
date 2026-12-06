@@ -28,6 +28,7 @@ class RenderMode(StrEnum):
     WIREFRAME = "Wireframe"
     FLAT = "Flat Color"
     LIT = "Lit"
+    GHOSTED = "Ghosted"
 
 
 @dataclass(frozen=True, slots=True)

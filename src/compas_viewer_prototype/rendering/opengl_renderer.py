@@ -1,6 +1,7 @@
-"""Draw colored triangles using the current OpenGL context."""
+"""Draw scene geometry and viewport guides in the current OpenGL context."""
 
 from ctypes import c_void_p
+from uuid import UUID
 
 import numpy as np
 from numpy.typing import NDArray
@@ -48,6 +49,7 @@ class OpenGLRenderer:
         self._point_size = GL.glGetUniformLocation(self._program, "point_size")
         self._selected_uniform = GL.glGetUniformLocation(self._program, "selected")
         self._selection_color = GL.glGetUniformLocation(self._program, "selection_color")
+        self._opacity = GL.glGetUniformLocation(self._program, "opacity")
         self._edge_program = compileProgram(
             compileShader(shader_source("mesh.vert"), GL.GL_VERTEX_SHADER),
             compileShader(shader_source("mesh_edge.geom"), GL.GL_GEOMETRY_SHADER),
@@ -59,11 +61,16 @@ class OpenGLRenderer:
         self._edge_viewport = GL.glGetUniformLocation(self._edge_program, "viewport_size")
         self._edge_selected = GL.glGetUniformLocation(self._edge_program, "selected")
         self._edge_selection_color = GL.glGetUniformLocation(self._edge_program, "selection_color")
+        self._edge_opacity = GL.glGetUniformLocation(self._edge_program, "opacity")
         self._array = int(GL.glGenVertexArrays(1))
         self._buffer = int(GL.glGenBuffers(1))
+        self._indices = int(GL.glGenBuffers(1))
         self._count = 0
         self._guide_count = 0
+        self._guide_start = 0
+        self._faces = np.empty((0, 6), dtype=np.float32)
         self._components: tuple[ComponentDrawing, ...] = ()
+        self._primitives: tuple[NDArray[np.float32], NDArray[np.uint32], NDArray[np.uint32], NDArray[np.intp]] | None = None
         GL.glBindVertexArray(self._array)
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self._buffer)
         stride = 6 * np.dtype(np.float32).itemsize
@@ -101,7 +108,10 @@ class OpenGLRenderer:
         """
         self._count = len(vertices)
         self._guide_count = 0 if guides is None else len(guides)
+        self._guide_start = self._count + sum(len(batch.rows) for batch in components)
+        self._faces = vertices
         self._components = components
+        self._primitives = None
         rows = [vertices, *(batch.rows for batch in components)]
         if guides is not None:
             rows.append(guides)
@@ -117,9 +127,10 @@ class OpenGLRenderer:
         background: RGB,
         *,
         highlight: tuple[tuple[range, ...], RGB] | None = None,
-        selected: frozenset = frozenset(),
+        selected: frozenset[UUID] = frozenset(),
         pixel_ratio: float = 1.0,
         lit: bool = True,
+        opacity: float = 1.0,
     ) -> None:
         """Draw scene triangles and the independent line guides.
 
@@ -141,6 +152,8 @@ class OpenGLRenderer:
             Physical pixels per logical pixel.
         lit
             Whether to apply lighting to face colors.
+        opacity
+            Shared opacity for scene geometry. Viewport guides use their regular colors.
 
         Examples
         --------
@@ -152,47 +165,77 @@ class OpenGLRenderer:
         GL.glViewport(0, 0, width, height)
         GL.glClearColor(*background, 1.0)
         GL.glClear(int(GL.GL_COLOR_BUFFER_BIT) | int(GL.GL_DEPTH_BUFFER_BIT))
-        GL.glUseProgram(self._program)
         transform = np.ascontiguousarray(matrix.T)
+        spans, selection_color = highlight if highlight is not None else ((), (1.0, 0.5, 0.0))
+        GL.glUseProgram(self._edge_program)
+        GL.glUniformMatrix4fv(self._edge_transform, 1, GL.GL_FALSE, transform)
+        GL.glUniform2f(self._edge_viewport, width, height)
+        GL.glUniform3f(self._edge_selection_color, *selection_color)
+        GL.glUniform1f(self._edge_opacity, opacity)
+        GL.glUseProgram(self._program)
         GL.glUniformMatrix4fv(self._transform, 1, GL.GL_FALSE, transform)
+        GL.glUniform3f(self._selection_color, *selection_color)
+        GL.glUniform1f(self._opacity, 1.0)
         GL.glBindVertexArray(self._array)
         GL.glUniform1i(self._unlit, not lit)
+        if opacity < 1.0:
+            self._draw_guides()
+            GL.glUniform1f(self._opacity, opacity)
+            self._draw_translucent(matrix, spans, selected, pixel_ratio, lit)
+        else:
+            self._draw_opaque(spans, selected, pixel_ratio)
+            self._draw_guides()
+        GL.glBindVertexArray(0)
+        GL.glUseProgram(0)
+
+    def _draw_opaque(self, spans: tuple[range, ...], selected: frozenset[UUID], pixel_ratio: float) -> None:
+        """Draw opaque faces, strokes, and markers using the depth buffer.
+
+        Parameters
+        ----------
+        spans
+            The face row ranges to highlight.
+        selected
+            The occurrence GUIDs to highlight.
+        pixel_ratio
+            Physical pixels per logical pixel.
+
+        Examples
+        --------
+        ```python
+        renderer._draw_opaque((), frozenset(), 1.0)
+        ```
+
+        """
         GL.glUniform1i(self._selected_uniform, False)
         start = 0
-        if highlight is not None:
-            spans, selection_color = highlight
-            GL.glUniform3f(self._selection_color, *selection_color)
-            for span in spans:
-                GL.glDrawArrays(GL.GL_TRIANGLES, start, span.start - start)
-                GL.glUniform1i(self._selected_uniform, True)
-                GL.glDrawArrays(GL.GL_TRIANGLES, span.start, len(span))
-                GL.glUniform1i(self._selected_uniform, False)
-                start = span.stop
+        for span in spans:
+            GL.glDrawArrays(GL.GL_TRIANGLES, start, span.start - start)
+            GL.glUniform1i(self._selected_uniform, True)
+            GL.glDrawArrays(GL.GL_TRIANGLES, span.start, len(span))
+            GL.glUniform1i(self._selected_uniform, False)
+            start = span.stop
         GL.glDrawArrays(GL.GL_TRIANGLES, start, self._count - start)
 
         end = self._count
         if self._components:
-            selection_color = highlight[1] if highlight is not None else (1.0, 0.5, 0.0)
             GL.glDepthFunc(GL.GL_LEQUAL)
             for batch in self._components:
-                if batch.primitive is Primitive.LINES:
-                    GL.glUseProgram(self._edge_program)
-                    GL.glUniformMatrix4fv(self._edge_transform, 1, GL.GL_FALSE, transform)
-                    GL.glUniform2f(self._edge_viewport, width, height)
-                    GL.glUniform1f(self._edge_width, batch.size * pixel_ratio)
-                    GL.glUniform1i(self._edge_selected, batch.guid in selected)
-                    GL.glUniform3f(self._edge_selection_color, *selection_color)
-                    GL.glDrawArrays(GL.GL_LINES, end, len(batch.rows))
-                else:
-                    GL.glUseProgram(self._program)
-                    GL.glUniform1i(self._unlit, True)
-                    GL.glUniform1f(self._point_size, batch.size * pixel_ratio)
-                    GL.glUniform1i(self._selected_uniform, batch.guid in selected)
-                    GL.glUniform3f(self._selection_color, *selection_color)
-                    GL.glDrawArrays(GL.GL_POINTS, end, len(batch.rows))
+                primitive = self._select_component_program(batch, batch.guid in selected, pixel_ratio)
+                GL.glDrawArrays(primitive, end, len(batch.rows))
                 end += len(batch.rows)
             GL.glDepthFunc(GL.GL_LESS)
 
+    def _draw_guides(self) -> None:
+        """Draw the viewport grid and axes without writing depth.
+
+        Examples
+        --------
+        ```python
+        renderer._draw_guides()
+        ```
+
+        """
         if self._guide_count:
             GL.glUseProgram(self._program)
             GL.glUniform1i(self._unlit, True)
@@ -200,11 +243,138 @@ class OpenGLRenderer:
             # Guides are occluded by the scene but do not occlude each other.
             GL.glDepthMask(GL.GL_FALSE)
             try:
-                GL.glDrawArrays(GL.GL_LINES, end, self._guide_count)
+                GL.glDrawArrays(GL.GL_LINES, self._guide_start, self._guide_count)
             finally:
                 GL.glDepthMask(GL.GL_TRUE)
-        GL.glBindVertexArray(0)
-        GL.glUseProgram(0)
+
+    def _select_component_program(self, batch: ComponentDrawing, selected: bool, pixel_ratio: float) -> int:
+        """Apply a stroke or marker's draw settings.
+
+        Parameters
+        ----------
+        batch
+            Drawing batch that supplies the primitive type and logical size.
+        selected
+            Whether the owning occurrence is highlighted.
+        pixel_ratio
+            Physical pixels per logical pixel.
+
+        Returns
+        -------
+        int
+            The OpenGL primitive mode for the batch.
+
+        Examples
+        --------
+        ```python
+        mode = renderer._select_component_program(batch, selected=False, pixel_ratio=2.0)
+        ```
+
+        """
+        if batch.primitive is Primitive.LINES:
+            GL.glUseProgram(self._edge_program)
+            GL.glUniform1f(self._edge_width, batch.size * pixel_ratio)
+            GL.glUniform1i(self._edge_selected, selected)
+            return GL.GL_LINES
+        GL.glUseProgram(self._program)
+        GL.glUniform1i(self._unlit, True)
+        GL.glUniform1f(self._point_size, batch.size * pixel_ratio)
+        GL.glUniform1i(self._selected_uniform, selected)
+        return GL.GL_POINTS
+
+    def _primitive_layout(self) -> tuple[NDArray[np.float32], NDArray[np.uint32], NDArray[np.uint32], NDArray[np.intp]]:
+        """Describe the drawable primitives for depth sorting.
+
+        Returns
+        -------
+        tuple[NDArray[np.float32], NDArray[np.uint32], NDArray[np.uint32], NDArray[np.intp]]
+            World-space centers, first vertex indices, vertex counts, and batch IDs.
+
+        Examples
+        --------
+        ```python
+        centers, starts, sizes, batches = renderer._primitive_layout()
+        ```
+
+        """
+        if self._primitives is None:
+            centers, starts, sizes, batches = [], [], [], []
+            offset = 0
+            blocks = [(self._faces, 3), *((batch.rows, int(batch.primitive)) for batch in self._components)]
+            for index, (rows, size) in enumerate(blocks):
+                count = len(rows) // size
+                centers.append(rows[:, :3].reshape(count, size, 3).mean(axis=1))
+                starts.append(np.arange(offset, offset + len(rows), size, dtype=np.uint32))
+                sizes.append(np.full(count, size, dtype=np.uint32))
+                batches.append(np.full(count, index + 1 if index else 0, dtype=np.intp))
+                offset += len(rows)
+            self._primitives = (np.concatenate(centers), np.concatenate(starts), np.concatenate(sizes), np.concatenate(batches))
+        return self._primitives
+
+    def _draw_translucent(self, matrix: NDArray[np.float32], spans: tuple[range, ...], selected: frozenset[UUID], pixel_ratio: float, lit: bool) -> None:
+        """Blend faces, strokes, and markers from back to front.
+
+        Parameters
+        ----------
+        matrix
+            The world-to-clip transform.
+        spans
+            The face row ranges to highlight.
+        selected
+            The occurrence GUIDs to highlight.
+        pixel_ratio
+            Physical pixels per logical pixel.
+        lit
+            Whether to apply lighting to face colors.
+
+        Examples
+        --------
+        ```python
+        renderer._draw_translucent(camera.matrix(800, 600), (), frozenset(), 1.0, lit=False)
+        ```
+
+        """
+        centers, starts, sizes, batches = self._primitive_layout()
+        if not len(centers):
+            return
+
+        # Perspective clip W is view-space depth. Orthographic clip Z is already linear in depth.
+        axis = matrix[3, :3] if np.any(matrix[3, :3]) else matrix[2, :3]
+        order = np.argsort(-(centers @ axis), kind="stable")
+        ordered_sizes = sizes[order]
+        corners = np.arange(3, dtype=np.uint32)
+        indices = (starts[order, None] + corners)[corners < ordered_sizes[:, None]]
+
+        if spans:
+            batches = batches.copy()
+            for span in spans:
+                batches[span.start // 3 : span.stop // 3] = 1
+        ordered_batches = batches[order]
+        runs = np.r_[0, np.flatnonzero(ordered_batches[1:] != ordered_batches[:-1]) + 1, len(order)]
+        offsets = np.r_[0, np.cumsum(ordered_sizes, dtype=np.intp)]
+
+        GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, self._indices)
+        GL.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER, indices.nbytes, indices, GL.GL_STREAM_DRAW)
+        GL.glEnable(GL.GL_BLEND)
+        GL.glBlendFuncSeparate(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA, GL.GL_ONE, GL.GL_ONE_MINUS_SRC_ALPHA)
+        GL.glDepthMask(GL.GL_FALSE)
+        try:
+            for start, stop in zip(runs[:-1], runs[1:]):
+                index = int(ordered_batches[start])
+                if index < 2:
+                    GL.glUseProgram(self._program)
+                    GL.glUniform1i(self._unlit, not lit)
+                    GL.glUniform1i(self._selected_uniform, index == 1)
+                    primitive = GL.GL_TRIANGLES
+                else:
+                    batch = self._components[index - 2]
+                    primitive = self._select_component_program(batch, batch.guid in selected, pixel_ratio)
+                first, last = int(offsets[start]), int(offsets[stop])
+                GL.glDrawElements(primitive, last - first, GL.GL_UNSIGNED_INT, c_void_p(first * indices.itemsize))
+        finally:
+            GL.glDepthMask(GL.GL_TRUE)
+            GL.glDisable(GL.GL_BLEND)
+            GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, 0)
 
     def close(self) -> None:
         """Release resources while their context is current.
@@ -216,7 +386,7 @@ class OpenGLRenderer:
         ```
 
         """
-        GL.glDeleteBuffers(1, [self._buffer])
+        GL.glDeleteBuffers(2, [self._buffer, self._indices])
         GL.glDeleteVertexArrays(1, [self._array])
         GL.glDeleteProgram(self._program)
         GL.glDeleteProgram(self._edge_program)
