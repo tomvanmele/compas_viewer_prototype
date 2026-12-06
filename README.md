@@ -46,6 +46,8 @@ Select **Survey line** to edit **Stroke width**, **Base color**, and **Visible**
 
 Select **Survey circle** to edit the stroke and center marker independently. The stroke uses **Base color** and **Stroke width**. The optional center marker starts hidden and uses **Center color** and **Center size**.
 
+Select **Survey polyline** to edit its ordered path's **Base color** and **Stroke width**. **Survey polygon** has independent **Show fill** and **Show boundary** controls, with **Base color** for the fill and **Boundary color** and **Stroke width** for the perimeter. Wireframe displays the original perimeter for a polygon with a visible fill.
+
 Click a color square to open the color picker. A split square indicates mixed colors in the selection. For meshes, **Show vertices**, **Show edges**, and **Show faces** switch their respective sets on or off. Enter `All` in a key field for the whole channel, `[1, 3]` to select vertices or faces, or `[[1, 2], [4, 5]]` to select edges by their endpoint keys. Turning a channel off preserves its set. Channel color squares edit the default display colors and preserve per-component overrides.
 
 ## Menus

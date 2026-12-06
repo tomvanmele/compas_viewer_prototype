@@ -28,6 +28,8 @@ from compas.datastructures import Mesh
 from compas.geometry import Circle
 from compas.geometry import Line
 from compas.geometry import Point
+from compas.geometry import Polygon
+from compas.geometry import Polyline
 from compas.scene import Group
 
 from ..assets import icon_resource
@@ -47,7 +49,14 @@ if TYPE_CHECKING:
 
 
 _ICON_SIZE = 16
-_GEOMETRY_ICONS = {Mesh: "type", Point: "geometry_point", Line: "geometry_line", Circle: "geometry_circle"}
+_GEOMETRY_ICONS = {
+    Mesh: "type",
+    Point: "geometry_point",
+    Line: "geometry_line",
+    Circle: "geometry_circle",
+    Polygon: "geometry_polygon",
+    Polyline: "geometry_polyline",
+}
 
 
 class _SceneTree(QTreeWidget):

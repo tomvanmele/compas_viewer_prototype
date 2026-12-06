@@ -11,15 +11,19 @@ from compas.scene import Group
 from compas.scene import LineObject
 from compas.scene import MeshObject
 from compas.scene import PointObject
+from compas.scene import PolygonObject
+from compas.scene import PolylineObject
 from compas.scene import Scene
 from compas.scene import SceneObject
 
 from .circle_renderer import draw_circle
 from .mesh_renderer import MeshRenderer
 from .point_renderer import draw_point
+from .polygon_renderer import draw_polygon
 from .scene_drawing import ObjectDrawing
 from .scene_drawing import SceneDrawing
 from .stroke_renderer import draw_line
+from .stroke_renderer import draw_polyline
 
 
 def _unsupported(target: SceneObject) -> ObjectDrawing:
@@ -78,6 +82,8 @@ class SceneRenderer:
         self.register(PointObject, draw_point)
         self.register(LineObject, draw_line)
         self.register(CircleObject, draw_circle)
+        self.register(PolygonObject, draw_polygon)
+        self.register(PolylineObject, draw_polyline)
 
     def register[T: SceneObject](self, scene_object_type: type[T], draw: Callable[[T], ObjectDrawing]) -> None:
         """Associate a scene-object type with a function that prepares its drawing.

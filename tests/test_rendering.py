@@ -10,6 +10,8 @@ from compas.geometry import Box
 from compas.geometry import Circle
 from compas.geometry import Line
 from compas.geometry import Point
+from compas.geometry import Polygon
+from compas.geometry import Polyline
 from compas.geometry import Translation
 from compas.scene import MeshObject
 from compas.scene import Scene
@@ -229,6 +231,62 @@ def test_unsupported_visible_objects_report_the_scene_object_type():
 
     target.show = False
     assert SceneRenderer().draw(scene).vertices.shape == (0, 6)
+
+
+def test_polyline_keeps_original_segments_and_owner_in_all_modes():
+    scene = Scene(context="ViewerPrototype")
+    group = scene.add_group("Survey")
+    group.transformation = Translation.from_vector([0.25, 0, 0])
+    path = Polyline([[-0.75, -0.3, 0], [-0.25, -0.3, 0], [-0.25, 0.3, 0]])
+    occurrence = group.add(path, color=Color.blue(), stroke_width=3.0)
+    scene.add(Polyline([]))
+    scene.add(Polyline([[0, 0, 0]]))
+    renderer = SceneRenderer()
+
+    for wireframe in (False, True):
+        drawing = renderer.draw(scene, wireframe=wireframe)
+        assert drawing.object_guids == {occurrence.guid}
+        assert len(drawing.components) == 1
+        batch = drawing.components[0]
+        assert batch.primitive is Primitive.LINES and batch.size == 3.0
+        np.testing.assert_allclose(batch.rows[:, :3], [[-0.5, -0.3, 0], [0, -0.3, 0], [0, -0.3, 0], [0, 0.3, 0]])
+        np.testing.assert_allclose(batch.rows[:, 3:], np.broadcast_to(Color.blue().rgb, (4, 3)))
+        matrix = np.eye(4, dtype=np.float32)
+        assert drawing.pick(matrix, 50, 42, 100, 100) == occurrence.guid
+        assert drawing.pick(matrix, 38, 50, 100, 100) is None
+
+
+def test_concave_polygon_picks_fill_and_preserves_the_original_perimeter():
+    scene = Scene(context="ViewerPrototype")
+    polygon = Polygon([[-0.8, -0.8, 0], [0.8, -0.8, 0], [0.8, 0, 0], [0, 0, 0], [0, 0.8, 0], [-0.8, 0.8, 0]])
+    occurrence = scene.add(polygon, color=Color.red(), boundary_color=Color.blue(), stroke_width=4)
+    renderer = SceneRenderer()
+    matrix = np.eye(4, dtype=np.float32)
+
+    lit = renderer.draw(scene)
+    assert lit.ranges[occurrence.guid] == range(12)
+    np.testing.assert_allclose(lit.vertices[:, 3:], np.broadcast_to(Color.red().rgb, (12, 3)))
+    assert lit.pick(matrix, 30, 30, 100, 100) == occurrence.guid
+    assert lit.pick(matrix, 70, 30, 100, 100) is None
+
+    for show_boundary in (True, False):
+        occurrence.show_boundary = show_boundary
+        wireframe = renderer.draw(scene, wireframe=True)
+        assert not len(wireframe.vertices)
+        assert len(wireframe.components) == 1
+        perimeter = wireframe.components[0]
+        assert perimeter.guid == occurrence.guid and perimeter.size == 4
+        segments = [[list(a), list(b)] for a, b in zip(polygon.points, [*polygon.points[1:], polygon.points[0]])]
+        np.testing.assert_allclose(perimeter.rows[:, :3].reshape(-1, 2, 3), segments)
+        np.testing.assert_allclose(perimeter.rows[:, 3:], np.broadcast_to(Color.blue().rgb, (12, 3)))
+        assert wireframe.pick(matrix, 10, 30, 100, 100) == occurrence.guid
+        assert wireframe.pick(matrix, 30, 30, 100, 100) is None
+
+    occurrence.show_fill = False
+    assert not renderer.draw(scene).object_guids
+    occurrence.show_boundary = True
+    boundary = renderer.draw(scene)
+    assert not len(boundary.vertices) and boundary.object_guids == {occurrence.guid}
 
 
 def test_line_drawing_uses_original_endpoints_and_pick_tolerance():

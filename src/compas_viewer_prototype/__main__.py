@@ -8,6 +8,8 @@ from compas.geometry import Box
 from compas.geometry import Circle
 from compas.geometry import Line
 from compas.geometry import Point
+from compas.geometry import Polygon
+from compas.geometry import Polyline
 from compas.geometry import Translation
 from compas.scene import Scene
 
@@ -46,7 +48,7 @@ def _example_document() -> SceneDocument:
     --------
     >>> document = _example_document()
     >>> [obj.name for obj in document.scene.objects if obj.name.startswith("Survey")]
-    ['Survey point', 'Survey line', 'Survey circle']
+    ['Survey point', 'Survey line', 'Survey circle', 'Survey polyline', 'Survey polygon']
 
     """
     scene = Scene()
@@ -60,6 +62,19 @@ def _example_document() -> SceneDocument:
     circle = Circle(0.55)
     circle.center = [0.1, 1.6, 0.55]
     scene.add(circle, name="Survey circle", color=Color.from_hex("#008C82"), stroke_width=3.0)
+    scene.add(
+        Polyline([[-2.0, -0.7, 0.3], [-1.5, -1.2, 0.3], [-0.7, -0.95, 0.3], [-0.15, -1.25, 0.3]]),
+        name="Survey polyline",
+        color=Color.from_hex("#C27528"),
+        stroke_width=3.0,
+    )
+    scene.add(
+        Polygon([[2.1, -0.45, 0.2], [3.2, -0.45, 0.2], [3.2, 0.1, 0.2], [2.7, 0.1, 0.2], [2.7, 0.7, 0.2], [2.1, 0.7, 0.2]]),
+        name="Survey polygon",
+        color=Color.from_hex("#97A7DC"),
+        boundary_color=Color.from_hex("#475986"),
+        stroke_width=2.0,
+    )
     return SceneDocument(scene)
 
 

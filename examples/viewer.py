@@ -1,10 +1,12 @@
-"""Display a mesh, point, line, and circle with the stock Viewer layout."""
+"""Display Core geometry with the stock Viewer layout."""
 
 from compas.geometry import Box
 from compas.geometry import Circle
 from compas.geometry import Frame
 from compas.geometry import Line
 from compas.geometry import Point
+from compas.geometry import Polygon
+from compas.geometry import Polyline
 from compas.scene import Scene
 from compas_viewer_prototype import SceneDocument
 from compas_viewer_prototype import Viewer
@@ -22,6 +24,15 @@ scene.add(Point(3, 0, 0), pointsize=10)
 scene.add(Line([-1, -1, 0], [2, -1, 0]), name="Survey line", stroke_width=1)
 
 scene.add(Circle(2.0, frame=Frame([2, 1, 0])))
+
+scene.add(Polyline([[-3.5, -1, 0], [-3, 0, 0], [-2, -0.5, 0]]), name="Survey polyline", color="D18A34", stroke_width=3)
+scene.add(
+    Polygon([[-3.5, 1, 0], [-1.5, 1, 0], [-1.5, 1.7, 0], [-2.5, 1.7, 0], [-2.5, 2.6, 0], [-3.5, 2.6, 0]]),
+    name="Survey polygon",
+    color="97A7DC",
+    boundary_color="475986",
+    stroke_width=2,
+)
 
 doc = SceneDocument(scene)
 

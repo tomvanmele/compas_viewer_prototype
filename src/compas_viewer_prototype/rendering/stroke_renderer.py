@@ -8,6 +8,7 @@ from compas.colors import Color
 from compas.geometry import Point
 from compas.geometry import transform_points_numpy
 from compas.scene import LineObject
+from compas.scene import PolylineObject
 from compas.scene import SceneObject
 
 from .scene_drawing import ComponentDrawing
@@ -15,7 +16,7 @@ from .scene_drawing import ObjectDrawing
 from .scene_drawing import Primitive
 
 
-def stroke_component(target: SceneObject, points: Iterable[Point], width: float) -> ComponentDrawing:
+def stroke_component(target: SceneObject, points: Iterable[Point], width: float, *, color: Color | None = None) -> ComponentDrawing:
     """Create a stroke batch from consecutive points in item coordinates.
 
     Parameters
@@ -26,6 +27,8 @@ def stroke_component(target: SceneObject, points: Iterable[Point], width: float)
         Two or more ordered points along the stroke.
     width
         Line width in logical pixels.
+    color
+        The stroke color. Defaults to the occurrence's base color.
 
     Returns
     -------
@@ -42,7 +45,7 @@ def stroke_component(target: SceneObject, points: Iterable[Point], width: float)
     """
     positions = transform_points_numpy([tuple(point) for point in points], target.worldtransformation)
     segments = np.stack((positions[:-1], positions[1:]), axis=1).reshape(-1, 3)
-    color = target.color or Color.white()
+    color = color or target.color or Color.white()
     rows = np.column_stack((segments, np.broadcast_to(color.rgb, segments.shape))).astype(np.float32)
     return ComponentDrawing(target.guid, Primitive.LINES, rows, width)
 
@@ -70,3 +73,29 @@ def draw_line(target: LineObject) -> ObjectDrawing:
     """
     stroke = stroke_component(target, target.line, target.stroke_width)
     return ObjectDrawing(np.empty((0, 6), dtype=np.float32), (stroke,))
+
+
+def draw_polyline(target: PolylineObject) -> ObjectDrawing:
+    """Draw each consecutive segment of the original path.
+
+    Parameters
+    ----------
+    target
+        The occurrence supplying the path and its authored stroke settings.
+
+    Returns
+    -------
+    ObjectDrawing
+        The stroke for a path with at least two points.
+
+    Examples
+    --------
+    >>> from compas.geometry import Polyline
+    >>> target = PolylineObject(Polyline([[0, 0, 0], [1, 0, 0], [1, 1, 0]]), stroke_width=2)
+    >>> draw_polyline(target).components[0].rows.shape
+    (4, 6)
+
+    """
+    points = target.polyline.points
+    components = (stroke_component(target, points, target.stroke_width),) if len(points) >= 2 else ()
+    return ObjectDrawing(np.empty((0, 6), dtype=np.float32), components)

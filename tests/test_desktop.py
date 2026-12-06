@@ -47,11 +47,15 @@ from compas.geometry import Box
 from compas.geometry import Circle
 from compas.geometry import Line
 from compas.geometry import Point
+from compas.geometry import Polygon
+from compas.geometry import Polyline
 from compas.geometry import Translation
 from compas.scene import CircleObject
 from compas.scene import LineObject
 from compas.scene import MeshObject
 from compas.scene import PointObject
+from compas.scene import PolygonObject
+from compas.scene import PolylineObject
 from compas.scene import Scene
 from compas.scene import SceneStateField
 from compas_viewer_prototype import GridSettings
@@ -681,6 +685,75 @@ def test_native_line_picks_near_thin_stroke_and_reopens_with_edited_width(applic
         window.close()
 
 
+def test_native_polygon_and_polyline_settings_picking_and_reopen(application, tmp_path):
+    """Exercise the typed occurrences through the stock Viewer UI and archive."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    polygon = Polygon([[-1.1, -0.7, 0], [-0.1, -0.7, 0], [-0.1, 0.05, 0], [-0.5, 0.05, 0], [-0.5, 0.7, 0], [-1.1, 0.7, 0]])
+    path = Polyline([[0.4, -0.6, 0], [1.0, 0, 0], [1.7, 0.55, 0]])
+    region = scene.add(polygon, name="Region", color=Color.red(), boundary_color=Color.blue(), stroke_width=2)
+    route = scene.add(path, name="Route", color=Color.green(), stroke_width=3)
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+    window.activateWindow()
+
+    def pick(x, y):
+        clip = viewport._camera.matrix(viewport.width(), viewport.height()) @ np.array([x, y, 0, 1])
+        cx, cy = clip[:2] / clip[3]
+        pixel = QPoint(round((cx + 1) * viewport.width() / 2), round((1 - cy) * viewport.height() / 2))
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pixel)
+
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        pick(-0.9, 0.35)
+        assert viewer.selected_object_guid == region.guid
+        fill = window.findChild(QCheckBox, "object.show_fill")
+        assert fill.isChecked()
+        assert window.findChild(QToolButton, "object.boundary_color") is not None
+        fill.click()
+        assert not region.show_fill and region.show_boundary
+        pick(-0.9, 0.35)
+        assert viewer.selected_object_guid is None
+        assert viewer.editor.undo()
+        pick(-0.9, 0.35)
+        assert viewer.selected_object_guid == region.guid
+        window.findChild(QCheckBox, "object.show_boundary").click()
+        assert region.show_fill and not region.show_boundary
+
+        viewer.set_render_mode(RenderMode.WIREFRAME)
+        pick(-0.9, 0.35)
+        assert viewer.selected_object_guid is None
+        pick(-1.1, 0.35)
+        assert viewer.selected_object_guid == region.guid
+        pick(0.7, -0.3)
+        assert viewer.selected_object_guid == route.guid
+        assert window.findChild(QCheckBox, "object.show_fill") is None
+        width = window.findChild(QLineEdit, "object.stroke_width")
+        width.selectAll()
+        QTest.keyClicks(width, "5")
+        QTest.keyClick(width, Qt.Key.Key_Return)
+        assert route.stroke_width == 5 and route.polyline is path
+
+        filename = tmp_path / "polygon-and-polyline.compasscene"
+        viewer.save_document(filename)
+        viewer.open_document(filename)
+        loaded_region = viewer.scene.object(region.guid)
+        loaded_route = viewer.scene.object(route.guid)
+        assert isinstance(loaded_region, PolygonObject) and isinstance(loaded_route, PolylineObject)
+        assert loaded_region.polygon.guid == polygon.guid and loaded_region.polygon == polygon
+        assert loaded_route.polyline.guid == path.guid and loaded_route.polyline == path
+        assert loaded_region.show_fill and not loaded_region.show_boundary and loaded_region.boundary_color == Color.blue()
+        assert loaded_route.stroke_width == 5
+        pick(0.7, -0.3)
+        assert viewer.selected_object_guid == route.guid
+    finally:
+        window.close()
+
+
 def test_native_shift_click_and_directional_selection_windows(application):
     """Exercise the gesture, dashed overlay, and shared selection in a native window."""
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
@@ -1110,6 +1183,8 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
     group.add(Point(0, 0, 0), name="Point")
     group.add(Line([0, 0, 0], [1, 0, 0]), name="Line")
     group.add(Circle(1.0), name="Circle")
+    group.add(Polyline([[0, 0, 0], [1, 1, 0], [2, 0, 0]]), name="Polyline")
+    group.add(Polygon([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), name="Polygon")
     viewer = Viewer(SceneDocument(scene))
     window = viewer.window
     tree = window.findChild(QTreeWidget)
@@ -1120,7 +1195,7 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
     try:
         assert QTest.qWaitForWindowExposed(window, 4000)
         assert branch.icon(0).isNull()
-        assert [child.text(0) for child in children] == ["Mesh", "Point", "Line", "Circle"]
+        assert [child.text(0) for child in children] == ["Mesh", "Point", "Line", "Circle", "Polyline", "Polygon"]
         for appearance, theme in (("dark", DARK_THEME), ("light", LIGHT_THEME), ("dark", DARK_THEME)):
             viewer.set_appearance(appearance)
             masks = set()
