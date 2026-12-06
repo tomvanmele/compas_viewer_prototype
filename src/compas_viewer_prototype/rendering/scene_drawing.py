@@ -1,5 +1,6 @@
 """Drawing data and the scene objects that own it."""
 
+from collections.abc import Callable
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import IntEnum
@@ -158,6 +159,8 @@ class ObjectDrawing:
         The packed XYZ and RGB rows for face triangles.
     components
         The batches of styled point and line geometry.
+    face_outline
+        Optional factory for the edges of the displayed faces, evaluated in Wireframe mode.
 
     Examples
     --------
@@ -169,6 +172,37 @@ class ObjectDrawing:
 
     faces: VertexRows
     components: tuple[ComponentDrawing, ...]
+    face_outline: Callable[[], ComponentDrawing | None] | None = None
+
+    def wireframe(self, guid: UUID) -> tuple[ComponentDrawing, ...]:
+        """Combine native drawing channels with the edges of the visible faces.
+
+        Parameters
+        ----------
+        guid
+            The GUID of the scene object that owns the drawing.
+
+        Returns
+        -------
+        tuple[ComponentDrawing, ...]
+            Point and line batches for Wireframe mode.
+
+        Examples
+        --------
+        ```python
+        batches = drawing.wireframe(occurrence.guid)
+        ```
+
+        """
+        if self.face_outline is not None:
+            outline = self.face_outline()
+        elif len(self.faces):
+            triangles = self.faces.reshape(-1, 3, 6)
+            edges = triangles[:, [0, 1, 1, 2, 2, 0], :].reshape(-1, 6)
+            outline = ComponentDrawing(guid, Primitive.LINES, edges, 1.0)
+        else:
+            outline = None
+        return (outline, *self.components) if outline is not None else self.components
 
 
 @dataclass(frozen=True, slots=True)

@@ -20,6 +20,8 @@ class ScenePresenter:
         The working scene document.
     renderer
         The renderer that prepares scene drawing data.
+    wireframe
+        Whether to prepare face outlines instead of filled triangles.
 
     Examples
     --------
@@ -33,7 +35,7 @@ class ScenePresenter:
 
     """
 
-    def __init__(self, document: SceneDocument, renderer: SceneRenderer) -> None:
+    def __init__(self, document: SceneDocument, renderer: SceneRenderer, *, wireframe: bool = False) -> None:
         """Prepare the initial drawing and retain the document and renderer.
 
         Parameters
@@ -42,6 +44,8 @@ class ScenePresenter:
             The working scene document.
         renderer
             The renderer that prepares scene drawing data.
+        wireframe
+            Whether to show face outlines in the initial drawing.
 
         Examples
         --------
@@ -53,7 +57,8 @@ class ScenePresenter:
         self._document = document
         self._renderer = renderer
         self._isolated_selection: tuple[UUID, ...] = ()
-        self._drawing = renderer.draw(document.scene)
+        self._wireframe = wireframe
+        self._drawing = self._draw((), wireframe=wireframe)
 
     @property
     def drawing(self) -> SceneDrawing:
@@ -111,11 +116,37 @@ class ScenePresenter:
         ```
 
         """
-        drawing = self._draw(selection)
+        drawing = self._draw(selection, wireframe=self._wireframe)
         if selection and not drawing.object_guids:
             return False
         self._isolated_selection = selection
         self._drawing = drawing
+        return True
+
+    def set_wireframe(self, wireframe: bool) -> bool:
+        """Change how faces are represented in the current drawing.
+
+        Parameters
+        ----------
+        wireframe
+            Whether to represent faces with their outlines.
+
+        Returns
+        -------
+        bool
+            Whether a new drawing was prepared.
+
+        Examples
+        --------
+        ```python
+        presenter.set_wireframe(True)
+        ```
+
+        """
+        if self._wireframe == wireframe:
+            return False
+        self._drawing = self._draw(self._isolated_selection, wireframe=wireframe)
+        self._wireframe = wireframe
         return True
 
     def refresh(self, change: DocumentChange) -> bool:
@@ -142,7 +173,7 @@ class ScenePresenter:
             return False
         objects = self._document.scene.object_store
         self._isolated_selection = tuple(guid for guid in self._isolated_selection if guid in objects)
-        self._drawing = self._draw(self._isolated_selection)
+        self._drawing = self._draw(self._isolated_selection, wireframe=self._wireframe)
         return True
 
     def highlighted_objects(self, selection: Iterable[UUID]) -> tuple[UUID, ...]:
@@ -168,13 +199,15 @@ class ScenePresenter:
         drawn = self._drawing.object_guids
         return tuple(guid for guid in self._expanded_selection(selection) if guid in drawn)
 
-    def _draw(self, selection: tuple[UUID, ...]) -> SceneDrawing:
+    def _draw(self, selection: tuple[UUID, ...], *, wireframe: bool) -> SceneDrawing:
         """Draw the scene with the requested isolation filter.
 
         Parameters
         ----------
         selection
             The selected scene occurrence identifiers.
+        wireframe
+            Whether to prepare face outlines instead of filled triangles.
 
         Returns
         -------
@@ -184,12 +217,12 @@ class ScenePresenter:
         Examples
         --------
         ```python
-        drawing = presenter._draw((group.guid,))
+        drawing = presenter._draw((group.guid,), wireframe=True)
         ```
 
         """
         include = frozenset(self._expanded_selection(selection)) if selection else None
-        return self._renderer.draw(self._document.scene, include=include)
+        return self._renderer.draw(self._document.scene, include=include, wireframe=wireframe)
 
     def _expanded_selection(self, selection: Iterable[UUID]) -> tuple[UUID, ...]:
         """Expand selected groups to occurrences in scene order.

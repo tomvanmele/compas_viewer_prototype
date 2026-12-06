@@ -52,6 +52,7 @@ from compas.scene import PointObject
 from compas.scene import Scene
 from compas.scene import SceneStateField
 from compas_viewer_prototype import GridSettings
+from compas_viewer_prototype import RenderMode
 from compas_viewer_prototype import SceneDocument
 from compas_viewer_prototype import View
 from compas_viewer_prototype import Viewer
@@ -106,9 +107,9 @@ def test_default_scene_panel_tracks_editor_and_edit_menu():
     menu_bar = window.findChild(QMenuBar)
     _, edit, _, _ = menu_bar.actions()
     assert toolbar.actions() == [
-        *[_menu_action(viewer, "View", "Camera", view.value) for view in View],
-        _menu_action(viewer, "View", "Framing", "Fit Scene"),
-        _menu_action(viewer, "View", "Grid and Axes", "Toggle Grid"),
+        *[_menu_action(viewer, "View", view.value) for view in View],
+        _menu_action(viewer, "View", "Fit Scene"),
+        _menu_action(viewer, "View", "Toggle Grid"),
     ]
     assert all(not action.icon().isNull() and action.isIconVisibleInMenu() for action in toolbar.actions())
     assert toolbar.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
@@ -847,6 +848,68 @@ def _menu_action(viewer, *path):
     return next(action for action in menu.actions() if action.text() == path[-1])
 
 
+def test_flat_menu_dividers_and_render_mode_checks_follow_viewer_state():
+    config = ViewerConfig(viewport=ViewportConfig(initial_render_mode=RenderMode.FLAT))
+    viewer = Viewer(SceneDocument(Scene()), config=config)
+    try:
+        menubar_view = next(action for action in viewer.window.menuBar().actions() if action.text() == "View")
+        entries = menubar_view.menu().actions()
+        assert sum(action.isSeparator() for action in entries) == 5
+        assert all(action.menu() is None for action in entries)
+        modes = {mode: _menu_action(viewer, "View", mode.value) for mode in RenderMode}
+        assert all(action.isCheckable() for action in modes.values())
+        assert [mode for mode, action in modes.items() if action.isChecked()] == [RenderMode.FLAT]
+        modes[RenderMode.WIREFRAME].trigger()
+        modes[RenderMode.WIREFRAME].trigger()
+        assert viewer.render_mode is RenderMode.WIREFRAME and modes[RenderMode.WIREFRAME].isChecked()
+        viewer.set_render_mode(RenderMode.LIT)
+        assert [mode for mode, action in modes.items() if action.isChecked()] == [RenderMode.LIT]
+    finally:
+        viewer.window.close()
+
+
+def test_native_render_modes_change_pixels_and_wireframe_pick_targets(application, tmp_path):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    mesh = Mesh.from_vertices_and_faces([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], [[0, 1, 2, 3]])
+    scene = Scene()
+    target = scene.add(mesh, facecolor=Color.red(), edgecolor=Color.blue())
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
+    viewer.save_document(tmp_path / "modes.compasscene")
+    window = viewer.window
+    viewport = window.findChild(QOpenGLWidget)
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        lit = viewport.grabFramebuffer()
+        red = lit.pixelColor(lit.rect().center()).red()
+        assert 0 < red < 255
+
+        _menu_action(viewer, "View", "Flat Color").trigger()
+        flat = viewport.grabFramebuffer()
+        assert flat.pixelColor(flat.rect().center()).getRgb()[:3] == (255, 0, 0)
+
+        _menu_action(viewer, "View", "Wireframe").trigger()
+        wireframe = viewport.grabFramebuffer()
+        assert wireframe.pixelColor(wireframe.rect().center()) == wireframe.pixelColor(0, 0)
+        pixels = _pixels(wireframe).reshape(wireframe.height(), wireframe.width(), 4)
+        blue = np.argwhere(np.all(pixels[:, :, :3] == [0, 0, 255], axis=2))
+        assert len(blue) > 30
+        y, x = blue.mean(axis=0)
+        edge = blue[(np.abs(blue[:, 0] - y) < 2) & (blue[:, 1] > x)]
+        y, x = (edge.mean(axis=0) + 0.5) / viewport.devicePixelRatioF()
+
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
+        assert viewer.selected_object_guid == target.guid
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().center())
+        assert viewer.selected_object_guid is None
+        assert target.show_faces and not target.show_edges and not viewer.has_unsaved_changes
+        assert viewer.view is View.TOP
+    finally:
+        window.close()
+
+
 def test_theme_switch_updates_toolbar_and_native_menu_icons():
     viewer = Viewer(SceneDocument(wall()), config=ViewerConfig(appearance="light"))
     toolbar = viewer.window.findChild(QToolBar)
@@ -946,8 +1009,8 @@ def test_sidebar_actions_follow_the_extension_layout():
     default = Viewer(doc)
     custom = Viewer(doc, extensions=[TwoSidebars()])
     try:
-        assert not _menu_action(default, "View", "Sidebars", "Toggle Left Sidebar").isEnabled()
-        assert _menu_action(default, "View", "Sidebars", "Toggle Right Sidebar").isEnabled()
+        assert not _menu_action(default, "View", "Toggle Left Sidebar").isEnabled()
+        assert _menu_action(default, "View", "Toggle Right Sidebar").isEnabled()
         for side in ("left", "right"):
             dock = custom.window.findChild(QDockWidget, f"app.{side}")
             action = _menu_action(custom, "View", f"Toggle {side.title()} Sidebar")
@@ -964,7 +1027,7 @@ def test_sidebar_actions_follow_the_extension_layout():
 def test_settings_actions_commit_dialog_values_and_cancel(monkeypatch):
     viewer = Viewer(SceneDocument(wall()), config=ViewerConfig(appearance="light"))
     original_camera = viewer.camera_settings
-    camera_action = _menu_action(viewer, "View", "Camera", "Camera Settings…")
+    camera_action = _menu_action(viewer, "View", "Camera Settings…")
     camera_view = View.PERSPECTIVE
 
     def configure(dialog):
@@ -1008,16 +1071,16 @@ def test_settings_actions_commit_dialog_values_and_cancel(monkeypatch):
         camera_action.trigger()
         assert viewer.camera_settings == perspective.with_view(View.FRONT)
 
-        _menu_action(viewer, "View", "Grid and Axes", "Grid Settings…").trigger()
+        _menu_action(viewer, "View", "Grid Settings…").trigger()
         assert viewer.grid_settings == GridSettings(visible=False, spacing=0.25, steps=20)
 
         monkeypatch.setattr(QInputDialog, "getItem", lambda *args: ("Dark", True))
-        _menu_action(viewer, "View", "Appearance", "Theme…").trigger()
+        _menu_action(viewer, "View", "Theme…").trigger()
         assert viewer.appearance == "dark"
         assert viewer.window.palette().color(QPalette.ColorRole.Window).name() == DARK_THEME.window.lower()
 
         monkeypatch.setattr(QColorDialog, "getColor", lambda *args: QColor("magenta"))
-        _menu_action(viewer, "View", "Appearance", "Viewport Colors…").trigger()
+        _menu_action(viewer, "View", "Viewport Colors…").trigger()
         assert viewer.viewport_colors.background == (1, 0, 1)
         assert viewer.viewport_base_theme.background == DARK_THEME.background
     finally:
@@ -1056,9 +1119,9 @@ def test_selection_actions_and_undo_restore_order_bindings_and_visibility(monkey
         assert viewer.selected_object_guids == (a.guid, b.guid, c.guid, d.guid)
 
         viewer.select_objects((parent.guid, b.guid))
-        _menu_action(viewer, "Edit", "Visibility", "Hide Selected").trigger()
+        _menu_action(viewer, "Edit", "Hide Selected").trigger()
         assert not parent.show and not b.show
-        _menu_action(viewer, "Edit", "Visibility", "Show All").trigger()
+        _menu_action(viewer, "Edit", "Show All").trigger()
         assert parent.show and b.show
         viewer.editor.undo()
         assert not parent.show and not b.show
@@ -1092,8 +1155,8 @@ def test_isolation_filters_the_view_and_preserves_saved_visibility(tmp_path):
     viewer = Viewer(SceneDocument(scene))
     try:
         viewer.save_document(path)
-        isolate = _menu_action(viewer, "View", "Framing", "Isolate Selected")
-        end = _menu_action(viewer, "View", "Framing", "End Isolation")
+        isolate = _menu_action(viewer, "View", "Isolate Selected")
+        end = _menu_action(viewer, "View", "End Isolation")
         assert not isolate.isEnabled() and not end.isEnabled()
         viewer.select_objects((child.guid, group.guid))
         assert isolate.isEnabled()
@@ -1109,7 +1172,7 @@ def test_isolation_filters_the_view_and_preserves_saved_visibility(tmp_path):
         isolate.trigger()
         assert viewer._presenter.drawing.object_guids == {child.guid, member.guid}
         viewer.select_object(child.guid)
-        _menu_action(viewer, "Edit", "Visibility", "Hide Selected").trigger()
+        _menu_action(viewer, "Edit", "Hide Selected").trigger()
         assert viewer._presenter.drawing.object_guids == {member.guid}
         assert viewer.editor.undo() and not viewer.has_unsaved_changes
         assert viewer._presenter.drawing.object_guids == {child.guid, member.guid}
@@ -1139,9 +1202,9 @@ def test_show_all_ends_isolation_and_fits_the_point_with_the_box():
     viewer = Viewer(SceneDocument(scene))
     try:
         viewer.select_object(box.guid)
-        _menu_action(viewer, "View", "Framing", "Isolate Selected").trigger()
+        _menu_action(viewer, "View", "Isolate Selected").trigger()
         assert viewer._presenter.drawing.object_guids == {box.guid}
-        _menu_action(viewer, "Edit", "Visibility", "Show All").trigger()
+        _menu_action(viewer, "Edit", "Show All").trigger()
         assert not viewer.is_isolated
         assert viewer._presenter.drawing.object_guids == {box.guid, point.guid}
         np.testing.assert_allclose(viewer._viewport._camera.target, [1.25, 0, 0])
@@ -1169,7 +1232,7 @@ def test_native_framing_actions_center_visible_group(application, action):
     try:
         assert QTest.qWaitForWindowExposed(window, 4000)
         viewer.select_object(group.guid)
-        _menu_action(viewer, "View", "Framing", action).trigger()
+        _menu_action(viewer, "View", action).trigger()
         expected = {target.guid} if action == "Isolate Selected" else {target.guid, other.guid}
         assert viewer._presenter.drawing.object_guids == expected
         image = viewport.grabFramebuffer()

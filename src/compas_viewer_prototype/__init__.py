@@ -1,6 +1,7 @@
 """A small desktop viewer for COMPAS scenes."""
 
 from .config import GridSettings
+from .config import RenderMode
 from .config import ViewerConfig
 from .config import ViewportConfig
 from .config import WindowConfig
@@ -13,6 +14,7 @@ from .viewer import Viewer
 __all__ = [
     "CameraSettings",
     "GridSettings",
+    "RenderMode",
     "SceneDocument",
     "View",
     "Viewer",

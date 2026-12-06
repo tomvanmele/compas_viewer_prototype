@@ -99,7 +99,7 @@ class SceneRenderer:
             raise ValueError(f"Renderer already registered for {scene_object_type.__name__}.")
         self._draw.register(scene_object_type, draw)
 
-    def draw(self, scene: Scene, *, include: frozenset[UUID] | None = None) -> SceneDrawing:
+    def draw(self, scene: Scene, *, include: frozenset[UUID] | None = None, wireframe: bool = False) -> SceneDrawing:
         """Build world-space drawing data and retain the owning object GUIDs.
 
         Parameters
@@ -108,6 +108,8 @@ class SceneRenderer:
             The Core scene.
         include
             The occurrence IDs to draw, or None to include every visible occurrence.
+        wireframe
+            Whether to draw face outlines instead of filled triangles.
 
         Returns
         -------
@@ -131,12 +133,15 @@ class SceneRenderer:
             if isinstance(obj, Group) or not obj.show or any(not parent.show for parent in obj.ancestors):
                 continue
             drawing = self._draw(obj)
-            components.extend(drawing.components)
             rows = drawing.faces
             if rows.dtype != np.float32:
                 raise TypeError(f"Renderer for {obj.name!r} must return float32 triangle data.")
             if rows.shape != (len(rows), 6) or len(rows) % 3:
                 raise ValueError(f"Renderer for {obj.name!r} must return complete triangles with XYZ and RGB.")
+            if wireframe:
+                components.extend(drawing.wireframe(obj.guid))
+                continue
+            components.extend(drawing.components)
             if len(rows):
                 batches.append(rows)
                 ranges[obj.guid] = range(start, start + len(rows))

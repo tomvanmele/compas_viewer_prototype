@@ -43,11 +43,13 @@ Click a color square to open the color picker. A split square indicates mixed co
 | Menu | Actions |
 | --- | --- |
 | File | New Document, Open Document, Save Document, and Save Document As. New and Open prompt when the current document has unsaved changes. |
-| Edit | Undo, Redo, Delete Selected, and Visibility. Visibility contains Hide Selected and Show All. |
-| View | Camera, Framing, Grid and Axes, Appearance, and Sidebars. Framing contains Fit Scene, Focus Selected, Isolate Selected, and End Isolation. |
+| Edit | Undo, Redo, Delete Selected, Hide Selected, and Show All. |
+| View | Camera, rendering modes, framing, grid and axes, appearance, and sidebar controls. |
 | Select | Select by an object name substring, a base color from the scene, or an exact scene-object type. Invert Selection selects the remaining scene objects. |
 
 Focus Selected frames the visible selected geometry. Isolate Selected displays and frames just that geometry, including visible descendants of selected groups. End Isolation restores and fits the full visible scene. Isolation is a temporary view setting. Hide Selected and Show All edit the document and can be undone. Show All also ends active isolation and fits the whole scene. The stock Scene panel occupies the right sidebar. The left toggle is enabled in layouts that place a panel on the left.
+
+The flat **View** menu uses dividers between sections. **Lit** applies directional lighting to face colors and is the default. **Flat Color** uses the authored colors without lighting. **Wireframe** draws the original edges of visible mesh faces and keeps visible lines and markers pickable. Change the mode from Python with `viewer.set_render_mode(RenderMode.WIREFRAME)` or set `ViewportConfig(initial_render_mode=RenderMode.WIREFRAME)` at startup.
 
 ## Configure and save
 

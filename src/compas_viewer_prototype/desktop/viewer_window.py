@@ -63,6 +63,7 @@ class ViewerWindow(QMainWindow):
     scene_refreshed = Signal()
     selection_changed = Signal()
     isolation_changed = Signal()
+    render_mode_changed = Signal()
 
     def __init__(self, viewport: "Viewport", title: str, config: "WindowConfig", appearance: Appearance) -> None:
         """Set up the main window around an existing viewport.
@@ -197,6 +198,7 @@ class ViewerWindow(QMainWindow):
         for key in layout.action_ids():
             definition = registry.actions[key]
             action = QAction(definition.title, self)
+            action.setCheckable(definition.checked is not None)
             action.triggered.connect(partial(viewer.run_action, key))
             actions[key] = action
             if definition.icon is not None:
@@ -226,29 +228,36 @@ class ViewerWindow(QMainWindow):
                 self.addDockWidget(area, dock)
                 self._sidebars[side] = dock
 
-        def update_enabled() -> None:
-            """Re-evaluate conditional action availability against the current Viewer state.
+        def update_actions() -> None:
+            """Synchronize action availability and checkmarks with Viewer state.
 
             Examples
             --------
             ```python
-            update_enabled()  # Refresh enabled predicates after mounting actions.
+            update_actions()  # Refresh action state after mounting controls.
             ```
 
             """
             for key, action in actions.items():
-                if enabled := registry.actions[key].enabled:
+                definition = registry.actions[key]
+                if enabled := definition.enabled:
                     action.setEnabled(enabled(viewer))
+                if checked := definition.checked:
+                    action.setChecked(checked(viewer))
 
-        self.scene_refreshed.connect(update_enabled)
-        self.selection_changed.connect(update_enabled)
-        self.isolation_changed.connect(update_enabled)
-        update_enabled()
+        for action in actions.values():
+            if action.isCheckable():
+                action.triggered.connect(update_actions)
+        self.scene_refreshed.connect(update_actions)
+        self.selection_changed.connect(update_actions)
+        self.isolation_changed.connect(update_actions)
+        self.render_mode_changed.connect(update_actions)
+        update_actions()
 
         self._apply_theme(QApplication.styleHints().colorScheme())
 
     def _populate_menu(self, menu: QMenu, definition: Menu, actions: dict[str, QAction]) -> None:
-        """Mount a menu and its submenus using the shared Qt actions.
+        """Mount actions, dividers, and submenus in the specified order.
 
         Parameters
         ----------
@@ -267,7 +276,9 @@ class ViewerWindow(QMainWindow):
 
         """
         for item in definition.actions:
-            if isinstance(item, Menu):
+            if item is None:
+                menu.addSeparator()
+            elif isinstance(item, Menu):
                 self._populate_menu(menu.addMenu(item.title), item, actions)
             else:
                 menu.addAction(actions[item])

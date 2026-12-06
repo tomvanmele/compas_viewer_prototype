@@ -2,11 +2,32 @@
 
 from dataclasses import dataclass
 from dataclasses import field
+from enum import StrEnum
 from math import isfinite
 
 from .interaction import View
 from .theme import RGB
 from .theme import Appearance
+
+
+class RenderMode(StrEnum):
+    """Choose how the viewport displays the visible scene.
+
+    Parameters
+    ----------
+    value
+        The display label for the mode.
+
+    Examples
+    --------
+    >>> RenderMode("Wireframe") is RenderMode.WIREFRAME
+    True
+
+    """
+
+    WIREFRAME = "Wireframe"
+    FLAT = "Flat Color"
+    LIT = "Lit"
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +117,8 @@ class ViewportConfig:
         The number of grid intervals from the origin to each edge.
     field_of_view
         The vertical perspective field of view in degrees for a landscape viewport.
+    initial_render_mode
+        The rendering mode selected when the viewport opens.
 
     Examples
     --------
@@ -113,6 +136,7 @@ class ViewportConfig:
     grid_spacing: float = 1.0
     grid_steps: int = 10
     field_of_view: float = 40.0
+    initial_render_mode: RenderMode = RenderMode.LIT
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,4 +165,4 @@ class ViewerConfig:
     appearance: Appearance = "system"
 
 
-__all__ = ["GridSettings", "ViewerConfig", "ViewportConfig", "WindowConfig"]
+__all__ = ["GridSettings", "RenderMode", "ViewerConfig", "ViewportConfig", "WindowConfig"]

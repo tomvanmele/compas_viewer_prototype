@@ -16,19 +16,19 @@ class Menu:
     title
         The user-facing menu label.
     actions
-        The entries in menu order, as action IDs or nested menus.
+        The entries in menu order, as action IDs, nested menus, or `None` for a divider.
 
     Examples
     --------
-    >>> file_menu = Menu("File", ("viewer.open", "viewer.save_as"))
+    >>> file_menu = Menu("File", ("viewer.open", None, "viewer.save_as"))
     >>> layout = WindowLayout(menus=(file_menu,))
-    >>> layout.menus[0].actions
+    >>> tuple(layout.menus[0].action_ids())
     ('viewer.open', 'viewer.save_as')
 
     """
 
     title: str
-    actions: "tuple[str | Menu, ...]"
+    actions: "tuple[str | Menu | None, ...]"
 
     def action_ids(self) -> Iterator[str]:
         """Yield the registered action IDs in this menu and its submenus.
@@ -48,7 +48,7 @@ class Menu:
         for action in self.actions:
             if isinstance(action, Menu):
                 yield from action.action_ids()
-            else:
+            elif action is not None:
                 yield action
 
 

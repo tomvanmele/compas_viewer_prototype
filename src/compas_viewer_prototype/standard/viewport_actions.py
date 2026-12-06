@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QSpinBox
 
 from ..assets import icon_resource
 from ..config import GridSettings
+from ..config import RenderMode
 from ..extensions import Action
 from ..extensions import ExtensionRegistry
 from ..interaction import CameraSettings
@@ -65,6 +66,40 @@ def register_view_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
     ) + (
         Action("viewer.fit", "Fit Scene", lambda viewer: viewer.fit_scene(), icon_resource("fit")),
         Action("viewer.grid", "Toggle Grid", lambda viewer: viewer.toggle_grid(), icon_resource("grid")),
+    )
+    for action in actions:
+        registry.add_action(action)
+    return tuple(action.id for action in actions)
+
+
+def register_render_mode_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
+    """Register the mutually exclusive rendering mode choices.
+
+    Parameters
+    ----------
+    registry
+        The registry that receives the viewport actions.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The rendering action IDs in menu order.
+
+    Examples
+    --------
+    ```python
+    rendering_actions = register_render_mode_actions(registry)
+    ```
+
+    """
+    actions = tuple(
+        Action(
+            f"viewer.render_{mode.name.lower()}",
+            mode.value,
+            lambda viewer, mode=mode: viewer.set_render_mode(mode),
+            checked=lambda viewer, mode=mode: viewer.render_mode is mode,
+        )
+        for mode in RenderMode
     )
     for action in actions:
         registry.add_action(action)

@@ -1,6 +1,7 @@
 """Convert the enabled channels of a Core MeshObject into drawing rows."""
 
 from collections.abc import Sequence
+from functools import partial
 from typing import cast
 
 import numpy as np
@@ -83,7 +84,47 @@ class MeshRenderer:
         if not isinstance(mesh, Mesh):
             raise TypeError(f"MeshObject {target.name!r} requires a Mesh binding. Received {type(mesh).__name__}.")
 
-        return ObjectDrawing(MeshRenderer._faces(target, mesh), MeshRenderer._components(target, mesh))
+        return ObjectDrawing(MeshRenderer._faces(target, mesh), MeshRenderer._components(target, mesh), partial(MeshRenderer._face_outline, target, mesh))
+
+    @staticmethod
+    def _face_outline(target: MeshObject, mesh: Mesh) -> ComponentDrawing | None:
+        """Prepare the topology edges of enabled faces for Wireframe mode.
+
+        Parameters
+        ----------
+        target
+            The occurrence providing face visibility and edge appearance.
+        mesh
+            The bound mesh providing the original face topology.
+
+        Returns
+        -------
+        ComponentDrawing | None
+            The face edges that are outside the authored edge batch, if any.
+
+        Examples
+        --------
+        ```python
+        outline = MeshRenderer._face_outline(mesh_object, mesh_object.mesh)
+        ```
+
+        """
+        if not target.show_faces:
+            return None
+
+        # Key by the undirected edge and retain one face's edge orientation.
+        edges = {(min(u, v), max(u, v)): (u, v) for face in target.selected_faces() for u, v in mesh.face_halfedges(face)}
+        if target.show_edges and target.edgewidth > 0:
+            for u, v in target.selected_edges():
+                edges.pop((min(u, v), max(u, v)), None)
+        if not edges:
+            return None
+
+        edge_colors = cast(ColorDict, target.edgecolor)
+        points = [point for edge in edges.values() for point in mesh.edge_coordinates(edge)]
+        colors = [edge_colors[edge].rgb for edge in edges.values() for _ in range(2)]
+        width = target.edgewidth if target.edgewidth > 0 else 1.0
+        return ComponentDrawing(target.guid, Primitive.LINES, _rows(target, points, colors), width)
 
     @staticmethod
     def _faces(target: MeshObject, mesh: Mesh) -> VertexRows:

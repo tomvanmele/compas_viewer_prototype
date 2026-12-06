@@ -32,6 +32,8 @@ class Action:
         The resource for an optional action icon.
     enabled
         Optional callback reporting whether the action is available.
+    checked
+        Optional callback reporting the state of a checkable action.
 
     Examples
     --------
@@ -49,6 +51,7 @@ class Action:
     run: Callable[["Viewer"], object]
     icon: "Traversable | None" = None
     enabled: Callable[["Viewer"], bool] | None = None
+    checked: Callable[["Viewer"], bool] | None = None
 
 
 @dataclass(frozen=True)

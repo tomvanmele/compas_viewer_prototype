@@ -119,6 +119,7 @@ class OpenGLRenderer:
         highlight: tuple[tuple[range, ...], RGB] | None = None,
         selected: frozenset = frozenset(),
         pixel_ratio: float = 1.0,
+        lit: bool = True,
     ) -> None:
         """Draw scene triangles and the independent line guides.
 
@@ -138,6 +139,8 @@ class OpenGLRenderer:
             The GUIDs of highlighted occurrences.
         pixel_ratio
             Physical pixels per logical pixel.
+        lit
+            Whether to apply lighting to face colors.
 
         Examples
         --------
@@ -153,7 +156,7 @@ class OpenGLRenderer:
         transform = np.ascontiguousarray(matrix.T)
         GL.glUniformMatrix4fv(self._transform, 1, GL.GL_FALSE, transform)
         GL.glBindVertexArray(self._array)
-        GL.glUniform1i(self._unlit, False)
+        GL.glUniform1i(self._unlit, not lit)
         GL.glUniform1i(self._selected_uniform, False)
         start = 0
         if highlight is not None:

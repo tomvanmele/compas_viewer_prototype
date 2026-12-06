@@ -11,6 +11,7 @@ from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
 from ..config import GridSettings
+from ..config import RenderMode
 from ..interaction import Camera
 from ..interaction import View
 from ..rendering import SceneDrawing
@@ -109,6 +110,7 @@ class Viewport(QOpenGLWidget):
         self.setFormat(surface_format(config.samples))
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._camera = Camera(config.initial_view, config.field_of_view)
+        self._render_mode = config.initial_render_mode
         self._orientation = OrientationOverlay(self._camera, self)
         self._colors = ViewportColors(background=config.background)
         self._base_theme = LIGHT_THEME
@@ -120,6 +122,24 @@ class Viewport(QOpenGLWidget):
         self._last_position: QPointF | None = None
         self.set_drawing(drawing)
         self.fit_scene()
+
+    @property
+    def render_mode(self) -> RenderMode:
+        """Return the current viewport rendering mode.
+
+        Returns
+        -------
+        RenderMode
+            The mode used to display the current drawing.
+
+        Examples
+        --------
+        ```python
+        mode = viewport.render_mode
+        ```
+
+        """
+        return self._render_mode
 
     @property
     def view(self) -> View:
@@ -296,6 +316,24 @@ class Viewport(QOpenGLWidget):
         """
         self._camera.set_view(view)
         self._orientation.update()
+        self.update()
+
+    def set_render_mode(self, mode: RenderMode) -> None:
+        """Set the display mode and request a repaint.
+
+        Parameters
+        ----------
+        mode
+            Mode corresponding to the drawing supplied by the Viewer.
+
+        Examples
+        --------
+        ```python
+        viewport.set_render_mode(RenderMode.FLAT)
+        ```
+
+        """
+        self._render_mode = mode
         self.update()
 
     def set_field_of_view(self, degrees: float) -> None:
@@ -493,6 +531,7 @@ class Viewport(QOpenGLWidget):
             highlight=(spans, self._theme.selection) if self._selected else None,
             selected=self._selected,
             pixel_ratio=ratio,
+            lit=self._render_mode is RenderMode.LIT,
         )
 
     def release_renderer(self) -> None:

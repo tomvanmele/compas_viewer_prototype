@@ -11,6 +11,7 @@ from .file_actions import register_file_actions
 from .scene_panel import scene_panel
 from .selection_actions import register_object_actions
 from .selection_actions import register_selection_actions
+from .viewport_actions import register_render_mode_actions
 from .viewport_actions import register_sidebar_actions
 from .viewport_actions import register_view_actions
 from .viewport_actions import register_viewport_settings_actions
@@ -48,6 +49,7 @@ class DefaultViewerUI:
         """
         file_actions = register_file_actions(registry)
         view_actions = register_view_actions(registry)
+        render_actions = register_render_mode_actions(registry)
         settings_actions = register_viewport_settings_actions(registry)
         sidebar_actions = register_sidebar_actions(registry)
         selection_actions = register_selection_actions(registry)
@@ -82,19 +84,27 @@ class DefaultViewerUI:
                     Menu("File", file_actions),
                     Menu(
                         "Edit",
-                        ("viewer.undo", "viewer.redo", delete_selected, Menu("Visibility", tuple(visibility_actions))),
+                        ("viewer.undo", "viewer.redo", delete_selected, None, *visibility_actions),
                     ),
                     Menu(
                         "View",
                         (
-                            Menu("Camera", (*camera_presets, camera_settings)),
-                            Menu(
-                                "Framing",
-                                (fit_scene, "viewer.focus_selected", "viewer.isolate_selected", "viewer.end_isolation"),
-                            ),
-                            Menu("Grid and Axes", (toggle_grid, grid_settings)),
-                            Menu("Appearance", tuple(appearance_actions)),
-                            Menu("Sidebars", sidebar_actions),
+                            *camera_presets,
+                            camera_settings,
+                            None,
+                            *render_actions,
+                            None,
+                            fit_scene,
+                            "viewer.focus_selected",
+                            "viewer.isolate_selected",
+                            "viewer.end_isolation",
+                            None,
+                            toggle_grid,
+                            grid_settings,
+                            None,
+                            *appearance_actions,
+                            None,
+                            *sidebar_actions,
                         ),
                     ),
                     Menu("Select", selection_actions),

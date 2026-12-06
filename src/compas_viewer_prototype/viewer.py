@@ -8,6 +8,7 @@ from uuid import UUID
 from compas.scene import Scene
 
 from .config import GridSettings
+from .config import RenderMode
 from .config import ViewerConfig
 from .editor import DocumentChange
 from .editor import DocumentEditor
@@ -107,7 +108,7 @@ class Viewer:
         self._document_path = document_path
         self._selected_object_guids: tuple[UUID, ...] = ()
         self._scene_renderer = registry.scene_renderer
-        self._presenter = ScenePresenter(document, self._scene_renderer)
+        self._presenter = ScenePresenter(document, self._scene_renderer, wireframe=self.config.viewport.initial_render_mode is RenderMode.WIREFRAME)
 
         from PySide6.QtGui import QSurfaceFormat
         from PySide6.QtWidgets import QApplication
@@ -201,6 +202,24 @@ class Viewer:
 
         """
         return self.editor.is_modified or (self.document_path is None and bool(self.scene.objects or self.scene.annotations))
+
+    @property
+    def render_mode(self) -> RenderMode:
+        """Return the active viewport rendering mode.
+
+        Returns
+        -------
+        RenderMode
+            The current Wireframe, Flat Color, or Lit setting.
+
+        Examples
+        --------
+        ```python
+        mode = viewer.render_mode
+        ```
+
+        """
+        return self._viewport.render_mode
 
     @property
     def view(self) -> View:
@@ -607,6 +626,29 @@ class Viewer:
         """
         self._viewport.set_view(view)
 
+    def set_render_mode(self, mode: RenderMode) -> None:
+        """Change the viewport rendering mode.
+
+        Parameters
+        ----------
+        mode
+            The mode to apply to the current viewport.
+
+        Examples
+        --------
+        ```python
+        viewer.set_render_mode(RenderMode.WIREFRAME)
+        ```
+
+        """
+        if mode is self.render_mode:
+            return
+        if self._presenter.set_wireframe(mode is RenderMode.WIREFRAME):
+            self._viewport.set_drawing(self._presenter.drawing)
+            self.select_objects(self._selected_object_guids)
+        self._viewport.set_render_mode(mode)
+        self._window.render_mode_changed.emit()
+
     def set_field_of_view(self, degrees: float) -> None:
         """Change the perspective field of view.
 
@@ -776,7 +818,7 @@ class Viewer:
         ```
 
         """
-        presenter = ScenePresenter(document, self._scene_renderer)
+        presenter = ScenePresenter(document, self._scene_renderer, wireframe=self.render_mode is RenderMode.WIREFRAME)
         self._unsubscribe_editor()
         self.editor = DocumentEditor(document)
         self._unsubscribe_editor = self.editor.subscribe(self._document_changed)
