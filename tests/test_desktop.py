@@ -57,6 +57,7 @@ from compas_viewer_prototype import SceneDocument
 from compas_viewer_prototype import View
 from compas_viewer_prototype import Viewer
 from compas_viewer_prototype import ViewerConfig
+from compas_viewer_prototype import ViewportColors
 from compas_viewer_prototype import ViewportConfig
 from compas_viewer_prototype import WindowConfig
 from compas_viewer_prototype.desktop.orientation_overlay import OrientationOverlay
@@ -534,13 +535,19 @@ def test_native_selection_grid_theme_and_multisampling(application, appearance, 
         row_center = panel.visualItemRect(block_item).center()
         QTest.mouseClick(panel.viewport(), Qt.MouseButton.LeftButton, pos=row_center)
         assert viewer.selected_object_guid == block.guid
-        blue = viewport.grabFramebuffer().pixelColor(center_x, center_y)
-        assert blue.blue() > blue.red()
+        yellow = viewport.grabFramebuffer().pixelColor(center_x, center_y)
+        assert theme.selection == (1.0, 1.0, 0.0)
+        assert yellow.red() > 180 and yellow.green() > 150 and yellow.blue() < 50
         assert block.color.rgb == (1.0, 0.0, 0.0)
         viewer.select_object(group.guid)
         assert panel.currentItem() is group_item
-        assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == blue
+        assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == yellow
         viewer.select_object(block.guid)
+        viewer.set_viewport_colors(ViewportColors(selection=(0.0, 1.0, 1.0)))
+        cyan = viewport.grabFramebuffer().pixelColor(center_x, center_y)
+        assert cyan.blue() > cyan.red()
+        viewer.set_viewport_colors(ViewportColors())
+        assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == yellow
 
         color = window.findChild(QToolButton, "object.facecolor")
         window.findChild(QScrollArea).ensureWidgetVisible(color)
@@ -548,9 +555,9 @@ def test_native_selection_grid_theme_and_multisampling(application, appearance, 
         QTest.mouseClick(color, Qt.MouseButton.LeftButton)
         green = viewport.grabFramebuffer().pixelColor(center_x, center_y)
         assert block.facecolor.default.hex == "#00ff00"
-        assert green.green() > blue.green()
+        assert green.green() > yellow.green()
         viewer.run_action("viewer.undo")
-        assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == blue
+        assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == yellow
         viewer.run_action("viewer.redo")
         assert viewport.grabFramebuffer().pixelColor(center_x, center_y) == green
 
@@ -597,6 +604,8 @@ def test_native_point_draws_edits_and_reopens(application, tmp_path):
         assert initial.pixelColor(initial.rect().center()).red() == 255
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().center())
         assert viewer.selected_object_guid == marker.guid
+        highlighted = viewport.grabFramebuffer()
+        np.testing.assert_allclose(highlighted.pixelColor(highlighted.rect().center()).getRgb()[:3], (255, 204, 0), atol=1)
 
         size = window.findChild(QLineEdit, "object.pointsize")
         assert size.text() == "6.0"
@@ -902,6 +911,8 @@ def test_native_render_modes_change_pixels_and_wireframe_pick_targets(applicatio
 
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
         assert viewer.selected_object_guid == target.guid
+        selected_pixels = _pixels(viewport.grabFramebuffer())[:, :3].astype(int)
+        assert np.count_nonzero(np.all(np.abs(selected_pixels - [204, 204, 51]) <= 1, axis=1)) > 30
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().center())
         assert viewer.selected_object_guid is None
         assert target.show_faces and not target.show_edges and not viewer.has_unsaved_changes
@@ -1279,7 +1290,7 @@ def test_native_framing_actions_center_visible_group(application, action):
         assert viewer._presenter.drawing.object_guids == expected
         image = viewport.grabFramebuffer()
         center = image.pixelColor(image.width() // 2, image.height() // 2)
-        assert center.blue() > center.red()
+        assert center.red() > 180 and center.green() > 150 and center.blue() < 50
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().center())
         assert viewer.selected_object_guid == target.guid
     finally:

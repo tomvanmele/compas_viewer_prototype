@@ -30,6 +30,8 @@ Keyboard navigation works while the viewport has focus. The X, Y, and Z indicato
 
 Select one or more objects in the Scene tree to edit their shared Core attributes in **Object Settings** below it. The settings are grouped into **Info**, **Visibility**, **Color**, and **Display**. Drag the divider beside the viewport to resize the sidebar. Drag the horizontal divider inside the sidebar to resize the settings area. The settings start at one-third of the sidebar height and scroll when needed. Use Shift-click in the viewport to add or remove objects from the selection. Selecting a group highlights its drawable children. When selected objects have different values, the panel shows a mixed value. A change applies to the selection in one Undo/Redo step.
 
+The viewport highlights selected geometry in bright yellow in both themes. Use **View → Viewport Colors** to change the selection highlight.
+
 Select **Survey point** in the bundled example to edit the marker's **Point size**, **Base color**, and **Visible** settings. Point size is measured in logical pixels.
 
 Select **Survey line** to edit **Stroke width**, **Base color**, and **Visible**. A one-pixel stroke can be picked by clicking within four logical pixels of its centerline.

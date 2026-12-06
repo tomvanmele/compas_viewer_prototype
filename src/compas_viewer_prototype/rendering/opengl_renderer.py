@@ -10,6 +10,7 @@ from OpenGL.GL.shaders import compileProgram
 from OpenGL.GL.shaders import compileShader
 
 from ..assets import shader_source
+from ..theme import LIGHT_THEME
 from ..theme import RGB
 from .scene_drawing import ComponentDrawing
 from .scene_drawing import Primitive
@@ -166,7 +167,7 @@ class OpenGLRenderer:
         GL.glClearColor(*background, 1.0)
         GL.glClear(int(GL.GL_COLOR_BUFFER_BIT) | int(GL.GL_DEPTH_BUFFER_BIT))
         transform = np.ascontiguousarray(matrix.T)
-        spans, selection_color = highlight if highlight is not None else ((), (1.0, 0.5, 0.0))
+        spans, selection_color = highlight if highlight is not None else ((), LIGHT_THEME.selection)
         GL.glUseProgram(self._edge_program)
         GL.glUniformMatrix4fv(self._edge_transform, 1, GL.GL_FALSE, transform)
         GL.glUniform2f(self._edge_viewport, width, height)

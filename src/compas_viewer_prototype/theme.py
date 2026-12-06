@@ -118,6 +118,8 @@ class ViewportColors:
         )
 
 
+_SELECTION_YELLOW: RGB = (1.0, 1.0, 0.0)
+
 LIGHT_THEME = Theme(
     window="#F1F3F5",
     panel="#FFFFFF",
@@ -128,7 +130,7 @@ LIGHT_THEME = Theme(
     grid=(0.84, 0.86, 0.88),
     x_axis=(0.73, 0.30, 0.32),
     y_axis=(0.28, 0.53, 0.35),
-    selection=(0.12, 0.51, 1.0),
+    selection=_SELECTION_YELLOW,
 )
 DARK_THEME = Theme(
     window="#212832",
@@ -140,7 +142,7 @@ DARK_THEME = Theme(
     grid=(0.16, 0.20, 0.25),
     x_axis=(0.82, 0.42, 0.44),
     y_axis=(0.38, 0.68, 0.49),
-    selection=(0.36, 0.69, 1.0),
+    selection=_SELECTION_YELLOW,
     divider="#718199",
 )
 
