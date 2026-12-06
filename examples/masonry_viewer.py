@@ -1,13 +1,19 @@
 """Build a purpose-specific Viewer with a wall inventory and its own layout."""
 
-from compas.colors import Color
-from compas.geometry import Box, Translation
-from compas.scene import Scene
 from PySide6.QtWidgets import QLabel
 
-from compas_viewer_prototype import SceneDocument, View, Viewer
+from compas.colors import Color
+from compas.geometry import Box
+from compas.geometry import Translation
+from compas.scene import Scene
+from compas_viewer_prototype import SceneDocument
+from compas_viewer_prototype import View
+from compas_viewer_prototype import Viewer
 from compas_viewer_prototype.assets import icon_resource
-from compas_viewer_prototype.extensions import Action, ExtensionRegistry, Panel, WindowLayout
+from compas_viewer_prototype.extensions import Action
+from compas_viewer_prototype.extensions import ExtensionRegistry
+from compas_viewer_prototype.extensions import Panel
+from compas_viewer_prototype.extensions import WindowLayout
 from compas_viewer_prototype.standard import register_view_actions
 
 
