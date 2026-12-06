@@ -8,6 +8,7 @@ import numpy as np
 
 from compas.scene import CircleObject
 from compas.scene import Group
+from compas.scene import LineObject
 from compas.scene import MeshObject
 from compas.scene import PointObject
 from compas.scene import Scene
@@ -18,6 +19,7 @@ from .mesh_renderer import MeshRenderer
 from .point_renderer import draw_point
 from .scene_drawing import ObjectDrawing
 from .scene_drawing import SceneDrawing
+from .stroke_renderer import draw_line
 
 
 def _unsupported(target: SceneObject) -> ObjectDrawing:
@@ -61,7 +63,7 @@ class SceneRenderer:
     """
 
     def __init__(self) -> None:
-        """Create a scene renderer with stock mesh, point, and circle registrations.
+        """Create a scene renderer with the stock drawing registrations.
 
         Examples
         --------
@@ -73,6 +75,7 @@ class SceneRenderer:
         self._draw = singledispatch(_unsupported)
         self.register(MeshObject, MeshRenderer.draw)
         self.register(PointObject, draw_point)
+        self.register(LineObject, draw_line)
         self.register(CircleObject, draw_circle)
 
     def register[T: SceneObject](self, scene_object_type: type[T], draw: Callable[[T], ObjectDrawing]) -> None:

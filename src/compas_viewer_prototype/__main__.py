@@ -6,6 +6,7 @@ from pathlib import Path
 from compas.colors import Color
 from compas.geometry import Box
 from compas.geometry import Circle
+from compas.geometry import Line
 from compas.geometry import Point
 from compas.geometry import Translation
 from compas.scene import Scene
@@ -34,7 +35,7 @@ def main() -> None:
 
 
 def _example_document() -> SceneDocument:
-    """Build the mixed mesh, point, and circle scene shown by the launcher.
+    """Build the sample scene shown by the launcher.
 
     Returns
     -------
@@ -55,6 +56,7 @@ def _example_document() -> SceneDocument:
     second = blocks.add(mesh, name="Clay block", color=Color.from_hex("#BB7654"))
     second.transformation = Translation.from_vector([1.4, 0.4, 0.3])
     scene.add(Point(-0.9, 0.5, 0.7), name="Survey point", color=Color.from_hex("#D94683"), pointsize=12.0)
+    scene.add(Line([-0.9, -0.55, 0.7], [0.8, -0.55, 0.7]), name="Survey line", color=Color.from_hex("#8F541B"), stroke_width=1.0)
     circle = Circle(0.55)
     circle.center = [0.1, 1.6, 0.55]
     scene.add(circle, name="Survey circle", color=Color.from_hex("#008C82"), stroke_width=3.0)

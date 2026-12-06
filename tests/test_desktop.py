@@ -39,12 +39,14 @@ from PySide6.QtWidgets import QTreeWidget
 
 from compas.colors import Color
 from compas.datastructures import Mesh
+from compas.geometry import Arc
 from compas.geometry import Box
 from compas.geometry import Circle
 from compas.geometry import Line
 from compas.geometry import Point
 from compas.geometry import Translation
 from compas.scene import CircleObject
+from compas.scene import LineObject
 from compas.scene import MeshObject
 from compas.scene import PointObject
 from compas.scene import Scene
@@ -367,7 +369,7 @@ def test_open_action_replaces_document_and_updates_scene_panel(tmp_path, monkeyp
 
     previous = viewer.editor
     unsupported = Scene(context="ViewerPrototype")
-    unsupported.add(Line([0, 0, 0], [1, 0, 0]))
+    unsupported.add(Arc(1, 0, 1))
     SceneFileStore().save(SceneDocument(unsupported), path)
     with pytest.raises(TypeError, match="No renderer"):
         viewer.open_document(path)
@@ -620,6 +622,48 @@ def test_native_point_draws_edits_and_reopens(application, tmp_path):
         assert before > 0 and after > before
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=viewport.rect().center())
         assert viewer.selected_object_guid == marker.guid
+    finally:
+        window.close()
+
+
+def test_native_line_picks_near_thin_stroke_and_reopens_with_edited_width(application, tmp_path):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    line = Line([-1, 0, 0], [1, 0, 0])
+    occurrence = scene.add(line, name="Survey line", color=Color.red())
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
+    window = viewer.window
+    viewport = window.findChild(QOpenGLWidget)
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        image = viewport.grabFramebuffer()
+        pixels = _pixels(image).reshape(image.height(), image.width(), 4)
+        red = np.argwhere(np.all(pixels[:, :, :3] == [255, 0, 0], axis=2))
+        assert len(red) > 30
+        y, x = (red.mean(axis=0) + 0.5) / viewport.devicePixelRatioF()
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y) + 3))
+        assert viewer.selected_object_guid == occurrence.guid
+
+        width = window.findChild(QLineEdit, "object.stroke_width")
+        assert float(width.text()) == 1.0
+        window.findChild(QScrollArea).ensureWidgetVisible(width)
+        width.selectAll()
+        QTest.keyClicks(width, "5")
+        QTest.keyClick(width, Qt.Key.Key_Return)
+        assert occurrence.stroke_width == 5.0
+        assert viewer.editor.undo() and occurrence.stroke_width == 1.0
+        assert viewer.editor.redo() and occurrence.stroke_width == 5.0
+
+        path = tmp_path / "line.compasscene"
+        viewer.save_document(path)
+        viewer.open_document(path)
+        restored = viewer.scene.object(occurrence.guid)
+        assert isinstance(restored, LineObject)
+        assert restored.line.guid == line.guid and restored.line == line
+        assert restored.stroke_width == 5.0 and restored.color == Color.red() and restored.show
     finally:
         window.close()
 

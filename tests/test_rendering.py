@@ -5,6 +5,7 @@ import pytest
 
 from compas.colors import Color
 from compas.datastructures import Mesh
+from compas.geometry import Arc
 from compas.geometry import Box
 from compas.geometry import Circle
 from compas.geometry import Line
@@ -158,12 +159,32 @@ def test_dispatch_prefers_specific_registration_and_keeps_it_local():
 
 def test_unsupported_visible_objects_report_the_scene_object_type():
     scene = Scene(context="ViewerPrototype")
-    target = scene.add(Line([0, 0, 0], [1, 0, 0]), name="Survey line")
-    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey line'"):
+    target = scene.add(Arc(1, 0, 1), name="Survey arc")
+    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey arc'"):
         SceneRenderer().draw(scene)
 
     target.show = False
     assert SceneRenderer().draw(scene).vertices.shape == (0, 6)
+
+
+def test_line_drawing_uses_original_endpoints_and_pick_tolerance():
+    scene = Scene()
+    group = scene.add_group("Survey", transformation=Translation.from_vector([0.25, 0.25, 0]))
+    line = Line([-0.5, 0, 0], [0.5, 0, 0])
+    occurrence = scene.add(line, parent=group, color=Color.blue())
+    renderer = SceneRenderer()
+    drawing = renderer.draw(scene)
+    (stroke,) = drawing.components
+
+    assert stroke.primitive is Primitive.LINES and stroke.size == 1
+    np.testing.assert_array_equal(stroke.rows, [[-0.25, 0.25, 0, 0, 0, 1], [0.75, 0.25, 0, 0, 0, 1]])
+    assert occurrence.item is line and list(line.start) == [-0.5, 0, 0]
+    matrix = np.eye(4, dtype=np.float32)
+    assert drawing.pick(matrix, 125, 78, 200, 200) == occurrence.guid
+    assert drawing.pick(matrix, 125, 80, 200, 200) is None
+
+    group.show = False
+    assert not renderer.draw(scene).components
 
 
 def test_point_drawing_uses_core_placement_appearance_and_visibility():

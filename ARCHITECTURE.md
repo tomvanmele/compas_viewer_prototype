@@ -64,7 +64,7 @@ Use those examples when reviewing Core decisions about which settings belong to 
 
 ## Scene-object and renderer pairing
 
-Core pairs `Mesh`, `Point`, and `Circle` with `MeshObject`, `PointObject`, and `CircleObject`. The Viewer registers a drawing function for each type. The mesh renderer combines channel visibility with the selected Core keys. The point renderer uses Core’s shared visibility and color and the point’s authored marker size. The circle renderer samples its analytic item with `Circle.to_polyline()` for the stroke and optionally draws the authored center marker. Both channels use the same scene-object GUID. `OpenGLRenderer` reuses its line and marker primitives across these object types.
+Core pairs `Mesh`, `Point`, `Line`, and `Circle` with `MeshObject`, `PointObject`, `LineObject`, and `CircleObject`. The Viewer registers a drawing function for each scene-object type. The mesh renderer combines channel visibility with the selected Core keys. The point renderer uses the point’s authored marker size. The line renderer uses the two endpoints of the bound `Line`. Circle uses the same stroke conversion with the samples from `Circle.to_polyline()` and can also draw its authored center marker. Drawing batches retain the owning scene-object GUID.
 
 An extension can register its own pairing in `register(registry)` with `registry.scene_renderer.register(WallObject, WallRenderer.draw)`. Each Viewer has its own registrations. Duplicate registrations for the same type raise an error. A per-object renderer returns an `ObjectDrawing` with face triangles and optional component batches. The rows contain three world coordinates and three RGB values. `SceneRenderer` retains each drawing’s owning scene-object GUID for picking, highlighting, and fitting.
 
@@ -96,7 +96,7 @@ View groups controls under Camera, Framing, Grid and Axes, Appearance, and Sideb
 
 Use the bare Viewer, then compare the standard and masonry windows. Check that the extension API reads clearly, that the three layouts share the same viewport behavior, and that the files are easy to find from their responsibilities.
 
-This slice draws bound Core meshes, standalone point markers, and analytic circles. It establishes the setup-time extension API and a complete path from generated settings through rendering, undo, and save/reopen. Saved revision history and masonry calculations can each get their own small implementation once this structure has been reviewed. Keep decisions that change a boundary in this document alongside the code.
+This slice draws bound Core meshes, point markers, line segments, and analytic circles. It establishes the setup-time extension API and a complete path from generated settings through rendering, undo, and save/reopen. Saved revision history and masonry calculations can each get their own small implementation once this structure has been reviewed. Keep decisions that change a boundary in this document alongside the code.
 
 ## Where later features belong
 
