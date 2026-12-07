@@ -66,6 +66,7 @@ def surface_format(samples: int = 4) -> QSurfaceFormat:
     fmt.setVersion(3, 3)
     fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
     fmt.setDepthBufferSize(24)
+    fmt.setStencilBufferSize(8)
     fmt.setSamples(samples)
     return fmt
 
@@ -491,18 +492,22 @@ class Viewport(QOpenGLWidget):
         >>> viewport.update()  # doctest: +SKIP
 
         """
+        size = self.width(), self.height()
+        matrix = self._camera.matrix(*size)
+        opacity = 0.5 if self._render_mode is RenderMode.GHOSTED else 1.0
+        arrowheads = self._drawing.arrowheads(matrix, size)
         if self._renderer is None:
             self._renderer = OpenGLRenderer()
             self._upload_pending = True
         renderer = self._renderer
         if self._upload_pending:
-            renderer.upload(self._drawing.vertices, self._guides, self._drawing.components)
+            renderer.upload(self._drawing.vertices, self._guides, self._drawing.components, ranges=self._drawing.ranges)
             self._upload_pending = False
         ratio = self.devicePixelRatioF()
-        width, height = self.width(), self.height()
+        width, height = size
         spans = tuple(span for guid, span in self._drawing.ranges.items() if guid in self._selected)
         renderer.draw(
-            self._camera.matrix(width, height),
+            matrix,
             round(width * ratio),
             round(height * ratio),
             self._theme.background,
@@ -510,7 +515,8 @@ class Viewport(QOpenGLWidget):
             selected=self._selected,
             pixel_ratio=ratio,
             lit=self._render_mode is RenderMode.LIT,
-            opacity=0.5 if self._render_mode is RenderMode.GHOSTED else 1.0,
+            opacity=opacity,
+            arrowheads=arrowheads,
         )
 
     def release_renderer(self) -> None:

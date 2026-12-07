@@ -1,5 +1,6 @@
 """Draw scene geometry and viewport guides in the current OpenGL context."""
 
+from collections.abc import Mapping
 from ctypes import c_void_p
 from uuid import UUID
 
@@ -12,6 +13,9 @@ from OpenGL.GL.shaders import compileShader
 from ..assets import shader_source
 from ..theme import LIGHT_THEME
 from ..theme import RGB
+from .arrowheads import ARROW_END_ON_LIMIT
+from .arrowheads import ProjectedArrowhead
+from .arrowheads import arrowhead_size
 from .scene_drawing import ComponentDrawing
 from .scene_drawing import Primitive
 
@@ -59,25 +63,36 @@ class OpenGLRenderer:
         )
         self._edge_transform = GL.glGetUniformLocation(self._edge_program, "transform")
         self._edge_width = GL.glGetUniformLocation(self._edge_program, "line_width")
+        self._edge_arrow_trim = GL.glGetUniformLocation(self._edge_program, "arrow_trim")
         self._edge_viewport = GL.glGetUniformLocation(self._edge_program, "viewport_size")
         self._edge_selected = GL.glGetUniformLocation(self._edge_program, "selected")
         self._edge_selection_color = GL.glGetUniformLocation(self._edge_program, "selection_color")
         self._edge_opacity = GL.glGetUniformLocation(self._edge_program, "opacity")
         self._array = int(GL.glGenVertexArrays(1))
         self._buffer = int(GL.glGenBuffers(1))
+        self._overlay_array = int(GL.glGenVertexArrays(1))
+        self._overlay_buffer = int(GL.glGenBuffers(1))
         self._indices = int(GL.glGenBuffers(1))
         self._count = 0
         self._guide_count = 0
         self._guide_start = 0
         self._faces = np.empty((0, 6), dtype=np.float32)
         self._components: tuple[ComponentDrawing, ...] = ()
+        self._ranges: Mapping[UUID, range] = {}
+        self._component_starts: list[int] = []
+        self._regular_batches: list[int] = []
+        self._line_batches: dict[UUID, list[int]] = {}
+        self._marker_batches: dict[UUID, list[int]] = {}
+        attachment = GL.GL_STENCIL_ATTACHMENT if GL.glGetIntegerv(GL.GL_DRAW_FRAMEBUFFER_BINDING) else GL.GL_STENCIL
+        self._has_stencil = bool(GL.glGetFramebufferAttachmentParameteriv(GL.GL_DRAW_FRAMEBUFFER, attachment, GL.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE))
         self._primitives: tuple[NDArray[np.float32], NDArray[np.uint32], NDArray[np.uint32], NDArray[np.intp]] | None = None
-        GL.glBindVertexArray(self._array)
-        GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self._buffer)
         stride = 6 * np.dtype(np.float32).itemsize
-        for location, offset in ((0, 0), (1, stride // 2)):
-            GL.glEnableVertexAttribArray(location)
-            GL.glVertexAttribPointer(location, 3, GL.GL_FLOAT, GL.GL_FALSE, stride, c_void_p(offset))
+        for array, buffer in ((self._array, self._buffer), (self._overlay_array, self._overlay_buffer)):
+            GL.glBindVertexArray(array)
+            GL.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
+            for location, offset in ((0, 0), (1, stride // 2)):
+                GL.glEnableVertexAttribArray(location)
+                GL.glVertexAttribPointer(location, 3, GL.GL_FLOAT, GL.GL_FALSE, stride, c_void_p(offset))
         GL.glBindVertexArray(0)
         GL.glEnable(GL.GL_DEPTH_TEST)
         GL.glEnable(GL.GL_MULTISAMPLE)
@@ -88,6 +103,8 @@ class OpenGLRenderer:
         vertices: NDArray[np.float32],
         guides: NDArray[np.float32] | None = None,
         components: tuple[ComponentDrawing, ...] = (),
+        *,
+        ranges: Mapping[UUID, range] | None = None,
     ) -> None:
         """Replace the mesh and viewport guide data.
 
@@ -99,10 +116,12 @@ class OpenGLRenderer:
             Packed XYZ and RGB rows for viewport guides, or None to omit them.
         components
             The batches of styled point and line geometry.
+        ranges
+            Face row ranges keyed by the owning occurrence.
 
         Examples
         --------
-        >>> renderer.upload(drawing.vertices, components=drawing.components)  # doctest: +SKIP
+        >>> renderer.upload(drawing.vertices, components=drawing.components, ranges=drawing.ranges)  # doctest: +SKIP
 
         """
         self._count = len(vertices)
@@ -110,6 +129,23 @@ class OpenGLRenderer:
         self._guide_start = self._count + sum(len(batch.rows) for batch in components)
         self._faces = vertices
         self._components = components
+        self._ranges = ranges if ranges is not None else {}
+        self._component_starts = []
+        self._line_batches = {}
+        self._marker_batches = {}
+        start = self._count
+        for index, batch in enumerate(components):
+            self._component_starts.append(start)
+            start += len(batch.rows)
+            if batch.primitive is Primitive.LINES:
+                self._line_batches.setdefault(batch.guid, []).append(index)
+        self._regular_batches = []
+        for index, batch in enumerate(components):
+            if batch.primitive is Primitive.POINTS and (batch.guid in self._ranges or batch.guid in self._line_batches):
+                self._marker_batches.setdefault(batch.guid, []).append(index)
+            else:
+                self._regular_batches.append(index)
+        self._regular_batches.sort(key=lambda index: components[index].primitive is Primitive.POINTS)
         self._primitives = None
         rows = [vertices, *(batch.rows for batch in components)]
         if guides is not None:
@@ -130,6 +166,7 @@ class OpenGLRenderer:
         pixel_ratio: float = 1.0,
         lit: bool = True,
         opacity: float = 1.0,
+        arrowheads: tuple[ProjectedArrowhead, ...] = (),
     ) -> None:
         """Draw scene triangles and the independent line guides.
 
@@ -153,6 +190,8 @@ class OpenGLRenderer:
             Whether to apply lighting to face colors.
         opacity
             Shared opacity for scene geometry. Viewport guides use their regular colors.
+        arrowheads
+            Projected arrowheads in logical viewport pixels.
 
         Examples
         --------
@@ -160,6 +199,11 @@ class OpenGLRenderer:
 
         """
         GL.glViewport(0, 0, width, height)
+        GL.glEnable(GL.GL_DEPTH_TEST)
+        GL.glEnable(GL.GL_MULTISAMPLE)
+        GL.glEnable(GL.GL_PROGRAM_POINT_SIZE)
+        GL.glDepthFunc(GL.GL_LESS)
+        GL.glDepthMask(GL.GL_TRUE)
         GL.glClearColor(*background, 1.0)
         GL.glClear(int(GL.GL_COLOR_BUFFER_BIT) | int(GL.GL_DEPTH_BUFFER_BIT))
         transform = np.ascontiguousarray(matrix.T)
@@ -179,11 +223,75 @@ class OpenGLRenderer:
             self._draw_guides()
             GL.glUniform1f(self._opacity, opacity)
             self._draw_translucent(matrix, spans, selected, pixel_ratio, lit)
+            if self._marker_batches:
+                # Build the nearest-geometry depth used by the marker overlay.
+                GL.glColorMask(GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE)
+                try:
+                    self._draw_opaque((), frozenset(), pixel_ratio)
+                finally:
+                    GL.glColorMask(GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE)
         else:
             self._draw_opaque(spans, selected, pixel_ratio)
             self._draw_guides()
+        if self._marker_batches:
+            self._draw_marker_overlays(selected, pixel_ratio, translucent=opacity < 1.0)
+        if arrowheads:
+            scale = np.array([2 * pixel_ratio / width, -2 * pixel_ratio / height])
+            self._draw_arrowheads(arrowheads, scale, selected, selection_color, opacity)
         GL.glBindVertexArray(0)
         GL.glUseProgram(0)
+
+    def _draw_arrowheads(
+        self,
+        heads: tuple[ProjectedArrowhead, ...],
+        scale: NDArray[np.float64],
+        selected: frozenset[UUID],
+        selection_color: RGB,
+        opacity: float,
+    ) -> None:
+        """Draw viewport arrowheads over the scene using a separate vertex buffer.
+
+        Parameters
+        ----------
+        heads
+            The screen-space arrowhead polygons.
+        scale
+            The factors for converting logical pixels to clip coordinates.
+        selected
+            The GUIDs of highlighted occurrences.
+        selection_color
+            The normalized RGB selection tint.
+        opacity
+            The overlay opacity for the current rendering mode.
+
+        Examples
+        --------
+        >>> renderer._draw_arrowheads(heads, scale, frozenset(), LIGHT_THEME.selection, 1.0)  # doctest: +SKIP
+
+        """
+        rows = []
+        for head in heads:
+            corners = [0, 1, 2] if len(head.polygon) == 3 else [0, 1, 2, 0, 2, 3]
+            xy = head.polygon[corners] * scale + [-1, 1]
+            color = 0.2 * head.color + 0.8 * np.asarray(selection_color) if head.guid in selected else head.color
+            rows.append(np.column_stack((xy, np.zeros(len(corners)), np.broadcast_to(color, (len(corners), 3)))))
+        vertices = np.concatenate(rows).astype(np.float32)
+        GL.glBindVertexArray(self._overlay_array)
+        GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self._overlay_buffer)
+        GL.glBufferData(GL.GL_ARRAY_BUFFER, vertices.nbytes, vertices, GL.GL_STREAM_DRAW)
+        GL.glUseProgram(self._program)
+        GL.glUniformMatrix4fv(self._transform, 1, GL.GL_FALSE, np.eye(4, dtype=np.float32))
+        GL.glUniform1i(self._unlit, True)
+        GL.glUniform1i(self._selected_uniform, False)
+        GL.glUniform1f(self._opacity, opacity)
+        GL.glDisable(GL.GL_DEPTH_TEST)
+        if opacity < 1.0:
+            GL.glEnable(GL.GL_BLEND)
+        try:
+            GL.glDrawArrays(GL.GL_TRIANGLES, 0, len(vertices))
+        finally:
+            GL.glDisable(GL.GL_BLEND)
+            GL.glEnable(GL.GL_DEPTH_TEST)
 
     def _draw_opaque(self, spans: tuple[range, ...], selected: frozenset[UUID], pixel_ratio: float) -> None:
         """Draw opaque faces, strokes, and markers using the depth buffer.
@@ -202,6 +310,7 @@ class OpenGLRenderer:
         >>> renderer._draw_opaque((), frozenset(), 1.0)  # doctest: +SKIP
 
         """
+        GL.glUseProgram(self._program)
         GL.glUniform1i(self._selected_uniform, False)
         start = 0
         for span in spans:
@@ -212,13 +321,109 @@ class OpenGLRenderer:
             start = span.stop
         GL.glDrawArrays(GL.GL_TRIANGLES, start, self._count - start)
 
-        end = self._count
-        if self._components:
+        if self._regular_batches:
             GL.glDepthFunc(GL.GL_LEQUAL)
-            for batch in self._components:
-                primitive = self._select_component_program(batch, batch.guid in selected, pixel_ratio)
-                GL.glDrawArrays(primitive, end, len(batch.rows))
-                end += len(batch.rows)
+            for index in self._regular_batches:
+                self._draw_component(index, selected, pixel_ratio)
+            GL.glDepthFunc(GL.GL_LESS)
+
+    def _draw_component(self, index: int, selected: frozenset[UUID], pixel_ratio: float) -> None:
+        """Draw a component batch from its uploaded row range.
+
+        Parameters
+        ----------
+        index
+            The component batch index.
+        selected
+            The GUIDs of highlighted occurrences.
+        pixel_ratio
+            Physical pixels per logical pixel.
+
+        Examples
+        --------
+        >>> renderer._draw_component(0, frozenset(), 1.0)  # doctest: +SKIP
+
+        """
+        batch = self._components[index]
+        primitive = self._select_component_program(batch, batch.guid in selected, pixel_ratio)
+        GL.glDrawArrays(primitive, self._component_starts[index], len(batch.rows))
+
+    def _mark_visible_owner(self, guid: UUID, pixel_ratio: float) -> None:
+        """Mark the pixels where an occurrence owns the frontmost geometry.
+
+        Parameters
+        ----------
+        guid
+            The occurrence whose faces and strokes are marked in the stencil.
+        pixel_ratio
+            Physical pixels per logical pixel.
+
+        Examples
+        --------
+        >>> renderer._mark_visible_owner(object_guid, 1.0)  # doctest: +SKIP
+
+        """
+        GL.glClear(GL.GL_STENCIL_BUFFER_BIT)
+        GL.glStencilFunc(GL.GL_ALWAYS, 1, 0xFF)
+        GL.glStencilOp(GL.GL_KEEP, GL.GL_KEEP, GL.GL_REPLACE)
+        GL.glDepthMask(GL.GL_FALSE)
+        GL.glDepthFunc(GL.GL_EQUAL)
+        GL.glColorMask(GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE)
+        try:
+            span = self._ranges.get(guid)
+            if span is not None:
+                GL.glUseProgram(self._program)
+                GL.glUniform1i(self._unlit, True)
+                GL.glDrawArrays(GL.GL_TRIANGLES, span.start, len(span))
+            for index in self._line_batches.get(guid, ()):
+                self._draw_component(index, frozenset(), pixel_ratio)
+        finally:
+            GL.glColorMask(GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE)
+            GL.glStencilOp(GL.GL_KEEP, GL.GL_KEEP, GL.GL_KEEP)
+
+    def _draw_marker_overlays(self, selected: frozenset[UUID], pixel_ratio: float, *, translucent: bool) -> None:
+        """Draw attached markers over their visible owning geometry.
+
+        Parameters
+        ----------
+        selected
+            The GUIDs of highlighted occurrences.
+        pixel_ratio
+            Physical pixels per logical pixel.
+        translucent
+            Whether to blend markers using the scene's translucent opacity.
+
+        Examples
+        --------
+        >>> renderer._draw_marker_overlays(frozenset(), 1.0, translucent=False)  # doctest: +SKIP
+
+        """
+        if self._has_stencil:
+            GL.glEnable(GL.GL_STENCIL_TEST)
+            GL.glStencilMask(0xFF)
+            GL.glClearStencil(0)
+        if translucent:
+            GL.glEnable(GL.GL_BLEND)
+        try:
+            for guid, markers in self._marker_batches.items():
+                if self._has_stencil:
+                    self._mark_visible_owner(guid, pixel_ratio)
+                    GL.glStencilFunc(GL.GL_ALWAYS, 0, 0xFF)
+                GL.glDepthFunc(GL.GL_LEQUAL)
+                GL.glDepthMask(GL.GL_FALSE if translucent else GL.GL_TRUE)
+                for index in markers:
+                    self._draw_component(index, selected, pixel_ratio)
+                if self._has_stencil:
+                    # Extend the marker over its owner's visible faces and strokes only.
+                    GL.glStencilFunc(GL.GL_EQUAL, 1, 0xFF)
+                    GL.glDepthMask(GL.GL_FALSE)
+                    GL.glDepthFunc(GL.GL_GREATER)
+                    for index in markers:
+                        self._draw_component(index, selected, pixel_ratio)
+        finally:
+            GL.glDisable(GL.GL_STENCIL_TEST)
+            GL.glDisable(GL.GL_BLEND)
+            GL.glDepthMask(GL.GL_TRUE)
             GL.glDepthFunc(GL.GL_LESS)
 
     def _draw_guides(self) -> None:
@@ -265,6 +470,8 @@ class OpenGLRenderer:
         if batch.primitive is Primitive.LINES:
             GL.glUseProgram(self._edge_program)
             GL.glUniform1f(self._edge_width, batch.size * pixel_ratio)
+            trim = arrowhead_size(batch.size)[0] if batch.arrowhead else 0.0
+            GL.glUniform2f(self._edge_arrow_trim, trim * pixel_ratio, ARROW_END_ON_LIMIT * pixel_ratio)
             GL.glUniform1i(self._edge_selected, selected)
             return GL.GL_LINES
         GL.glUseProgram(self._program)
@@ -288,15 +495,14 @@ class OpenGLRenderer:
         """
         if self._primitives is None:
             centers, starts, sizes, batches = [], [], [], []
-            offset = 0
-            blocks = [(self._faces, 3), *((batch.rows, int(batch.primitive)) for batch in self._components)]
-            for index, (rows, size) in enumerate(blocks):
+            blocks = [(self._faces, 3, 0, 0)]
+            blocks.extend((self._components[i].rows, int(self._components[i].primitive), self._component_starts[i], i + 2) for i in self._regular_batches)
+            for rows, size, offset, batch in blocks:
                 count = len(rows) // size
                 centers.append(rows[:, :3].reshape(count, size, 3).mean(axis=1))
                 starts.append(np.arange(offset, offset + len(rows), size, dtype=np.uint32))
                 sizes.append(np.full(count, size, dtype=np.uint32))
-                batches.append(np.full(count, index + 1 if index else 0, dtype=np.intp))
-                offset += len(rows)
+                batches.append(np.full(count, batch, dtype=np.intp))
             self._primitives = (np.concatenate(centers), np.concatenate(starts), np.concatenate(sizes), np.concatenate(batches))
         return self._primitives
 
@@ -373,7 +579,7 @@ class OpenGLRenderer:
         >>> renderer.close()  # doctest: +SKIP
 
         """
-        GL.glDeleteBuffers(2, [self._buffer, self._indices])
-        GL.glDeleteVertexArrays(1, [self._array])
+        GL.glDeleteBuffers(3, [self._buffer, self._indices, self._overlay_buffer])
+        GL.glDeleteVertexArrays(2, [self._array, self._overlay_array])
         GL.glDeleteProgram(self._program)
         GL.glDeleteProgram(self._edge_program)

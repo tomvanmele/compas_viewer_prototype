@@ -57,22 +57,27 @@ from compas.geometry import Frame
 from compas.geometry import Hyperbola
 from compas.geometry import Line
 from compas.geometry import Parabola
+from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import Polyline
 from compas.geometry import Translation
+from compas.geometry import Vector
 from compas.scene import ArcObject
 from compas.scene import CircleObject
 from compas.scene import EllipseObject
+from compas.scene import FrameObject
 from compas.scene import HyperbolaObject
 from compas.scene import LineObject
 from compas.scene import MeshObject
 from compas.scene import ParabolaObject
+from compas.scene import PlaneObject
 from compas.scene import PointObject
 from compas.scene import PolygonObject
 from compas.scene import PolylineObject
 from compas.scene import Scene
 from compas.scene import SceneStateField
+from compas.scene import VectorObject
 from compas_viewer_prototype import GridSettings
 from compas_viewer_prototype import RenderMode
 from compas_viewer_prototype import SceneDocument
@@ -1116,6 +1121,152 @@ def test_native_unbounded_conic_span_controls_picking_and_archive(application, t
         window.close()
 
 
+def test_native_reference_geometry_picking_editing_and_archive(application, tmp_path):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    frame = scene.add(Frame([-2.5, 0, 0]), size=0.8, linewidth=3)
+    plane = scene.add(Plane.worldXY(), size=1.2, surfacecolor=Color.blue())
+    vector = scene.add(Vector(1, 0, 0), anchor=Point(1.5, 0, 0), linecolor=Color.red(), linewidth=3)
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+
+    def pick(position, target):
+        clip = viewport._camera.matrix(viewport.width(), viewport.height()) @ np.array([*position, 1])
+        cx, cy = clip[:2] / clip[3]
+        pixel = QPoint(round((cx + 1) * viewport.width() / 2), round((1 - cy) * viewport.height() / 2))
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pixel)
+        assert viewer.selected_object_guid == target.guid
+
+    def edit(name, value):
+        control = window.findChild(QLineEdit, f"object.{name}")
+        assert control is not None
+        control.selectAll()
+        QTest.keyClicks(control, value)
+        QTest.keyClick(control, Qt.Key.Key_Return)
+
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        pick([-2.1, 0, 0], frame)
+        assert window.findChild(QCheckBox, "object.show_surfaces") is None
+        assert window.findChild(QCheckBox, "object.show_lines") is None
+        window.findChild(QCheckBox, "object.show_origin").click()
+        assert frame.show_origin
+        edit("size", "1.0")
+        assert frame.size == 1.0
+        pick([0, 0, 0], plane)
+        for name in ("show_lines", "show_surfaces", "show_points"):
+            assert window.findChild(QCheckBox, f"object.{name}") is None
+        assert len([batch for batch in viewer._presenter.drawing.components if batch.guid == plane.guid]) == 2
+        assert window.findChild(QCheckBox, "object.show_base").isChecked()
+        assert not window.findChild(QCheckBox, "object.show_normal").isChecked()
+        edit("size", "1.4")
+        assert plane.size == 1.4
+        window.findChild(QCheckBox, "object.show_normal").click()
+        window.findChild(QCheckBox, "object.show_base").click()
+        assert not plane.show_base and plane.show_normal
+        (normal,) = [batch for batch in viewer._presenter.drawing.components if batch.guid == plane.guid]
+        assert normal.arrowhead and plane.guid not in viewer._presenter.drawing.ranges
+        pick([2, 0, 0], vector)
+        assert window.findChild(QCheckBox, "object.show_surfaces") is None
+        assert window.findChild(QCheckBox, "object.show_lines") is None
+        window.findChild(QCheckBox, "object.show_anchor").click()
+        assert vector.show_anchor
+        edit("anchor", "[1.5, 0.3]")
+        assert vector.anchor == Point(1.5, 0, 0)
+        edit("anchor", "[1.5, 0.3, 0]")
+        assert vector.anchor == Point(1.5, 0.3, 0)
+        assert viewer.editor.undo() and vector.anchor == Point(1.5, 0, 0)
+        assert viewer.editor.redo() and vector.anchor == Point(1.5, 0.3, 0)
+        pick([2, 0.3, 0], vector)
+
+        path = tmp_path / "references.compasscene"
+        viewer.save_document(path)
+        viewer.open_document(path)
+        restored_frame = viewer.scene.object(frame.guid)
+        restored_plane = viewer.scene.object(plane.guid)
+        restored_vector = viewer.scene.object(vector.guid)
+        assert isinstance(restored_frame, FrameObject) and restored_frame.size == 1.0 and restored_frame.show_origin
+        assert isinstance(restored_plane, PlaneObject) and restored_plane.size == 1.4 and not restored_plane.show_base and restored_plane.show_normal
+        assert isinstance(restored_vector, VectorObject) and restored_vector.anchor == Point(1.5, 0.3, 0) and restored_vector.show_anchor
+        for original, restored in ((frame, restored_frame), (plane, restored_plane), (vector, restored_vector)):
+            assert original.item_guid == restored.item_guid and original.item == restored.item
+        pick([2, 0.3, 0], restored_vector)
+    finally:
+        window.close()
+
+
+def test_native_arrowhead_overlay_is_drawn_and_pickable_over_foreground_geometry(application):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    vector = scene.add(Vector(1, 0, 0), anchor=Point(-0.8, 0, 0), linewidth=3, linecolor=Color.red())
+    scene.add(Plane([0.2, 0, 0.4], [0, 0, 1]), size=0.5, surfacecolor=Color.blue(), show_lines=False)
+    config = ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, initial_render_mode=RenderMode.FLAT, show_grid=False))
+    viewer = Viewer(SceneDocument(scene), config=config)
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        image = viewport.grabFramebuffer()
+        size = viewport.width(), viewport.height()
+        (head,) = viewport._drawing.arrowheads(viewport._camera.matrix(*size), size)
+        x, y = head.polygon.mean(axis=0)
+        ratio = viewport.devicePixelRatioF()
+        assert image.pixelColor(round(x * ratio), round(y * ratio)).getRgb()[:3] == (255, 0, 0)
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
+        assert viewer.selected_object_guid == vector.guid
+        viewer.select_object(None)
+
+        viewer.set_view(View.RIGHT)
+        image = viewport.grabFramebuffer()
+        (head,) = viewport._drawing.arrowheads(viewport._camera.matrix(*size), size)
+        assert len(head.polygon) == 4
+        x, y = head.polygon.mean(axis=0)
+        assert image.pixelColor(round(x * ratio), round(y * ratio)).getRgb()[:3] == (255, 0, 0)
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize(("mode", "marker_rgb"), [(RenderMode.FLAT, (255, 0, 0)), (RenderMode.GHOSTED, (128, 0, 64))])
+def test_native_vertex_marker_covers_its_own_sloping_face(application, mode, marker_rgb):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    vertex = [-0.5, -0.5, -0.25]
+    mesh = Mesh.from_vertices_and_faces([vertex, [0.5, -0.5, 0.25], [0.5, 0.5, 0.25], [-0.5, 0.5, -0.25]], [[0, 1, 2, 3]])
+    scene = Scene()
+    scene.add(mesh, show_vertices=True, vertex_keys=[0], vertexsize=22, vertexcolor=Color.red(), facecolor=Color.blue())
+    config = ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, initial_render_mode=mode, background=(0, 0, 0), show_grid=False))
+    viewer = Viewer(SceneDocument(scene), config=config)
+    viewport = viewer._viewport
+    viewer.window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(viewer.window, 4000)
+
+        def marker_pixel():
+            image = viewport.grabFramebuffer()
+            matrix = viewport._camera.matrix(viewport.width(), viewport.height())
+            clip = matrix @ np.array([*vertex, 1])
+            x, y = clip[:2] / clip[3]
+            ratio = viewport.devicePixelRatioF()
+            px = round((x + 1) * image.width() / 2 + 5 * ratio)
+            py = round((1 - y) * image.height() / 2 - 5 * ratio)
+            return image.pixelColor(px, py).getRgb()[:3]
+
+        np.testing.assert_allclose(marker_pixel(), marker_rgb, atol=2)
+        scene.add(Plane([-0.5, -0.5, 0.5], [0, 0, 1]), size=0.4, surfacecolor=Color.green(), show_lines=False)
+        viewer.refresh_scene()
+        assert marker_pixel()[0] == 0 and marker_pixel()[1] > 0
+    finally:
+        viewer.window.close()
+
+
 def test_native_mesh_subset_draws_and_picks_edges_and_vertices(application):
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
         pytest.skip("This check needs a native Qt desktop and OpenGL.")
@@ -1416,6 +1567,9 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
     group.add(Ellipse(1, 0.5), name="Ellipse")
     group.add(Parabola(0.7), name="Parabola")
     group.add(Hyperbola(0.6, 0.35), name="Hyperbola")
+    group.add(Frame.worldXY(), name="Frame")
+    group.add(Plane.worldXY(), name="Plane")
+    group.add(Vector(1, 2, 3), name="Vector")
     group.add(Polyline([[0, 0, 0], [1, 1, 0], [2, 0, 0]]), name="Polyline")
     group.add(Polygon([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), name="Polygon")
     viewer = Viewer(SceneDocument(scene))
@@ -1428,7 +1582,21 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
     try:
         assert QTest.qWaitForWindowExposed(window, 4000)
         assert branch.icon(0).isNull()
-        assert [child.text(0) for child in children] == ["Mesh", "Point", "Line", "Circle", "Arc", "Ellipse", "Parabola", "Hyperbola", "Polyline", "Polygon"]
+        assert [child.text(0) for child in children] == [
+            "Mesh",
+            "Point",
+            "Line",
+            "Circle",
+            "Arc",
+            "Ellipse",
+            "Parabola",
+            "Hyperbola",
+            "Frame",
+            "Plane",
+            "Vector",
+            "Polyline",
+            "Polygon",
+        ]
         for appearance, theme in (("dark", DARK_THEME), ("light", LIGHT_THEME), ("dark", DARK_THEME)):
             viewer.set_appearance(appearance)
             masks = set()

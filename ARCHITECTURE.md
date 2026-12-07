@@ -74,6 +74,8 @@ Core pairs `Mesh`, `Point`, `Line`, `Arc`, `Circle`, `Ellipse`, `Parabola`, `Hyp
 
 An extension can register its own pairing in `register(registry)` with `registry.scene_renderer.register(WallObject, WallRenderer.draw)`. Each Viewer has its own registrations. Duplicate registrations for the same type raise an error. A per-object renderer returns an `ObjectDrawing` with face triangles and optional component batches. The rows contain three world coordinates and three RGB values. `SceneRenderer` retains each drawing’s owning scene-object GUID for picking, highlighting, and fitting.
 
+Core `FrameObject`, `PlaneObject`, and `VectorObject` provide settings for reference geometry in the scene. Their renderers draw the frame axes, the finite plane patch, and the anchored vector. Plane Wireframe uses the square perimeter. Vector and normal shafts use world-space strokes with screen-space arrowheads. The Viewer shares the projected arrowhead polygons between painting and picking.
+
 ## Configuration, assets, and storage
 
 `ViewerConfig` supplies initial window size, camera orientation, and background. The host and viewport consume their own settings. Layout placement stays with the UI extension. Configuration and camera state belong to the Viewer instance.
@@ -97,6 +99,8 @@ The bottom-left orientation overlay projects the positive world axes using the c
 An `Action` can carry an SVG resource. Menus show it beside the label, and the toolbar uses it as the button content. Use `currentColor` for symbolic SVGs. The Qt host paints them with the window foreground. Native menus can tint those symbols to suit the system appearance. Fixed-color SVGs retain their authored colors.
 
 The Viewer owns an ordered selection of transient scene-object GUIDs. The Scene tree and viewport observe that shared state. Selecting a group highlights its drawable descendants while the group remains the selected object for editing. Viewport picking compares ray hits on faces with screen-space hits on edges and vertices and resolves the closest owner's GUID. Selection changes a draw pass tint without rewriting scene data or re-uploading geometry. Selection queries use scene occurrences and update this same selection.
+
+The OpenGL renderer draws markers after ordinary scene geometry. Attached markers can also cover pixels where their own object's faces or strokes are frontmost. The depth buffer still lets unrelated foreground geometry occlude the marks.
 
 `Viewport` handles Qt mouse and keyboard events and displays the dashed selection overlay during a left-button drag. `SceneDrawing.pick_window()` uses the current CPU drawing to test projected faces, strokes, and markers against the rectangle. A left-to-right drag requires every drawn channel of an occurrence to fit. A right-to-left drag accepts any overlapping primitive. The Viewer then replaces or extends its selection using the returned GUIDs. Camera math stays under `interaction/` and the rectangle geometry tests run without Qt.
 

@@ -14,8 +14,8 @@ from .scene_drawing import ObjectDrawing
 from .scene_drawing import Primitive
 
 
-def point_component(target: SceneObject, points: Iterable[Point], size: float) -> ComponentDrawing:
-    """Create markers with the occurrence's base color and placement.
+def point_component(target: SceneObject, points: Iterable[Point], size: float, *, color: Color | None = None) -> ComponentDrawing:
+    """Create markers with the occurrence's placement and authored color.
 
     Parameters
     ----------
@@ -25,6 +25,8 @@ def point_component(target: SceneObject, points: Iterable[Point], size: float) -
         The marker positions in item coordinates.
     size
         The marker size in logical pixels.
+    color
+        The marker color. Defaults to the occurrence's base color.
 
     Returns
     -------
@@ -39,7 +41,7 @@ def point_component(target: SceneObject, points: Iterable[Point], size: float) -
 
     """
     transform = target.worldtransformation
-    color = target.color or Color.white()
+    color = color or target.color or Color.white()
     rows = np.array([(*point.transformed(transform), *color.rgb) for point in points], dtype=np.float32).reshape(-1, 6)
     return ComponentDrawing(target.guid, Primitive.POINTS, rows, size)
 

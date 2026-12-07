@@ -20,7 +20,7 @@ from .scene_drawing import ObjectDrawing
 from .scene_drawing import Primitive
 
 
-def stroke_component(target: SceneObject, points: Iterable[Point], width: float, *, color: Color | None = None) -> ComponentDrawing:
+def stroke_component(target: SceneObject, points: Iterable[Point], width: float, *, color: Color | None = None, arrowhead: bool = False) -> ComponentDrawing:
     """Create a stroke batch from consecutive points in item coordinates.
 
     Parameters
@@ -33,6 +33,8 @@ def stroke_component(target: SceneObject, points: Iterable[Point], width: float,
         Line width in logical pixels.
     color
         The stroke color. Defaults to the occurrence's base color.
+    arrowhead
+        Whether each segment ends in a screen-space arrowhead.
 
     Returns
     -------
@@ -51,7 +53,7 @@ def stroke_component(target: SceneObject, points: Iterable[Point], width: float,
     segments = np.stack((positions[:-1], positions[1:]), axis=1).reshape(-1, 3)
     color = color or target.color or Color.white()
     rows = np.column_stack((segments, np.broadcast_to(color.rgb, segments.shape))).astype(np.float32)
-    return ComponentDrawing(target.guid, Primitive.LINES, rows, width)
+    return ComponentDrawing(target.guid, Primitive.LINES, rows, width, arrowhead=arrowhead)
 
 
 def draw_line(target: LineObject) -> ObjectDrawing:

@@ -17,10 +17,12 @@ from compas.geometry import Frame
 from compas.geometry import Hyperbola
 from compas.geometry import Line
 from compas.geometry import Parabola
+from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import Polyline
 from compas.geometry import Translation
+from compas.geometry import Vector
 from compas.scene import MeshObject
 from compas.scene import Scene
 from compas_viewer_prototype import ViewportConfig
@@ -290,6 +292,89 @@ def test_unbounded_conic_drawing_uses_the_authored_ordered_span(conic):
     target.show_points = False
     assert len(renderer.draw(scene).components) == 1
     assert target.item is conic
+
+
+def test_frame_axes_and_marker_follow_the_item_and_scene_placement():
+    scene = Scene()
+    group = scene.add_group("References", transformation=Translation.from_vector([1, 0, 0]))
+    frame = Frame([0, 2, 0], [0, 1, 0], [-1, 0, 0])
+    target = scene.add(frame, parent=group, size=2, linewidth=3, show_lines=False, show_origin=True, pointcolor=Color.yellow(), pointsize=5)
+    renderer = SceneRenderer()
+
+    drawing = renderer.draw(scene, wireframe=True)
+    origin, xaxis, yaxis, zaxis = drawing.components
+    assert drawing.object_guids == {target.guid}
+    np.testing.assert_array_equal(origin.rows, [[1, 2, 0, 1, 1, 0]])
+    assert origin.primitive is Primitive.POINTS and origin.size == 5
+    for batch, endpoint, rgb in zip((xaxis, yaxis, zaxis), ([1, 4, 0], [-1, 2, 0], [1, 2, 2]), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), strict=True):
+        assert batch.primitive is Primitive.LINES and batch.size == 3
+        np.testing.assert_array_equal(batch.rows, [[1, 2, 0, *rgb], [*endpoint, *rgb]])
+
+    target.size = 0
+    (marker,) = renderer.draw(scene).components
+    np.testing.assert_array_equal(marker.rows, origin.rows)
+    assert target.item is frame
+
+
+def test_plane_draws_its_base_point_and_perimeter_in_wireframe():
+    scene = Scene()
+    plane = Plane([0, 0, 0], [0, 0, 1])
+    target = scene.add(plane, size=1, surfacecolor=Color.blue(), linecolor=Color.red(), pointcolor=Color.green(), show_lines=False, show_surfaces=False, show_points=False)
+    renderer = SceneRenderer()
+    matrix = np.eye(4, dtype=np.float32)
+    drawing = renderer.draw(scene)
+    assert drawing.vertices.shape == (6, 6)
+    np.testing.assert_array_equal(drawing.vertices[:, 3:], np.tile([0, 0, 1], (6, 1)))
+    assert drawing.pick(matrix, 100, 100, 200, 200) == target.guid
+    base_point, boundary = drawing.components
+    assert base_point.primitive is Primitive.POINTS and base_point.size == 6
+    np.testing.assert_array_equal(base_point.rows, [[0, 0, 0, 0, 1, 0]])
+
+    wireframe = renderer.draw(scene, wireframe=True)
+    marker, perimeter = wireframe.components
+    np.testing.assert_array_equal(marker.rows, base_point.rows)
+    np.testing.assert_array_equal(perimeter.rows, boundary.rows)
+    assert perimeter.rows.shape == (8, 6)
+    assert wireframe.pick(matrix, 150, 100, 200, 200) == target.guid
+    assert wireframe.pick(matrix, 100, 100, 200, 200) == target.guid
+    assert wireframe.pick(matrix, 125, 125, 200, 200) is None
+    edges = perimeter.rows[:, :3].reshape(4, 2, 3)
+    np.testing.assert_allclose(np.linalg.norm(edges[:, 1] - edges[:, 0], axis=1), 1)
+
+    target.show_base = False
+    assert target.guid not in renderer.draw(scene).object_guids
+    target.show_normal = True
+    drawing = renderer.draw(scene)
+    assert not len(drawing.vertices)
+    (normal,) = drawing.components
+    assert normal.arrowhead
+    np.testing.assert_array_equal(normal.rows[:, :3], [[0, 0, 0], [0, 0, 1]])
+    assert target.item is plane
+
+
+def test_vector_draws_its_anchored_direction_and_handles_zero_length():
+    scene = Scene()
+    group = scene.add_group("References", transformation=Translation.from_vector([-0.5, 0, 0]))
+    vector = Vector(1, 0, 0)
+    target = scene.add(vector, parent=group, anchor=Point(0, 0, 0), linecolor=Color.red(), linewidth=3, show_lines=False)
+    zero = scene.add(Vector(0, 0, 0), anchor=Point(-0.8, -0.8, 0), show_anchor=True, pointsize=8, pointcolor=Color.blue())
+    drawing = SceneRenderer().draw(scene)
+    shaft, origin = drawing.components
+    assert drawing.object_guids == {target.guid, zero.guid}
+    np.testing.assert_array_equal(shaft.rows, [[-0.5, 0, 0, 1, 0, 0], [0.5, 0, 0, 1, 0, 0]])
+    assert origin.primitive is Primitive.POINTS and origin.size == 8
+    matrix = np.eye(4, dtype=np.float32)
+    (head,) = drawing.arrowheads(matrix, (200, 200))
+    assert head.guid == target.guid and shaft.arrowhead
+    np.testing.assert_array_equal(head.polygon, [[150, 100], [138, 105], [138, 95]])
+    assert drawing.pick(matrix, 140, 96, 200, 200) == target.guid
+    assert drawing.pick(matrix, 100, 100, 200, 200) == target.guid
+    assert drawing.pick_window(matrix, (142, 97), (139, 94), 200, 200) == (target.guid,)
+    assert drawing.pick_window(matrix, (48, 98), (155, 103), 200, 200) == ()
+    matrix[0, 0] = 0.5
+    (zoomed_head,) = drawing.arrowheads(matrix, (200, 200))
+    np.testing.assert_array_equal(head.polygon - head.polygon[0], zoomed_head.polygon - zoomed_head.polygon[0])
+    assert target.item is vector and target.anchor == Point(0, 0, 0)
 
 
 def test_arc_picks_the_open_stroke_and_leaves_the_gap_and_interior_empty():

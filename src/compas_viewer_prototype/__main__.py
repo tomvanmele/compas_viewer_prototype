@@ -13,10 +13,12 @@ from compas.geometry import Frame
 from compas.geometry import Hyperbola
 from compas.geometry import Line
 from compas.geometry import Parabola
+from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import Polyline
 from compas.geometry import Translation
+from compas.geometry import Vector
 from compas.scene import Scene
 
 from . import SceneDocument
@@ -94,6 +96,20 @@ def _example_document() -> SceneDocument:
         color=Color.from_hex("#97A7DC"),
         boundary_color=Color.from_hex("#475986"),
         stroke_width=2.0,
+    )
+    references = scene.add_group("Reference geometry")
+    frame = Frame([-2.35, -1.7, 0.15], [2, 1, 0], [-1, 2, 0])
+    references.add(frame, name="Reference frame", size=0.65, linewidth=3, show_origin=True, pointsize=7)
+    plane = Plane([2.5, -1.45, 0.15], [0.2, 0.35, 1])
+    references.add(plane, name="Reference plane", size=1, linecolor=Color.from_hex("#80ACC7"), surfacecolor=Color.from_hex("#506D86"), linewidth=2, show_normal=True)
+    references.add(
+        Vector(0.7, 0.3, 0.35),
+        name="Reference vector",
+        anchor=Point(-0.8, 2.5, 0.15),
+        linecolor=Color.from_hex("#E7A94C"),
+        linewidth=3,
+        show_anchor=True,
+        pointsize=7,
     )
     return SceneDocument(scene)
 

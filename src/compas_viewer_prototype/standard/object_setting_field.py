@@ -23,10 +23,11 @@ from PySide6.QtWidgets import QWidget
 from compas.colors import Color
 from compas.colors import ColorDict
 from compas.colors.color import ColorError
+from compas.geometry import Point
 
 from .dialogs import color_swatch
 
-FieldKind = Literal["boolean", "components", "keys", "color", "color_dict", "integer", "number", "text", "readonly"]
+FieldKind = Literal["boolean", "components", "keys", "color", "color_dict", "integer", "number", "point", "text", "readonly"]
 
 
 def field_kind(value: object, declared: type[object] | tuple[type[object], ...]) -> FieldKind:
@@ -63,6 +64,8 @@ def field_kind(value: object, declared: type[object] | tuple[type[object], ...])
         return "color"
     if isinstance(value, (int, float)):
         return "number" if float in accepted or isinstance(value, float) else "integer"
+    if isinstance(value, Point):
+        return "point"
     if isinstance(value, str):
         return "text"
     return "readonly"
@@ -309,6 +312,8 @@ class ObjectSettingField(QWidget):
             return value.default.hex
         if isinstance(value, Color):
             return value.hex
+        if isinstance(value, Point):
+            return dumps(list(value))
         if self.kind == "keys":
             return dumps(value) if value else "All"
         if self.kind == "components":
@@ -398,6 +403,18 @@ class ObjectSettingField(QWidget):
                 return mode == "all"
         if self.kind in {"components", "keys"}:
             return _component_keys(str(value).strip())
+        if self.kind == "point":
+            coordinates = loads(str(value))
+            error_message = "Enter three finite coordinates as [x, y, z]."
+            if not isinstance(coordinates, list) or len(coordinates) != 3 or any(type(coordinate) not in (int, float) for coordinate in coordinates):
+                raise ValueError(error_message)
+            try:
+                point = Point(*coordinates)
+            except OverflowError as error:
+                raise ValueError(error_message) from error
+            if not all(isfinite(coordinate) for coordinate in point):
+                raise ValueError(error_message)
+            return point
         if self.kind == "integer":
             return int(value)
         if self.kind == "number":

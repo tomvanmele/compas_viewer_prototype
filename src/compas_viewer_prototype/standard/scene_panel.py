@@ -28,12 +28,15 @@ from compas.datastructures import Mesh
 from compas.geometry import Arc
 from compas.geometry import Circle
 from compas.geometry import Ellipse
+from compas.geometry import Frame
 from compas.geometry import Hyperbola
 from compas.geometry import Line
 from compas.geometry import Parabola
+from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import Polyline
+from compas.geometry import Vector
 from compas.scene import Group
 
 from ..assets import icon_resource
@@ -64,6 +67,9 @@ _GEOMETRY_ICONS = {
     Ellipse: "geometry_ellipse",
     Hyperbola: "geometry_hyperbola",
     Parabola: "geometry_parabola",
+    Frame: "geometry_frame",
+    Plane: "geometry_plane",
+    Vector: "geometry_vector",
     Polygon: "geometry_polygon",
     Polyline: "geometry_polyline",
 }

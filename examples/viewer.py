@@ -10,9 +10,11 @@ from compas.geometry import Frame
 from compas.geometry import Hyperbola
 from compas.geometry import Line
 from compas.geometry import Parabola
+from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import Polyline
+from compas.geometry import Vector
 from compas.scene import Scene
 from compas_viewer_prototype import SceneDocument
 from compas_viewer_prototype import Viewer
@@ -49,6 +51,11 @@ scene.add(
     boundary_color="475986",
     stroke_width=2,
 )
+
+references = scene.add_group("Reference geometry")
+references.add(Frame([-2, -2.4, 0]), name="Reference frame", size=0.8, linewidth=3, show_origin=True, pointsize=7)
+references.add(Plane([0, -2.55, 0], [0, 0.25, 1]), name="Reference plane", size=1.1, linecolor="80ACC7", surfacecolor="506D86", linewidth=2, show_normal=True)
+references.add(Vector(0.9, 0.3, 0.45), name="Reference vector", anchor=Point(3.4, -1.55, 0), linecolor="E7A94C", linewidth=3, show_anchor=True, pointsize=7)
 
 doc = SceneDocument(scene)
 

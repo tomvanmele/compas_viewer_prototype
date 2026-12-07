@@ -72,6 +72,31 @@ class WindowPicker:
                 return False
         return not self.crossing if has_shapes else None
 
+    def matches_polygon(self, polygon: NDArray[np.float64]) -> bool:
+        """Test an already projected convex polygon against the selection rectangle.
+
+        Parameters
+        ----------
+        polygon
+            The ordered vertices in logical pixels.
+
+        Returns
+        -------
+        bool
+            Whether the polygon meets the window rule.
+
+        Examples
+        --------
+        >>> picker = WindowPicker(np.eye(4, dtype=np.float32), (100, 100), ((40, 40), (60, 60)), False)
+        >>> picker.matches_polygon(np.array([[45, 45], [55, 45], [50, 55]]))
+        True
+
+        """
+        lower, upper = np.asarray(self.bounds)
+        if self.crossing:
+            return _overlaps(polygon[None, ...], lower, upper)
+        return bool(((lower <= polygon) & (polygon <= upper)).all())
+
 
 def _project_primitives(positions: NDArray[np.float32], count: int, matrix: NDArray[np.float32], viewport: tuple[int, int]) -> Iterator[NDArray[np.float64]]:
     """Project primitives in batches after clipping them to the camera's depth range.

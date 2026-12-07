@@ -10,6 +10,8 @@ from uuid import UUID
 import numpy as np
 from numpy.typing import NDArray
 
+from .arrowheads import ProjectedArrowhead
+from .arrowheads import project_arrowheads
 from .window_picking import WindowPicker
 
 type VertexRows = NDArray[np.float32]
@@ -50,6 +52,8 @@ class ComponentDrawing:
         Packed world-space XYZ and RGB vertex rows.
     size
         Point diameter or line width in logical pixels.
+    arrowhead
+        Whether each line ends in a screen-space arrowhead.
 
     Examples
     --------
@@ -65,6 +69,7 @@ class ComponentDrawing:
     primitive: Primitive
     rows: VertexRows
     size: float
+    arrowhead: bool = False
 
     def pick_depth(self, matrix: VertexRows, screen: NDArray[np.float64], viewport: NDArray[np.float64]) -> float:
         """Return the closest projected depth of a direct hit, or infinity.
@@ -315,17 +320,48 @@ class SceneDrawing:
         if width <= 0 or height <= 0 or not (0 <= x < width and 0 <= y < height):
             return None
 
+        for head in reversed(self.arrowheads(matrix, (width, height))):
+            if head.contains(x, y):
+                return head.guid
+
         screen = np.array([2 * x / width - 1, 1 - 2 * y / height])
         viewport = np.array([width / 2, height / 2])
         guid, depth = self._pick_triangle(matrix, *screen)
+        priority = 0
         nearby_guid, nearby_distance = None, np.inf
         for component in self.components:
             candidate, line_distance = component._pick_hit(matrix, screen, viewport)
-            if np.isfinite(candidate) and candidate <= depth + 1e-7:
+            candidate_priority = 2 if component.primitive is Primitive.POINTS else 1
+            if np.isfinite(candidate) and (candidate < depth - 1e-7 or (candidate <= depth + 1e-7 and candidate_priority >= priority)):
                 guid, depth = component.guid, candidate
+                priority = candidate_priority
             if line_distance <= _LINE_PICK_RADIUS and line_distance < nearby_distance:
                 nearby_guid, nearby_distance = component.guid, line_distance
         return nearby_guid if guid is None else guid
+
+    def arrowheads(self, matrix: VertexRows, viewport: tuple[int, int]) -> tuple[ProjectedArrowhead, ...]:
+        """Project the arrowheads of the drawn scene into the viewport.
+
+        Parameters
+        ----------
+        matrix
+            The world-to-clip transform.
+        viewport
+            The logical viewport width and height.
+
+        Returns
+        -------
+        tuple[ProjectedArrowhead, ...]
+            The viewport glyphs in drawing order.
+
+        Examples
+        --------
+        >>> drawing = SceneDrawing(np.empty((0, 6), dtype=np.float32), {})
+        >>> drawing.arrowheads(np.eye(4, dtype=np.float32), (100, 100))
+        ()
+
+        """
+        return tuple(head for batch in self.components if batch.arrowhead for head in project_arrowheads(batch, matrix, viewport))
 
     def pick_window(self, matrix: NDArray[np.float32], start: tuple[float, float], end: tuple[float, float], width: int, height: int) -> tuple[UUID, ...]:
         """Select occurrences by containment or overlap, according to drag direction.
@@ -370,6 +406,8 @@ class SceneDrawing:
             match = picker.matches(positions, count, size=size)
             if match is not None:
                 matches.setdefault(guid, []).append(match)
+        for head in self.arrowheads(matrix, (width, height)):
+            matches.setdefault(head.guid, []).append(picker.matches_polygon(head.polygon))
         accepts = any if picker.crossing else all
         return tuple(guid for guid, batches in matches.items() if accepts(batches))
 

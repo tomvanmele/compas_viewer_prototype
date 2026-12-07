@@ -9,21 +9,27 @@ import numpy as np
 from compas.scene import ArcObject
 from compas.scene import CircleObject
 from compas.scene import EllipseObject
+from compas.scene import FrameObject
 from compas.scene import Group
 from compas.scene import HyperbolaObject
 from compas.scene import LineObject
 from compas.scene import MeshObject
 from compas.scene import ParabolaObject
+from compas.scene import PlaneObject
 from compas.scene import PointObject
 from compas.scene import PolygonObject
 from compas.scene import PolylineObject
 from compas.scene import Scene
 from compas.scene import SceneObject
+from compas.scene import VectorObject
 
 from .conic_renderer import draw_closed_conic
 from .mesh_renderer import MeshRenderer
 from .point_renderer import draw_point
 from .polygon_renderer import draw_polygon
+from .reference_renderer import draw_frame
+from .reference_renderer import draw_plane
+from .reference_renderer import draw_vector
 from .scene_drawing import ObjectDrawing
 from .scene_drawing import SceneDrawing
 from .stroke_renderer import draw_arc
@@ -94,6 +100,9 @@ class SceneRenderer:
         self.register(ParabolaObject, draw_unbounded_conic)
         self.register(PolygonObject, draw_polygon)
         self.register(PolylineObject, draw_polyline)
+        self.register(FrameObject, draw_frame)
+        self.register(PlaneObject, draw_plane)
+        self.register(VectorObject, draw_vector)
 
     def register[T: SceneObject](self, scene_object_type: type[T], draw: Callable[[T], ObjectDrawing]) -> None:
         """Associate a scene-object type with a function that prepares its drawing.
