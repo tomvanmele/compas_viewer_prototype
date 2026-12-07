@@ -128,3 +128,15 @@ The target follows Document–View for window composition, Ports and Adapters be
 - Add revision storage through the document storage boundary. Keep Scene item references and their identity in Core.
 - Put new drawing implementations in `rendering/` and register them by scene-object type. Review the typed Core pairing before adding a Viewer-side workaround.
 - Keep a masonry assessment application separate. Its analysis stays callable from Python. Its Viewer integration contributes actions, panels, and later result visualization through the public extension API.
+
+## Future work
+
+### Multiple scenes over shared data
+
+The proposed document owns one GUID-indexed item store, a collection of scenes, and the ID of the active scene. Each Core scene declares its hierarchy, annotations, item references, and authored visualization settings. For example, a fabrication scene and an inspection scene can reference the same mesh and give it different placements or display settings. A change to the mesh data applies wherever that item is referenced.
+
+- **Document** creates and imports scenes, selects the active scene, and saves the scene collection and shared data together. On import, reuse matching items by GUID and report a conflict if the same GUID identifies different data. Validate the import before adding its scene or items.
+- **Scene** acts on the active scene. Adding an occurrence places an item from the shared store. JSON export resolves the active scene's references and packages only the items the exported scene or selection needs. USD and glTF export the active scene's geometry.
+- **Data** manages the shared items, including data awaiting placement. Removing an occurrence from a scene leaves its item available. Deleting an item from the store checks references across every scene in the document.
+
+Start with Core's item binding and lifetime rules. A standalone scene can own its items, and scenes attached to a document can resolve items through the shared store. The document archive needs a format for all scenes, the item store, and the active scene ID, with a read path for existing single-scene archives. Document commands need stable scene IDs so Undo and Redo can target the original scene after switching. Decide whether activation itself belongs in edit history, and verify that the Scene tree and viewport follow the active scene.
