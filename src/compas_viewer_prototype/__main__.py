@@ -6,12 +6,14 @@ from pathlib import Path
 
 from compas.colors import Color
 from compas.geometry import Arc
+from compas.geometry import Bezier
 from compas.geometry import Box
 from compas.geometry import Circle
 from compas.geometry import Ellipse
 from compas.geometry import Frame
 from compas.geometry import Hyperbola
 from compas.geometry import Line
+from compas.geometry import LineCurve
 from compas.geometry import Parabola
 from compas.geometry import Plane
 from compas.geometry import Point
@@ -57,10 +59,10 @@ def _example_document() -> SceneDocument:
     --------
     >>> document = _example_document()
     >>> names = [obj.name for obj in document.scene.objects if obj.name.startswith("Survey")]
-    >>> names[:-1]
+    >>> names[:-3]
     ['Survey point', 'Survey line', 'Survey circle', 'Survey ellipse', 'Survey arc', 'Survey parabola', 'Survey hyperbola', 'Survey polyline', 'Survey polygon']
-    >>> names[-1]
-    'Survey polygonal surface'
+    >>> names[-3:]
+    ['Survey polygonal surface', 'Survey Bézier', 'Survey line curve']
 
     """
     scene = Scene()
@@ -106,6 +108,11 @@ def _example_document() -> SceneDocument:
         [[0, 1, 4, 3], [1, 2, 5, 4]],
     )
     scene.add(surface, name="Survey polygonal surface", color=Color.from_hex("#719D71"), show_edges=True, edge_width=2)
+    curves = scene.add_group("Parametric curves")
+    bezier = Bezier([[-2.6, 2.65, 0.2], [-2.3, 3.65, 0.6], [-1.7, 2.2, 0.25], [-0.7, 3.15, 0.5]])
+    curves.add(bezier, name="Survey Bézier", color=Color.from_hex("#4BADAB"), resolution=32, stroke_width=3, show_endpoints=True, endpoint_size=8)
+    line_curve = LineCurve([2.15, 2.45, 0.2], [3.25, 2.95, 0.55])
+    curves.add(line_curve, name="Survey line curve", color=Color.from_hex("#BB70A4"), resolution=1, stroke_width=2, show_endpoints=True)
     references = scene.add_group("Reference geometry")
     frame = Frame([-2.35, -1.7, 0.15], [2, 1, 0], [-1, 2, 0])
     references.add(frame, name="Reference frame", axis_length=0.65, axis_width=3, show_origin=True, origin_size=7)

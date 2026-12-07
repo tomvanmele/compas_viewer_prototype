@@ -8,6 +8,7 @@ import numpy as np
 
 from compas.scene import ArcObject
 from compas.scene import CircleObject
+from compas.scene import CurveObject
 from compas.scene import EllipseObject
 from compas.scene import FrameObject
 from compas.scene import Group
@@ -34,6 +35,7 @@ from .reference_renderer import draw_vector
 from .scene_drawing import ObjectDrawing
 from .scene_drawing import SceneDrawing
 from .stroke_renderer import draw_arc
+from .stroke_renderer import draw_curve
 from .stroke_renderer import draw_line
 from .stroke_renderer import draw_polyline
 from .stroke_renderer import draw_unbounded_conic
@@ -95,6 +97,7 @@ class SceneRenderer:
         self.register(PolygonalSurfaceObject, MeshRenderer.draw)
         self.register(PointObject, draw_point)
         self.register(LineObject, draw_line)
+        self.register(CurveObject, draw_curve)
         self.register(ArcObject, draw_arc)
         self.register(CircleObject, draw_closed_conic)
         self.register(EllipseObject, draw_closed_conic)

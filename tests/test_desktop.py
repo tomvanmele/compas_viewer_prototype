@@ -66,6 +66,7 @@ from compas.geometry import Translation
 from compas.geometry import Vector
 from compas.scene import ArcObject
 from compas.scene import CircleObject
+from compas.scene import CurveObject
 from compas.scene import EllipseObject
 from compas.scene import FrameObject
 from compas.scene import HyperbolaObject
@@ -489,7 +490,7 @@ def test_open_action_replaces_document_and_updates_scene_panel(tmp_path, monkeyp
 
     previous = viewer.editor
     unsupported = Scene(context="ViewerPrototype")
-    unsupported.add(Bezier([[0, 0, 0], [1, 2, 0], [2, 0, 0]]))
+    unsupported.add(Box(1))
     SceneFileStore().save(SceneDocument(unsupported), path)
     with pytest.raises(TypeError, match="No renderer"):
         viewer.open_document(path)
@@ -868,6 +869,61 @@ def test_native_arc_settings_endpoint_gap_and_archive(application, tmp_path):
         window.close()
 
 
+def test_native_parametric_curve_settings_picking_and_reopen(application, tmp_path):
+    """Edit the sampled display while keeping the analytic Bézier bound."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    curve = Bezier([[-0.8, -0.4, 0], [0, 1.2, 0], [0.8, -0.4, 0]])
+    target = scene.add(curve, resolution=8, color=Color.red())
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+    window.activateWindow()
+
+    def pick(parameter):
+        point = curve.point_at(parameter)
+        clip = viewport._camera.matrix(viewport.width(), viewport.height()) @ np.array([*point, 1])
+        x, y = clip[:2] / clip[3]
+        pixel = QPoint(round((x + 1) * viewport.width() / 2), round((1 - y) * viewport.height() / 2))
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pixel)
+
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        pick(0.5)
+        assert viewer.selected_object_guid == target.guid
+        resolution = window.findChild(QLineEdit, "object.resolution")
+        assert resolution.text() == "8"
+        resolution.selectAll()
+        QTest.keyClicks(resolution, "16")
+        QTest.keyClick(resolution, Qt.Key.Key_Return)
+        assert target.resolution == 16
+        assert viewer._presenter.drawing.components[0].rows.shape == (32, 6)
+        assert viewer.editor.undo() and target.resolution == 8
+        assert viewer.editor.redo() and target.resolution == 16
+        window.findChild(QCheckBox, "object.show_endpoints").click()
+        window.findChild(QCheckBox, "object.show_stroke").click()
+        assert target.show_endpoints and not target.show_stroke
+        pick(0.5)
+        assert viewer.selected_object_guid is None
+        pick(0)
+        assert viewer.selected_object_guid == target.guid
+
+        filename = tmp_path / "parametric-curve.compasscene"
+        viewer.save_document(filename)
+        viewer.open_document(filename)
+        restored = viewer.scene.object(target.guid)
+        assert isinstance(restored, CurveObject) and isinstance(restored.curve, Bezier)
+        assert restored.curve.guid == curve.guid and restored.curve.points == curve.points
+        assert restored.resolution == 16 and restored.show_endpoints and not restored.show_stroke
+        pick(0)
+        assert viewer.selected_object_guid == target.guid
+    finally:
+        window.close()
+
+
 def test_native_polygon_and_polyline_settings_picking_and_reopen(application, tmp_path):
     """Exercise the typed occurrences through the stock Viewer UI and archive."""
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
@@ -1097,8 +1153,8 @@ def test_native_closed_conic_channels_edit_pick_and_reopen_in_mixed_scene(applic
         assert len(pixels) > 30
         if outline:
             y, x = pixels.mean(axis=0)
-            pixels = pixels[(np.abs(pixels[:, 0] - y) < 2) & (pixels[:, 1] > x)]
-            assert len(pixels) > 0
+            right = pixels[pixels[:, 1] > x]
+            pixels = right[[np.abs(right[:, 0] - y).argmin()]]
         y, x = (pixels.mean(axis=0) + 0.5) / viewport.devicePixelRatioF()
         offset = 3 if outline else 0
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=QPoint(round(x) + offset, round(y)))
@@ -1501,8 +1557,9 @@ def test_native_render_modes_change_pixels_and_wireframe_pick_targets(applicatio
         blue = np.argwhere(np.all(pixels[:, :, :3] == [0, 0, 255], axis=2))
         assert len(blue) > 30
         y, x = blue.mean(axis=0)
-        edge = blue[(np.abs(blue[:, 0] - y) < 2) & (blue[:, 1] > x)]
-        y, x = (edge.mean(axis=0) + 0.5) / viewport.devicePixelRatioF()
+        right = blue[blue[:, 1] > x]
+        edge = right[np.abs(right[:, 0] - y).argmin()]
+        y, x = (edge + 0.5) / viewport.devicePixelRatioF()
 
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
         assert viewer.selected_object_guid == target.guid
@@ -1646,6 +1703,7 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
     group.add(Polyline([[0, 0, 0], [1, 1, 0], [2, 0, 0]]), name="Polyline")
     group.add(Polygon([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), name="Polygon")
     group.add(Box(1).to_polygonal_surface(), name="Polygonal surface")
+    group.add(Bezier([[0, 0, 0], [1, 2, 0], [2, 0, 0]]), name="Bézier")
     viewer = Viewer(SceneDocument(scene))
     window = viewer.window
     tree = window.findChild(QTreeWidget)
@@ -1671,6 +1729,7 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
             "Polyline",
             "Polygon",
             "Polygonal surface",
+            "Bézier",
         ]
         for appearance, theme in (("dark", DARK_THEME), ("light", LIGHT_THEME), ("dark", DARK_THEME)):
             viewer.set_appearance(appearance)

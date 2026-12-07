@@ -8,6 +8,7 @@ from compas.colors import Color
 from compas.geometry import Point
 from compas.geometry import transform_points_numpy
 from compas.scene import ArcObject
+from compas.scene import CurveObject
 from compas.scene import HyperbolaObject
 from compas.scene import LineObject
 from compas.scene import ParabolaObject
@@ -107,6 +108,38 @@ def draw_polyline(target: PolylineObject) -> ObjectDrawing:
     return ObjectDrawing(np.empty((0, 6), dtype=np.float32), components)
 
 
+def draw_curve(target: CurveObject) -> ObjectDrawing:
+    """Draw a bounded parametric curve over its native domain.
+
+    Parameters
+    ----------
+    target
+        The occurrence supplying the analytic curve and its display settings.
+
+    Returns
+    -------
+    ObjectDrawing
+        The sampled stroke and enabled endpoint markers.
+
+    Examples
+    --------
+    >>> from compas.geometry import Bezier
+    >>> curve = Bezier([[0, 0, 0], [1, 2, 0], [2, 0, 0]])
+    >>> target = CurveObject(curve, resolution=12, show_endpoints=True)
+    >>> [batch.rows.shape for batch in draw_curve(target).components]
+    [(24, 6), (2, 6)]
+
+    """
+    points = []
+    if target.show_stroke:
+        points = target.curve.to_polyline(n=target.resolution).points
+    elif target.show_endpoints:
+        curve = target.curve
+        domain = curve.domain
+        points = [curve.point_at(parameter) for parameter in (domain[:1] if curve.is_periodic else domain)]
+    return _draw_sampled_curve(target, points, show_stroke=target.show_stroke)
+
+
 def draw_arc(target: ArcObject) -> ObjectDrawing:
     """Draw the bound arc stroke and its enabled endpoint markers.
 
@@ -130,7 +163,7 @@ def draw_arc(target: ArcObject) -> ObjectDrawing:
     """
     arc = target.arc
     points = arc.to_polyline().points if arc.angle != 0 else [arc.point_at(0)]
-    return _draw_open_conic(target, points)
+    return _draw_sampled_curve(target, points)
 
 
 def draw_unbounded_conic(target: HyperbolaObject | ParabolaObject) -> ObjectDrawing:
@@ -155,10 +188,10 @@ def draw_unbounded_conic(target: HyperbolaObject | ParabolaObject) -> ObjectDraw
 
     """
     conic = target.hyperbola if isinstance(target, HyperbolaObject) else target.parabola
-    return _draw_open_conic(target, conic.to_polyline(domain=target.display_domain).points)
+    return _draw_sampled_curve(target, conic.to_polyline(domain=target.display_domain).points)
 
 
-def _draw_open_conic(target: ArcObject | HyperbolaObject | ParabolaObject, points: list[Point]) -> ObjectDrawing:
+def _draw_sampled_curve(target: CurveObject | ArcObject | HyperbolaObject | ParabolaObject, points: list[Point], *, show_stroke: bool = True) -> ObjectDrawing:
     """Prepare a sampled stroke with markers at its distinct ends.
 
     Parameters
@@ -166,7 +199,9 @@ def _draw_open_conic(target: ArcObject | HyperbolaObject | ParabolaObject, point
     target
         The occurrence that owns the authored stroke and marker settings.
     points
-        One or more samples in item coordinates, ordered along the span.
+        Samples in item coordinates, ordered along the span.
+    show_stroke
+        Whether to draw the stroke through those points.
 
     Returns
     -------
@@ -177,15 +212,15 @@ def _draw_open_conic(target: ArcObject | HyperbolaObject | ParabolaObject, point
     --------
     >>> from compas.geometry import Parabola
     >>> target = ParabolaObject(Parabola(1), show_endpoints=True)
-    >>> drawing = _draw_open_conic(target, [target.parabola.point_at(-1), target.parabola.point_at(1)])
+    >>> drawing = _draw_sampled_curve(target, [target.parabola.point_at(-1), target.parabola.point_at(1)])
     >>> len(drawing.components)
     2
 
     """
     components = []
-    if len(points) > 1:
+    if show_stroke and len(points) > 1:
         components.append(stroke_component(target, points, target.stroke_width))
-    if target.show_endpoints:
+    if target.show_endpoints and points:
         start, end = points[0], points[-1]
         # Compare exact coordinates so a near-full turn retains both endpoints.
         endpoints = (start,) if tuple(start) == tuple(end) else (start, end)

@@ -16,6 +16,8 @@ from compas.geometry import Ellipse
 from compas.geometry import Frame
 from compas.geometry import Hyperbola
 from compas.geometry import Line
+from compas.geometry import LineCurve
+from compas.geometry import NurbsCurve
 from compas.geometry import Parabola
 from compas.geometry import Plane
 from compas.geometry import Point
@@ -24,6 +26,7 @@ from compas.geometry import PolygonalSurface
 from compas.geometry import Polyline
 from compas.geometry import Translation
 from compas.geometry import Vector
+from compas.scene import CurveObject
 from compas.scene import MeshObject
 from compas.scene import Scene
 from compas_viewer_prototype import ViewportConfig
@@ -276,12 +279,51 @@ def test_polygonal_surface_uses_source_topology_for_drawing_and_picking():
 
 def test_unsupported_visible_objects_report_the_scene_object_type():
     scene = Scene(context="ViewerPrototype")
-    target = scene.add(Bezier([[0, 0, 0], [1, 2, 0], [2, 0, 0]]), name="Survey Bezier")
-    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey Bezier'"):
+    target = scene.add(Box(1), name="Survey box")
+    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey box'"):
         SceneRenderer().draw(scene)
 
     target.show = False
     assert SceneRenderer().draw(scene).vertices.shape == (0, 6)
+
+
+@pytest.mark.parametrize("curve_type", [Bezier, LineCurve, NurbsCurve])
+def test_parametric_curve_samples_its_domain_and_preserves_authored_channels(curve_type):
+    points = [[-0.75, -0.25, 0], [0, 0.75, 0], [0.75, -0.25, 0]]
+    if curve_type is NurbsCurve:
+        pytest.importorskip("compas_occ")
+        pytest.importorskip("OCC.Core.Geom")
+        curve = NurbsCurve.from_parameters(points, [1, 0.5, 1], [4, 8], [3, 3], 2)
+        assert curve.domain == (4.0, 8.0)
+    elif curve_type is LineCurve:
+        curve = LineCurve(points[0], points[-1])
+    else:
+        curve = Bezier(points)
+    scene = Scene()
+    parent = scene.add_group("Curves", transformation=Translation.from_vector([0.1, 0.1, 0]))
+    target = scene.add(curve, parent=parent, resolution=8, stroke_width=2, color=Color.red(), show_endpoints=True, endpoint_color=Color.blue(), endpoint_size=9)
+    assert isinstance(target, CurveObject) and target.curve is curve
+    renderer = SceneRenderer()
+    matrix = np.eye(4, dtype=np.float32)
+    start, end = curve.domain
+    expected = [list(curve.point_at(parameter).transformed(target.worldtransformation)) for parameter in (start, (start + end) / 2, end)]
+
+    for wireframe in (False, True):
+        drawing = renderer.draw(scene, wireframe=wireframe)
+        stroke, markers = drawing.components
+        assert stroke.primitive is Primitive.LINES and stroke.size == 2 and stroke.rows.shape == (16, 6)
+        assert markers.primitive is Primitive.POINTS and markers.size == 9
+        np.testing.assert_allclose(stroke.rows[[0, 8, -1], :3], expected, atol=1e-7)
+        np.testing.assert_allclose(markers.rows[:, :3], [expected[0], expected[-1]], atol=1e-7)
+        np.testing.assert_array_equal(markers.rows[:, 3:], [Color.blue().rgb] * 2)
+        x, y, _ = expected[1]
+        assert drawing.pick(matrix, 100 * (1 + x), 100 * (1 - y), 200, 200) == target.guid
+
+    target.show_stroke = False
+    (markers,) = renderer.draw(scene).components
+    np.testing.assert_allclose(markers.rows[:, :3], [expected[0], expected[-1]], atol=1e-7)
+    target.show_endpoints = False
+    assert not renderer.draw(scene).object_guids
 
 
 @pytest.mark.parametrize(("start", "end"), [(0.2, 1.7), (1.7, 0.2), (0, tau - 1e-6), (tau, 0)])

@@ -27,10 +27,12 @@ from PySide6.QtWidgets import QWidget
 from compas.datastructures import Mesh
 from compas.geometry import Arc
 from compas.geometry import Circle
+from compas.geometry import Curve
 from compas.geometry import Ellipse
 from compas.geometry import Frame
 from compas.geometry import Hyperbola
 from compas.geometry import Line
+from compas.geometry import LineCurve
 from compas.geometry import Parabola
 from compas.geometry import Plane
 from compas.geometry import Point
@@ -63,6 +65,7 @@ _GEOMETRY_ICONS = {
     Mesh: "type",
     Point: "geometry_point",
     Line: "geometry_line",
+    LineCurve: "geometry_line",
     Arc: "geometry_arc",
     Circle: "geometry_circle",
     Ellipse: "geometry_ellipse",
@@ -74,6 +77,7 @@ _GEOMETRY_ICONS = {
     Polygon: "geometry_polygon",
     PolygonalSurface: "geometry_polygonal_surface",
     Polyline: "geometry_polyline",
+    Curve: "geometry_curve",
 }
 
 
