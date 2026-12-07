@@ -20,6 +20,7 @@ from compas.geometry import Parabola
 from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
+from compas.geometry import PolygonalSurface
 from compas.geometry import Polyline
 from compas.geometry import Translation
 from compas.geometry import Vector
@@ -231,6 +232,46 @@ def test_wireframe_sample_boxes_draw_their_twelve_original_edges(example):
         assert batch.primitive is Primitive.LINES and batch.rows.shape == (24, 6)
         segments = batch.rows[:, :3].reshape(12, 2, 3)
         np.testing.assert_array_equal(np.count_nonzero(segments[:, 0] != segments[:, 1], axis=1), np.ones(12))
+
+
+def test_polygonal_surface_uses_source_topology_for_drawing_and_picking():
+    """Keep the shared edge of three faces and exclude triangulation edges."""
+    surface = PolygonalSurface(
+        [[-0.75, -0.5, 0], [0, -0.5, 0], [0.75, -0.5, 0], [-0.75, 0.5, 0], [0, 0.5, 0], [0.75, 0.5, 0], [0.25, 0, 0.5]],
+        [[0, 1, 4, 3], [1, 2, 5, 4], [1, 4, 6]],
+    )
+    scene = Scene()
+    target = scene.add(
+        surface,
+        show_edges=True,
+        edge_keys=[(1, 4), (0, 4)],
+        show_vertices=True,
+        vertex_keys=[0],
+        face_keys=[0],
+        facecolor={0: Color.red()},
+        edgecolor=Color.green(),
+        vertexcolor=Color.blue(),
+    )
+    renderer = SceneRenderer()
+    drawing = renderer.draw(scene)
+    np.testing.assert_array_equal(drawing.vertices[:, 3:], [Color.red().rgb] * 6)
+    lines, points = drawing.components
+    np.testing.assert_array_equal(lines.rows[:, :3], [surface.vertices[1], surface.vertices[4]])
+    np.testing.assert_array_equal(lines.rows[:, 3:], [Color.green().rgb] * 2)
+    np.testing.assert_array_equal(points.rows[0, :3], surface.vertices[0])
+    np.testing.assert_array_equal(points.rows[0, 3:], Color.blue().rgb)
+
+    matrix = np.eye(4, dtype=np.float32)
+    assert drawing.pick(matrix, 62.5, 100, 200, 200) == target.guid
+    wireframe = renderer.draw(scene, wireframe=True)
+    assert wireframe.pick(matrix, 62.5, 100, 200, 200) is None
+    assert wireframe.pick(matrix, 100, 100, 200, 200) == target.guid
+    assert sum(len(batch.rows) // 2 for batch in wireframe.components if batch.primitive is Primitive.LINES) == 4
+
+    target.face_keys = []
+    assert target.item is surface and len(renderer.draw(scene).vertices) == 15
+    source_edges = renderer.draw(scene, wireframe=True).components
+    assert sum(len(batch.rows) // 2 for batch in source_edges if batch.primitive is Primitive.LINES) == len(surface.edges) == 9
 
 
 def test_unsupported_visible_objects_report_the_scene_object_type():

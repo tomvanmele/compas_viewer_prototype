@@ -17,6 +17,7 @@ from compas.scene import MeshObject
 from compas.scene import ParabolaObject
 from compas.scene import PlaneObject
 from compas.scene import PointObject
+from compas.scene import PolygonalSurfaceObject
 from compas.scene import PolygonObject
 from compas.scene import PolylineObject
 from compas.scene import Scene
@@ -91,6 +92,7 @@ class SceneRenderer:
         """
         self._draw = singledispatch(_unsupported)
         self.register(MeshObject, MeshRenderer.draw)
+        self.register(PolygonalSurfaceObject, MeshRenderer.draw)
         self.register(PointObject, draw_point)
         self.register(LineObject, draw_line)
         self.register(ArcObject, draw_arc)

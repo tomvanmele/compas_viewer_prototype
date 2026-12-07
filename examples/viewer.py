@@ -13,6 +13,7 @@ from compas.geometry import Parabola
 from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
+from compas.geometry import PolygonalSurface
 from compas.geometry import Polyline
 from compas.geometry import Vector
 from compas.scene import Scene
@@ -51,6 +52,12 @@ scene.add(
     boundary_color="475986",
     stroke_width=2,
 )
+
+surface = PolygonalSurface(
+    [[-0.6, 2.55, 0], [0.1, 2.55, 0.3], [0.8, 2.55, 0], [-0.6, 3.35, 0], [0.1, 3.35, 0.3], [0.8, 3.35, 0]],
+    [[0, 1, 4, 3], [1, 2, 5, 4]],
+)
+scene.add(surface, name="Survey polygonal surface", color="719D71", show_edges=True, edgewidth=2)
 
 references = scene.add_group("Reference geometry")
 references.add(Frame([-2, -2.4, 0]), name="Reference frame", size=0.8, linewidth=3, show_origin=True, pointsize=7)

@@ -1,5 +1,6 @@
-"""Convert the enabled channels of a Core MeshObject into drawing rows."""
+"""Convert indexed meshes and polygonal surfaces into drawing rows."""
 
+from collections.abc import Callable
 from collections.abc import Sequence
 from functools import partial
 from typing import cast
@@ -10,16 +11,23 @@ from compas.colors import ColorDict
 from compas.datastructures import Mesh
 from compas.geometry import transform_points_numpy
 from compas.geometry import triangulate_polygon
+from compas.itertools import pairwise
 from compas.scene import MeshObject
+from compas.scene import PolygonalSurfaceObject
+from compas.typing import RealInput
 
 from .scene_drawing import ComponentDrawing
 from .scene_drawing import ObjectDrawing
 from .scene_drawing import Primitive
 from .scene_drawing import VertexRows
 
+type IndexedSurfaceObject = MeshObject | PolygonalSurfaceObject
+type VertexCoordinates = Callable[[int], Sequence[RealInput]]
+type FaceVertices = Callable[[int], Sequence[int]]
 
-def _rows(target: MeshObject, points: Sequence[Sequence[float]], colors: Sequence[Sequence[float]]) -> VertexRows:
-    """Convert local mesh coordinates and component colors to world-space vertex rows.
+
+def _rows(target: IndexedSurfaceObject, points: Sequence[Sequence[RealInput]], colors: Sequence[Sequence[float]]) -> VertexRows:
+    """Convert local surface coordinates and component colors to world-space vertex rows.
 
     Parameters
     ----------
@@ -47,7 +55,7 @@ def _rows(target: MeshObject, points: Sequence[Sequence[float]], colors: Sequenc
     """
     if not points:
         return np.empty((0, 6), dtype=np.float32)
-    positions = transform_points_numpy(points, target.worldtransformation)
+    positions = transform_points_numpy(np.asarray(points), target.worldtransformation)
     return np.column_stack((positions, colors)).astype(np.float32)
 
 
@@ -66,8 +74,8 @@ class MeshRenderer:
     """
 
     @staticmethod
-    def draw(target: MeshObject) -> ObjectDrawing:
-        """Prepare all enabled mesh channels.
+    def draw(target: IndexedSurfaceObject) -> ObjectDrawing:
+        """Prepare all enabled mesh or polygonal surface channels.
 
         Parameters
         ----------
@@ -77,7 +85,7 @@ class MeshRenderer:
         Returns
         -------
         ObjectDrawing
-            Triangles and enabled point and line batches for the mesh occurrence.
+            Triangles and enabled point and line batches for the occurrence.
 
         Examples
         --------
@@ -89,22 +97,35 @@ class MeshRenderer:
         (36, 6)
 
         """
-        mesh = target.item
-        if not isinstance(mesh, Mesh):
-            raise TypeError(f"MeshObject {target.name!r} requires a Mesh binding. Received {type(mesh).__name__}.")
+        vertex_coordinates: VertexCoordinates
+        face_vertices: FaceVertices
+        if isinstance(target, MeshObject):
+            mesh = target.item
+            if not isinstance(mesh, Mesh):
+                raise TypeError(f"MeshObject {target.name!r} requires a Mesh binding. Received {type(mesh).__name__}.")
+            vertex_coordinates = mesh.vertex_coordinates
+            face_vertices = mesh.face_vertices
+        else:
+            surface = target.surface
+            vertex_coordinates = surface.vertices.__getitem__
+            face_vertices = surface.faces.__getitem__
 
-        return ObjectDrawing(MeshRenderer._faces(target, mesh), MeshRenderer._components(target, mesh), partial(MeshRenderer._face_outline, target, mesh))
+        faces = MeshRenderer._faces(target, vertex_coordinates, face_vertices)
+        components = MeshRenderer._components(target, vertex_coordinates)
+        return ObjectDrawing(faces, components, partial(MeshRenderer._face_outline, target, vertex_coordinates, face_vertices))
 
     @staticmethod
-    def _face_outline(target: MeshObject, mesh: Mesh) -> ComponentDrawing | None:
+    def _face_outline(target: IndexedSurfaceObject, vertex_coordinates: VertexCoordinates, face_vertices: FaceVertices) -> ComponentDrawing | None:
         """Prepare the topology edges of enabled faces for Wireframe mode.
 
         Parameters
         ----------
         target
             The occurrence providing face visibility and edge appearance.
-        mesh
-            The bound mesh providing the original face topology.
+        vertex_coordinates
+            Lookup of local coordinates by vertex key.
+        face_vertices
+            Lookup of the original vertex loop by face key.
 
         Returns
         -------
@@ -116,7 +137,7 @@ class MeshRenderer:
         >>> from compas.geometry import Box
         >>> mesh = Box(1, 1, 1).to_polygonal_surface().to_mesh()
         >>> mesh_object = MeshObject(item=mesh)
-        >>> outline = MeshRenderer._face_outline(mesh_object, mesh_object.mesh)
+        >>> outline = MeshRenderer._face_outline(mesh_object, mesh.vertex_coordinates, mesh.face_vertices)
         >>> outline.rows.shape
         (24, 6)
 
@@ -125,7 +146,10 @@ class MeshRenderer:
             return None
 
         # Key by the undirected edge and retain one face's edge orientation.
-        edges = {(min(u, v), max(u, v)): (u, v) for face in target.selected_faces() for u, v in mesh.face_halfedges(face)}
+        edges = {}
+        for face in target.selected_faces():
+            keys = face_vertices(face)
+            edges.update({(min(u, v), max(u, v)): (u, v) for u, v in pairwise([*keys, *keys[:1]])})
         if target.show_edges and target.edgewidth > 0:
             for u, v in target.selected_edges():
                 edges.pop((min(u, v), max(u, v)), None)
@@ -133,21 +157,23 @@ class MeshRenderer:
             return None
 
         edge_colors = cast(ColorDict, target.edgecolor)
-        points = [point for edge in edges.values() for point in mesh.edge_coordinates(edge)]
+        points = [vertex_coordinates(key) for edge in edges.values() for key in edge]
         colors = [edge_colors[edge].rgb for edge in edges.values() for _ in range(2)]
         width = target.edgewidth if target.edgewidth > 0 else 1.0
         return ComponentDrawing(target.guid, Primitive.LINES, _rows(target, points, colors), width)
 
     @staticmethod
-    def _faces(target: MeshObject, mesh: Mesh) -> VertexRows:
-        """Triangulate the enabled mesh faces and assign their colors.
+    def _faces(target: IndexedSurfaceObject, vertex_coordinates: VertexCoordinates, face_vertices: FaceVertices) -> VertexRows:
+        """Triangulate the enabled source faces and assign their colors.
 
         Parameters
         ----------
         target
             The Core scene occurrence being converted to drawing data.
-        mesh
-            The bound mesh providing face polygons and colors.
+        vertex_coordinates
+            Lookup of local coordinates by vertex key.
+        face_vertices
+            Lookup of the original vertex loop by face key.
 
         Returns
         -------
@@ -159,7 +185,7 @@ class MeshRenderer:
         >>> from compas.geometry import Box
         >>> mesh = Box(1, 1, 1).to_polygonal_surface().to_mesh()
         >>> mesh_object = MeshObject(item=mesh)
-        >>> face_rows = MeshRenderer._faces(mesh_object, mesh_object.mesh)
+        >>> face_rows = MeshRenderer._faces(mesh_object, mesh.vertex_coordinates, mesh.face_vertices)
         >>> face_rows.shape
         (36, 6)
 
@@ -170,8 +196,8 @@ class MeshRenderer:
         face_colors = cast(ColorDict, target.facecolor)
         vertex_colors = cast(ColorDict, target.vertexcolor)
         for face in target.selected_faces() if target.show_faces else ():
-            keys = mesh.face_vertices(face)
-            corners = [mesh.vertex_coordinates(key) for key in keys]
+            keys = face_vertices(face)
+            corners = [vertex_coordinates(key) for key in keys]
             triangles = [(0, 1, 2)] if len(keys) == 3 else triangulate_polygon(corners)
             for triangle in triangles:
                 for index in triangle:
@@ -181,15 +207,15 @@ class MeshRenderer:
         return _rows(target, points, colors)
 
     @staticmethod
-    def _components(target: MeshObject, mesh: Mesh) -> tuple[ComponentDrawing, ...]:
-        """Prepare enabled mesh edges and vertices with their display sizes.
+    def _components(target: IndexedSurfaceObject, vertex_coordinates: VertexCoordinates) -> tuple[ComponentDrawing, ...]:
+        """Prepare enabled source edges and vertices with their display sizes.
 
         Parameters
         ----------
         target
             The Core scene occurrence being converted to drawing data.
-        mesh
-            The bound mesh providing the edge and vertex positions.
+        vertex_coordinates
+            Lookup of local coordinates by vertex key.
 
         Returns
         -------
@@ -202,7 +228,7 @@ class MeshRenderer:
         >>> mesh = Box(1, 1, 1).to_polygonal_surface().to_mesh()
         >>> mesh_object = MeshObject(item=mesh)
         >>> mesh_object.show_edges = True
-        >>> batches = MeshRenderer._components(mesh_object, mesh_object.mesh)
+        >>> batches = MeshRenderer._components(mesh_object, mesh.vertex_coordinates)
         >>> any(batch.primitive is Primitive.LINES for batch in batches)
         True
 
@@ -211,12 +237,12 @@ class MeshRenderer:
         vertices = target.selected_vertices() if target.show_vertices else ()
         components = []
         if edges and target.edgewidth > 0:
-            points = [point for edge in edges for point in mesh.edge_coordinates(edge)]
+            points = [vertex_coordinates(key) for edge in edges for key in edge]
             edge_colors = cast(ColorDict, target.edgecolor)
             colors = [edge_colors[edge].rgb for edge in edges for _ in range(2)]
             components.append(ComponentDrawing(target.guid, Primitive.LINES, _rows(target, points, colors), target.edgewidth))
         if vertices and target.vertexsize > 0:
-            points = [mesh.vertex_coordinates(key) for key in vertices]
+            points = [vertex_coordinates(key) for key in vertices]
             vertex_colors = cast(ColorDict, target.vertexcolor)
             colors = [vertex_colors[key].rgb for key in vertices]
             components.append(ComponentDrawing(target.guid, Primitive.POINTS, _rows(target, points, colors), target.vertexsize))

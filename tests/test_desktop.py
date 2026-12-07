@@ -60,6 +60,7 @@ from compas.geometry import Parabola
 from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
+from compas.geometry import PolygonalSurface
 from compas.geometry import Polyline
 from compas.geometry import Translation
 from compas.geometry import Vector
@@ -73,6 +74,7 @@ from compas.scene import MeshObject
 from compas.scene import ParabolaObject
 from compas.scene import PlaneObject
 from compas.scene import PointObject
+from compas.scene import PolygonalSurfaceObject
 from compas.scene import PolygonObject
 from compas.scene import PolylineObject
 from compas.scene import Scene
@@ -935,6 +937,76 @@ def test_native_polygon_and_polyline_settings_picking_and_reopen(application, tm
         window.close()
 
 
+def test_native_polygonal_surface_settings_picking_and_reopen(application, tmp_path):
+    """Exercise generated component controls and retain source polygons in a document."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    surface = PolygonalSurface(
+        [[-1, -1, 0], [0, -1, 0], [1, -1, 0], [-1, 1, 0], [0, 1, 0], [1, 1, 0]],
+        [[0, 1, 4, 3], [1, 2, 5, 4]],
+    )
+    target = scene.add(surface, face_keys=[0], facecolor=Color.red(), edgecolor=Color.blue())
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
+    viewport = viewer._viewport
+    window = viewer.window
+    window.show()
+    window.activateWindow()
+
+    def pick(x, y):
+        clip = viewport._camera.matrix(viewport.width(), viewport.height()) @ np.array([x, y, 0, 1])
+        cx, cy = clip[:2] / clip[3]
+        pixel = QPoint(round((cx + 1) * viewport.width() / 2), round((1 - cy) * viewport.height() / 2))
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pixel)
+
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        viewer.set_render_mode(RenderMode.FLAT)
+        image = viewport.grabFramebuffer()
+        assert np.count_nonzero(np.all(_pixels(image)[:, :3] == [255, 0, 0], axis=1)) > 30
+        pick(-0.5, 0)
+        assert viewer.selected_object_guid == target.guid
+        for channel in ("vertices", "edges", "faces"):
+            assert window.findChild(QCheckBox, f"object.show_{channel}") is not None
+        for component in ("vertex", "edge", "face"):
+            assert window.findChild(QLineEdit, f"object.{component}_keys") is not None
+            assert window.findChild(QToolButton, f"object.{component}color") is not None
+
+        window.findChild(QCheckBox, "object.show_faces").click()
+        assert not target.show_faces and target.face_keys == [0]
+        assert viewer.editor.undo() and target.show_faces
+        assert viewer.editor.redo() and not target.show_faces
+        assert viewer.editor.undo() and target.show_faces
+        vertex_keys = window.findChild(QLineEdit, "object.vertex_keys")
+        assert vertex_keys.text() == "All"
+        vertex_keys.selectAll()
+        QTest.keyClicks(vertex_keys, "[0, 3]")
+        QTest.keyClick(vertex_keys, Qt.Key.Key_Return)
+        window.findChild(QCheckBox, "object.show_vertices").click()
+        assert target.show_vertices and target.vertex_keys == [0, 3]
+
+        viewer.set_render_mode(RenderMode.WIREFRAME)
+        pick(-0.5, 0)
+        assert viewer.selected_object_guid is None
+        pick(0, 0)
+        assert viewer.selected_object_guid == target.guid
+
+        filename = tmp_path / "polygonal-surface.compasscene"
+        viewer.save_document(filename)
+        viewer.open_document(filename)
+        loaded = viewer.scene.object(target.guid)
+        assert isinstance(loaded, PolygonalSurfaceObject)
+        assert loaded.surface.guid == surface.guid
+        assert loaded.surface.vertices == surface.vertices and loaded.surface.faces == surface.faces
+        assert loaded.show_faces and loaded.show_vertices and not loaded.show_edges and loaded.face_keys == [0]
+        assert loaded.vertex_keys == [0, 3]
+        pick(0, 0)
+        assert viewer.selected_object_guid == target.guid
+    finally:
+        window.close()
+
+
 def test_native_shift_click_and_directional_selection_windows(application):
     """Exercise the gesture, dashed overlay, and shared selection in a native window."""
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
@@ -1572,6 +1644,7 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
     group.add(Vector(1, 2, 3), name="Vector")
     group.add(Polyline([[0, 0, 0], [1, 1, 0], [2, 0, 0]]), name="Polyline")
     group.add(Polygon([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), name="Polygon")
+    group.add(Box(1).to_polygonal_surface(), name="Polygonal surface")
     viewer = Viewer(SceneDocument(scene))
     window = viewer.window
     tree = window.findChild(QTreeWidget)
@@ -1596,6 +1669,7 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
             "Vector",
             "Polyline",
             "Polygon",
+            "Polygonal surface",
         ]
         for appearance, theme in (("dark", DARK_THEME), ("light", LIGHT_THEME), ("dark", DARK_THEME)):
             viewer.set_appearance(appearance)

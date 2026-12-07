@@ -16,6 +16,7 @@ from compas.geometry import Parabola
 from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
+from compas.geometry import PolygonalSurface
 from compas.geometry import Polyline
 from compas.geometry import Translation
 from compas.geometry import Vector
@@ -55,8 +56,11 @@ def _example_document() -> SceneDocument:
     Examples
     --------
     >>> document = _example_document()
-    >>> [obj.name for obj in document.scene.objects if obj.name.startswith("Survey")]
+    >>> names = [obj.name for obj in document.scene.objects if obj.name.startswith("Survey")]
+    >>> names[:-1]
     ['Survey point', 'Survey line', 'Survey circle', 'Survey ellipse', 'Survey arc', 'Survey parabola', 'Survey hyperbola', 'Survey polyline', 'Survey polygon']
+    >>> names[-1]
+    'Survey polygonal surface'
 
     """
     scene = Scene()
@@ -97,6 +101,11 @@ def _example_document() -> SceneDocument:
         boundary_color=Color.from_hex("#475986"),
         stroke_width=2.0,
     )
+    surface = PolygonalSurface(
+        [[0.2, 2.35, 0], [0.9, 2.35, 0.3], [1.6, 2.35, 0], [0.2, 3.15, 0], [0.9, 3.15, 0.3], [1.6, 3.15, 0]],
+        [[0, 1, 4, 3], [1, 2, 5, 4]],
+    )
+    scene.add(surface, name="Survey polygonal surface", color=Color.from_hex("#719D71"), show_edges=True, edgewidth=2)
     references = scene.add_group("Reference geometry")
     frame = Frame([-2.35, -1.7, 0.15], [2, 1, 0], [-1, 2, 0])
     references.add(frame, name="Reference frame", size=0.65, linewidth=3, show_origin=True, pointsize=7)

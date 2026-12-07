@@ -74,6 +74,8 @@ Core pairs `Mesh`, `Point`, `Line`, `Arc`, `Circle`, `Ellipse`, `Parabola`, `Hyp
 
 An extension can register its own pairing in `register(registry)` with `registry.scene_renderer.register(WallObject, WallRenderer.draw)`. Each Viewer has its own registrations. Duplicate registrations for the same type raise an error. A per-object renderer returns an `ObjectDrawing` with face triangles and optional component batches. The rows contain three world coordinates and three RGB values. `SceneRenderer` retains each drawing’s owning scene-object GUID for picking, highlighting, and fitting.
 
+`PolygonalSurfaceObject` shares the vertex, edge, and face settings of `MeshObject`. Both use the same renderer through their source vertex and face lookups. Rendering triangulates the visible faces for shading and picking. Wireframe uses the original face loops, and scene storage keeps the bound `PolygonalSurface` and its indexed polygons.
+
 Core `FrameObject`, `PlaneObject`, and `VectorObject` provide settings for reference geometry in the scene. Their renderers draw the frame axes, the finite plane patch, and the anchored vector. Plane Wireframe uses the square perimeter. Vector and normal shafts use world-space strokes with screen-space arrowheads. The Viewer shares the projected arrowhead polygons between painting and picking.
 
 ## Configuration, assets, and storage
