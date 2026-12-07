@@ -217,6 +217,9 @@ class ViewerWindow(QMainWindow):
                 panel = registry.panels[panel_id]
                 dock = QDockWidget(panel.title, self)
                 dock.setObjectName(panel_id)
+                if panel_id == "viewer.scene":
+                    controls = QDockWidget.DockWidgetFeature.DockWidgetClosable | QDockWidget.DockWidgetFeature.DockWidgetFloatable
+                    dock.setFeatures(dock.features() & ~controls)
                 dock.setWidget(panel.create(viewer))
                 dock.setAllowedAreas(area)
                 self.addDockWidget(area, dock)

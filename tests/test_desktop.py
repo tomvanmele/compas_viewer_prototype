@@ -1546,7 +1546,15 @@ def test_sidebar_actions_follow_the_extension_layout():
     custom = Viewer(doc, extensions=[TwoSidebars()])
     try:
         assert not _menu_action(default, "View", "Toggle Left Sidebar").isEnabled()
-        assert _menu_action(default, "View", "Toggle Right Sidebar").isEnabled()
+        scene_dock = default.window.findChild(QDockWidget, "viewer.scene")
+        scene_toggle = _menu_action(default, "View", "Toggle Right Sidebar")
+        controls = QDockWidget.DockWidgetFeature.DockWidgetClosable | QDockWidget.DockWidgetFeature.DockWidgetFloatable
+        assert not scene_dock.features() & controls
+        assert scene_toggle.isEnabled() and not scene_dock.isHidden()
+        scene_toggle.trigger()
+        assert scene_dock.isHidden()
+        scene_toggle.trigger()
+        assert not scene_dock.isHidden()
         for side in ("left", "right"):
             dock = custom.window.findChild(QDockWidget, f"app.{side}")
             action = _menu_action(custom, "View", f"Toggle {side.title()} Sidebar")
