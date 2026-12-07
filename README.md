@@ -47,6 +47,8 @@ Select one or more objects in the Scene tree to edit their shared Core attribute
 
 From a script, call `viewer.export_scene(Path("detail.gltf"), selected=True)` or `viewer.add_items([Point(1, 2, 3)])`. Use `load_scene_json` from `compas_viewer_prototype.persistence` to read a lossless Scene JSON export with its items already bound.
 
+Opening an older COMPAS scene archive or JSON export migrates its saved display settings through Core. Saving writes the current scene schema.
+
 The viewport highlights selected geometry in bright yellow in both themes. Use **View → Viewport Colors** to change the selection highlight.
 
 Select **Survey point** in the bundled example to edit the marker's **Point size**, **Base color**, and **Visible** settings. Point size is measured in logical pixels.
@@ -55,15 +57,15 @@ Select **Survey line** to edit **Stroke width**, **Base color**, and **Visible**
 
 Select **Survey circle** or **Survey ellipse** to edit the stroke and center marker independently. The stroke uses **Base color** and **Stroke width**. The optional center marker starts hidden and uses **Center color** and **Center size**.
 
-Select **Survey arc** to edit **Visible**, **Base color**, and **Stroke width**. **Show points** toggles the start and end markers, and **Point size** sets their size in logical pixels. The example enables the markers. Coincident endpoints appear as a single marker. The saved scene retains the analytic arc, including its frame, radius, and endpoint angles.
+Select **Survey arc** to edit **Visible**, **Base color**, and **Stroke width**. **Show endpoints** toggles the start and end markers. **Endpoint color** and **Endpoint size** style them. The example enables the markers. Coincident endpoints appear as a single marker. The saved scene retains the analytic arc, including its frame, radius, and endpoint angles.
 
-Select **Survey parabola** or **Survey hyperbola** to edit the stroke and its displayed span. **Start parameter** and **End parameter** default to `-1` and `1`. They use local x-coordinates for a parabola and hyperbolic parameters for a hyperbola. **Show points** displays the ends of that span. Each Core hyperbola represents one signed branch. To display both branches, add one occurrence for each sign.
+Select **Survey parabola** or **Survey hyperbola** to edit the stroke and its displayed span. **Start parameter** and **End parameter** default to `-1` and `1`. They use local x-coordinates for a parabola and hyperbolic parameters for a hyperbola. **Show endpoints** displays the ends of that span. Each Core hyperbola represents one signed branch. To display both branches, add one occurrence for each sign.
 
-Select **Survey polyline** to edit its ordered path's **Base color** and **Stroke width**. **Survey polygon** has independent **Show fill** and **Show boundary** controls, with **Base color** for the fill and **Boundary color** and **Stroke width** for the perimeter. Wireframe displays the original perimeter for a polygon with a visible fill.
+Select **Survey polyline** to edit its ordered path's **Base color** and **Stroke width**. **Survey polygon** has independent **Show fill** and **Show boundary** controls, with **Base color** for the fill and **Boundary color** and **Boundary width** for the perimeter. Wireframe displays the original perimeter for a polygon with a visible fill.
 
 Select **Survey polygonal surface** to edit its vertex, edge, and face visibility and key sets. The two quads share one real edge. Wireframe shows that edge and their perimeters. Shaded modes triangulate the visible faces for drawing, and scene files retain the original face loops.
 
-Open the **Reference geometry** group to try a Frame, Plane, and Vector. Frame **Size** sets the length of its red X, green Y, and blue Z axes. **Show origin** displays the frame origin. Plane **Size** sets the side length of its square display patch. **Show base** controls the fill, perimeter, and base point together. **Show normal** draws an independent arrow from that point. A Vector starts at its **Anchor**, entered as `[x, y, z]` in item coordinates. **Show anchor** displays a marker at that point. Vector and normal arrowheads are viewport overlays with a consistent screen size.
+Open the **Reference geometry** group to try a Frame, Plane, and Vector. Frame **Axis length** sets the length of its red X, green Y, and blue Z axes. **Show origin** displays the frame origin. Plane **Base size** sets the side length of its square display patch. **Show base** controls the fill, perimeter, and base point together. **Show normal** draws an independent arrow from that point. A Vector starts at its **Anchor**, entered as `[x, y, z]` in item coordinates. **Show anchor** displays a marker at that point. Vector and normal arrowheads are viewport overlays with a consistent screen size.
 
 Click a color square to open the color picker. A split square indicates mixed colors in the selection. For meshes, **Show vertices**, **Show edges**, and **Show faces** switch their respective sets on or off. Enter `All` in a key field for the whole channel, `[1, 3]` to select vertices or faces, or `[[1, 2], [4, 5]]` to select edges by their endpoint keys. Turning a channel off preserves its set. Channel color squares edit the default display colors and preserve per-component overrides.
 

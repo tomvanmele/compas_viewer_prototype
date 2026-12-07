@@ -123,7 +123,7 @@ def draw_arc(target: ArcObject) -> ObjectDrawing:
     Examples
     --------
     >>> from compas.geometry import Arc
-    >>> target = ArcObject(Arc(1, 0, 1), stroke_width=2, show_points=True)
+    >>> target = ArcObject(Arc(1, 0, 1), stroke_width=2, show_endpoints=True)
     >>> [batch.primitive.name for batch in draw_arc(target).components]
     ['LINES', 'POINTS']
 
@@ -149,7 +149,7 @@ def draw_unbounded_conic(target: HyperbolaObject | ParabolaObject) -> ObjectDraw
     Examples
     --------
     >>> from compas.geometry import Hyperbola
-    >>> target = HyperbolaObject(Hyperbola(2, 1), end_parameter=2, show_points=True)
+    >>> target = HyperbolaObject(Hyperbola(2, 1), end_parameter=2, show_endpoints=True)
     >>> [batch.primitive.name for batch in draw_unbounded_conic(target).components]
     ['LINES', 'POINTS']
 
@@ -176,7 +176,7 @@ def _draw_open_conic(target: ArcObject | HyperbolaObject | ParabolaObject, point
     Examples
     --------
     >>> from compas.geometry import Parabola
-    >>> target = ParabolaObject(Parabola(1), show_points=True)
+    >>> target = ParabolaObject(Parabola(1), show_endpoints=True)
     >>> drawing = _draw_open_conic(target, [target.parabola.point_at(-1), target.parabola.point_at(1)])
     >>> len(drawing.components)
     2
@@ -185,9 +185,9 @@ def _draw_open_conic(target: ArcObject | HyperbolaObject | ParabolaObject, point
     components = []
     if len(points) > 1:
         components.append(stroke_component(target, points, target.stroke_width))
-    if target.show_points:
+    if target.show_endpoints:
         start, end = points[0], points[-1]
         # Compare exact coordinates so a near-full turn retains both endpoints.
         endpoints = (start,) if tuple(start) == tuple(end) else (start, end)
-        components.append(point_component(target, endpoints, target.pointsize))
+        components.append(point_component(target, endpoints, target.endpoint_size, color=target.endpoint_color))
     return ObjectDrawing(np.empty((0, 6), dtype=np.float32), tuple(components))

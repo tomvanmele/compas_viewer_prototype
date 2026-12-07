@@ -58,9 +58,9 @@ def test_mesh_conversion_keeps_occurrence_placement_and_visibility():
 
 def test_window_picking_uses_drawn_primitives_and_all_channels_per_occurrence():
     scene = Scene(context="ViewerPrototype")
-    inner = scene.add(Point(0, 0, 0), pointsize=5)
-    behind = scene.add(Point(0, 0, 0.5), pointsize=5)
-    wide = scene.add(Point(0.18, 0, 0), pointsize=8)
+    inner = scene.add(Point(0, 0, 0), point_size=5)
+    behind = scene.add(Point(0, 0, 0.5), point_size=5)
+    wide = scene.add(Point(0.18, 0, 0), point_size=8)
     line = scene.add(Line([-0.9, 0.1, 0], [0.9, 0.1, 0]), stroke_width=2)
     face = scene.add(Mesh.from_vertices_and_faces([[-0.8, -0.7, 0.3], [0.8, -0.7, 0.3], [0, 0.8, 0.3]], [[0, 1, 2]]))
     scene.add(Circle(0.8))
@@ -84,7 +84,7 @@ def test_window_picking_uses_drawn_primitives_and_all_channels_per_occurrence():
     assert drawing.pick_window(matrix, end, start, 100, 100) == (circle.guid,)
 
     scene = Scene(context="ViewerPrototype")
-    scene.add(Point(1.1, 0, 0), pointsize=40)
+    scene.add(Point(1.1, 0, 0), point_size=40)
     drawing = SceneRenderer().draw(scene)
     assert drawing.pick_window(matrix, (100, 60), (95, 40), 100, 100) == ()
 
@@ -115,9 +115,9 @@ def test_mesh_drawing_uses_independent_component_sets_and_colors():
         show_vertices=True,
         vertex_keys=[vertex],
         face_keys=[face],
-        facecolor=Color.red(),
-        edgecolor=Color.green(),
-        vertexcolor=Color.blue(),
+        face_color=Color.red(),
+        edge_color=Color.green(),
+        vertex_color=Color.blue(),
     )
     renderer = SceneRenderer()
     drawing = renderer.draw(scene)
@@ -248,9 +248,9 @@ def test_polygonal_surface_uses_source_topology_for_drawing_and_picking():
         show_vertices=True,
         vertex_keys=[0],
         face_keys=[0],
-        facecolor={0: Color.red()},
-        edgecolor=Color.green(),
-        vertexcolor=Color.blue(),
+        face_color={0: Color.red()},
+        edge_color=Color.green(),
+        vertex_color=Color.blue(),
     )
     renderer = SceneRenderer()
     drawing = renderer.draw(scene)
@@ -314,7 +314,7 @@ def test_arc_preserves_endpoints_and_sweep_under_occurrence_placement(start, end
 def test_unbounded_conic_drawing_uses_the_authored_ordered_span(conic):
     scene = Scene()
     group = scene.add_group("Survey", transformation=Translation.from_vector([0.1, -0.1, 0]))
-    target = scene.add(conic, parent=group, start_parameter=0.8, end_parameter=-1.2, color=Color.red(), stroke_width=3, show_points=True, pointsize=8)
+    target = scene.add(conic, parent=group, start_parameter=0.8, end_parameter=-1.2, color=Color.red(), stroke_width=3, show_endpoints=True, endpoint_size=8)
     renderer = SceneRenderer()
     ends = [list(conic.point_at(parameter).transformed(target.worldtransformation)) for parameter in target.display_domain]
     midpoint = conic.point_at(0).transformed(target.worldtransformation)
@@ -330,7 +330,7 @@ def test_unbounded_conic_drawing_uses_the_authored_ordered_span(conic):
         np.testing.assert_array_equal(markers.rows[:, 3:], [[1, 0, 0], [1, 0, 0]])
         assert drawing.pick(np.eye(4, dtype=np.float32), 100 * (1 + midpoint.x), 100 * (1 - midpoint.y), 200, 200) == target.guid
 
-    target.show_points = False
+    target.show_endpoints = False
     assert len(renderer.draw(scene).components) == 1
     assert target.item is conic
 
@@ -339,7 +339,7 @@ def test_frame_axes_and_marker_follow_the_item_and_scene_placement():
     scene = Scene()
     group = scene.add_group("References", transformation=Translation.from_vector([1, 0, 0]))
     frame = Frame([0, 2, 0], [0, 1, 0], [-1, 0, 0])
-    target = scene.add(frame, parent=group, size=2, linewidth=3, show_lines=False, show_origin=True, pointcolor=Color.yellow(), pointsize=5)
+    target = scene.add(frame, parent=group, axis_length=2, axis_width=3, show_origin=True, origin_color=Color.yellow(), origin_size=5)
     renderer = SceneRenderer()
 
     drawing = renderer.draw(scene, wireframe=True)
@@ -351,7 +351,7 @@ def test_frame_axes_and_marker_follow_the_item_and_scene_placement():
         assert batch.primitive is Primitive.LINES and batch.size == 3
         np.testing.assert_array_equal(batch.rows, [[1, 2, 0, *rgb], [*endpoint, *rgb]])
 
-    target.size = 0
+    target.axis_length = 0
     (marker,) = renderer.draw(scene).components
     np.testing.assert_array_equal(marker.rows, origin.rows)
     assert target.item is frame
@@ -360,7 +360,9 @@ def test_frame_axes_and_marker_follow_the_item_and_scene_placement():
 def test_plane_draws_its_base_point_and_perimeter_in_wireframe():
     scene = Scene()
     plane = Plane([0, 0, 0], [0, 0, 1])
-    target = scene.add(plane, size=1, surfacecolor=Color.blue(), linecolor=Color.red(), pointcolor=Color.green(), show_lines=False, show_surfaces=False, show_points=False)
+    target = scene.add(
+        plane, base_size=1, color=Color.blue(), boundary_color=Color.red(), normal_color=Color.yellow(), boundary_width=2, normal_width=3, base_point_color=Color.green()
+    )
     renderer = SceneRenderer()
     matrix = np.eye(4, dtype=np.float32)
     drawing = renderer.draw(scene)
@@ -388,7 +390,8 @@ def test_plane_draws_its_base_point_and_perimeter_in_wireframe():
     drawing = renderer.draw(scene)
     assert not len(drawing.vertices)
     (normal,) = drawing.components
-    assert normal.arrowhead
+    assert normal.arrowhead and normal.size == 3
+    np.testing.assert_array_equal(normal.rows[:, 3:], [Color.yellow().rgb] * 2)
     np.testing.assert_array_equal(normal.rows[:, :3], [[0, 0, 0], [0, 0, 1]])
     assert target.item is plane
 
@@ -397,8 +400,8 @@ def test_vector_draws_its_anchored_direction_and_handles_zero_length():
     scene = Scene()
     group = scene.add_group("References", transformation=Translation.from_vector([-0.5, 0, 0]))
     vector = Vector(1, 0, 0)
-    target = scene.add(vector, parent=group, anchor=Point(0, 0, 0), linecolor=Color.red(), linewidth=3, show_lines=False)
-    zero = scene.add(Vector(0, 0, 0), anchor=Point(-0.8, -0.8, 0), show_anchor=True, pointsize=8, pointcolor=Color.blue())
+    target = scene.add(vector, parent=group, anchor=Point(0, 0, 0), color=Color.red(), stroke_width=3)
+    zero = scene.add(Vector(0, 0, 0), anchor=Point(-0.8, -0.8, 0), show_anchor=True, anchor_size=8, anchor_color=Color.blue())
     drawing = SceneRenderer().draw(scene)
     shaft, origin = drawing.components
     assert drawing.object_guids == {target.guid, zero.guid}
@@ -435,7 +438,7 @@ def test_arc_endpoint_markers_use_only_distinct_endpoints(sweep, parameters):
     group = scene.add_group("Survey")
     group.transformation = Translation.from_vector([0.25, -0.15, 0.2])
     arc = Arc(0.65, 0, sweep)
-    target = group.add(arc, color=Color.blue(), show_points=True, pointsize=8)
+    target = group.add(arc, color=Color.blue(), show_endpoints=True, endpoint_size=8)
     expected = [list(arc.point_at(t).transformed(target.worldtransformation)) for t in parameters]
     renderer = SceneRenderer()
 
@@ -448,7 +451,7 @@ def test_arc_endpoint_markers_use_only_distinct_endpoints(sweep, parameters):
         np.testing.assert_allclose(marker.rows[:, :3], expected, atol=1e-7)
         np.testing.assert_allclose(marker.rows[:, 3:], np.broadcast_to(Color.blue().rgb, (len(parameters), 3)))
 
-    target.update_editable_attribute("show_points", False)
+    target.update_editable_attribute("show_endpoints", False)
     assert all(batch.primitive is Primitive.LINES for batch in renderer.draw(scene).components)
 
 
@@ -478,7 +481,7 @@ def test_polyline_keeps_original_segments_and_owner_in_all_modes():
 def test_concave_polygon_picks_fill_and_preserves_the_original_perimeter():
     scene = Scene(context="ViewerPrototype")
     polygon = Polygon([[-0.8, -0.8, 0], [0.8, -0.8, 0], [0.8, 0, 0], [0, 0, 0], [0, 0.8, 0], [-0.8, 0.8, 0]])
-    occurrence = scene.add(polygon, color=Color.red(), boundary_color=Color.blue(), stroke_width=4)
+    occurrence = scene.add(polygon, color=Color.red(), boundary_color=Color.blue(), boundary_width=4)
     renderer = SceneRenderer()
     matrix = np.eye(4, dtype=np.float32)
 
@@ -533,7 +536,7 @@ def test_point_drawing_uses_core_placement_appearance_and_visibility():
     group = scene.add_group("Survey")
     group.transformation = Translation.from_vector([0.25, 0, 0])
     point = Point(0, 0, 0)
-    target = scene.add(point, parent=group, color=Color.blue(), pointsize=10)
+    target = scene.add(point, parent=group, color=Color.blue(), point_size=10)
     renderer = SceneRenderer()
 
     drawing = renderer.draw(scene)

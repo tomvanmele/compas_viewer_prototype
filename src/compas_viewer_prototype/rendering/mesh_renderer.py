@@ -150,16 +150,16 @@ class MeshRenderer:
         for face in target.selected_faces():
             keys = face_vertices(face)
             edges.update({(min(u, v), max(u, v)): (u, v) for u, v in pairwise([*keys, *keys[:1]])})
-        if target.show_edges and target.edgewidth > 0:
+        if target.show_edges and target.edge_width > 0:
             for u, v in target.selected_edges():
                 edges.pop((min(u, v), max(u, v)), None)
         if not edges:
             return None
 
-        edge_colors = cast(ColorDict, target.edgecolor)
+        edge_colors = cast(ColorDict, target.edge_color)
         points = [vertex_coordinates(key) for edge in edges.values() for key in edge]
         colors = [edge_colors[edge].rgb for edge in edges.values() for _ in range(2)]
-        width = target.edgewidth if target.edgewidth > 0 else 1.0
+        width = target.edge_width if target.edge_width > 0 else 1.0
         return ComponentDrawing(target.guid, Primitive.LINES, _rows(target, points, colors), width)
 
     @staticmethod
@@ -193,8 +193,8 @@ class MeshRenderer:
         points = []
         colors = []
         # These Core descriptors return ColorDict on reads and accept color inputs on writes.
-        face_colors = cast(ColorDict, target.facecolor)
-        vertex_colors = cast(ColorDict, target.vertexcolor)
+        face_colors = cast(ColorDict, target.face_color)
+        vertex_colors = cast(ColorDict, target.vertex_color)
         for face in target.selected_faces() if target.show_faces else ():
             keys = face_vertices(face)
             corners = [vertex_coordinates(key) for key in keys]
@@ -202,7 +202,7 @@ class MeshRenderer:
             for triangle in triangles:
                 for index in triangle:
                     points.append(corners[index])
-                    color = vertex_colors[keys[index]] if target.use_vertexcolors else face_colors[face]
+                    color = vertex_colors[keys[index]] if target.use_vertex_colors else face_colors[face]
                     colors.append(color.rgb)
         return _rows(target, points, colors)
 
@@ -236,14 +236,14 @@ class MeshRenderer:
         edges = target.selected_edges() if target.show_edges else ()
         vertices = target.selected_vertices() if target.show_vertices else ()
         components = []
-        if edges and target.edgewidth > 0:
+        if edges and target.edge_width > 0:
             points = [vertex_coordinates(key) for edge in edges for key in edge]
-            edge_colors = cast(ColorDict, target.edgecolor)
+            edge_colors = cast(ColorDict, target.edge_color)
             colors = [edge_colors[edge].rgb for edge in edges for _ in range(2)]
-            components.append(ComponentDrawing(target.guid, Primitive.LINES, _rows(target, points, colors), target.edgewidth))
-        if vertices and target.vertexsize > 0:
+            components.append(ComponentDrawing(target.guid, Primitive.LINES, _rows(target, points, colors), target.edge_width))
+        if vertices and target.vertex_size > 0:
             points = [vertex_coordinates(key) for key in vertices]
-            vertex_colors = cast(ColorDict, target.vertexcolor)
+            vertex_colors = cast(ColorDict, target.vertex_color)
             colors = [vertex_colors[key].rgb for key in vertices]
-            components.append(ComponentDrawing(target.guid, Primitive.POINTS, _rows(target, points, colors), target.vertexsize))
+            components.append(ComponentDrawing(target.guid, Primitive.POINTS, _rows(target, points, colors), target.vertex_size))
         return tuple(components)

@@ -52,6 +52,6 @@ def draw_polygon(target: "PolygonObject") -> ObjectDrawing:
         color = target.color or Color.white()
         faces = np.column_stack((positions, np.broadcast_to(color.rgb, positions.shape))).astype(np.float32)
 
-    boundary = partial(stroke_component, target, [*polygon.points, polygon.points[0]], target.stroke_width, color=target.boundary_color)
+    boundary = partial(stroke_component, target, [*polygon.points, polygon.points[0]], target.boundary_width, color=target.boundary_color)
     components = (boundary(),) if target.show_boundary else ()
     return ObjectDrawing(faces, components, boundary if target.show_fill and not target.show_boundary else None)

@@ -28,7 +28,7 @@ scene.add(
     show_vertices=True,
 )
 
-scene.add(Point(3, 0, 0), pointsize=10)
+scene.add(Point(3, 0, 0), point_size=10)
 
 scene.add(Line([-1, -1, 0], [2, -1, 0]), name="Survey line", stroke_width=1)
 
@@ -37,10 +37,10 @@ scene.add(Circle(2.0, frame=Frame([2, 1, 0])))
 ellipse = Ellipse(0.85, 0.4, frame=Frame([-0.9, 1.75, 0.15], [2, 1, 0], [-1, 2, 0]))
 scene.add(ellipse, name="Survey ellipse", color="3C6BAA", stroke_width=3)
 
-scene.add(Arc(0.65, pi / 6, 4 * pi / 3, frame=Frame([-1.9, -1.5, 0])), name="Survey arc", color="9C426C", stroke_width=3, show_points=True, pointsize=9)
+scene.add(Arc(0.65, pi / 6, 4 * pi / 3, frame=Frame([-1.9, -1.5, 0])), name="Survey arc", color="9C426C", stroke_width=3, show_endpoints=True, endpoint_size=9)
 
 parabola = Parabola(0.45, frame=Frame([-3.3, -2.4, 0]))
-scene.add(parabola, name="Survey parabola", color="AF7631", stroke_width=3, show_points=True, pointsize=8)
+scene.add(parabola, name="Survey parabola", color="AF7631", stroke_width=3, show_endpoints=True, endpoint_size=8)
 hyperbola = Hyperbola(0.5, 0.35, branch=-1, frame=Frame([2.25, -1.75, 0]))
 scene.add(hyperbola, name="Survey hyperbola", color="8357AC", stroke_width=3, start_parameter=-1.4, end_parameter=1.4)
 
@@ -50,19 +50,29 @@ scene.add(
     name="Survey polygon",
     color="97A7DC",
     boundary_color="475986",
-    stroke_width=2,
+    boundary_width=2,
 )
 
 surface = PolygonalSurface(
     [[-0.6, 2.55, 0], [0.1, 2.55, 0.3], [0.8, 2.55, 0], [-0.6, 3.35, 0], [0.1, 3.35, 0.3], [0.8, 3.35, 0]],
     [[0, 1, 4, 3], [1, 2, 5, 4]],
 )
-scene.add(surface, name="Survey polygonal surface", color="719D71", show_edges=True, edgewidth=2)
+scene.add(surface, name="Survey polygonal surface", color="719D71", show_edges=True, edge_width=2)
 
 references = scene.add_group("Reference geometry")
-references.add(Frame([-2, -2.4, 0]), name="Reference frame", size=0.8, linewidth=3, show_origin=True, pointsize=7)
-references.add(Plane([0, -2.55, 0], [0, 0.25, 1]), name="Reference plane", size=1.1, linecolor="80ACC7", surfacecolor="506D86", linewidth=2, show_normal=True)
-references.add(Vector(0.9, 0.3, 0.45), name="Reference vector", anchor=Point(3.4, -1.55, 0), linecolor="E7A94C", linewidth=3, show_anchor=True, pointsize=7)
+references.add(Frame([-2, -2.4, 0]), name="Reference frame", axis_length=0.8, axis_width=3, show_origin=True, origin_size=7)
+references.add(
+    Plane([0, -2.55, 0], [0, 0.25, 1]),
+    name="Reference plane",
+    base_size=1.1,
+    boundary_color="80ACC7",
+    normal_color="80ACC7",
+    color="506D86",
+    boundary_width=2,
+    normal_width=2,
+    show_normal=True,
+)
+references.add(Vector(0.9, 0.3, 0.45), name="Reference vector", anchor=Point(3.4, -1.55, 0), color="E7A94C", stroke_width=3, show_anchor=True, anchor_size=7)
 
 doc = SceneDocument(scene)
 

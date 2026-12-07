@@ -88,18 +88,14 @@ def _label(name: str) -> str:
     --------
     >>> _label("show_edges")
     'Show edges'
+    >>> _label("u_resolution")
+    'U resolution'
 
     """
     if name == "show":
         return "Visible"
     if name == "color":
         return "Base color"
-    if len(name) == 1:
-        return name.upper()
-    for suffix in ("color", "width", "size"):
-        if name != suffix and name.endswith(suffix) and not name.endswith("_" + suffix):
-            name = name[: -len(suffix)] + "_" + suffix
-            break
     return name.replace("_", " ").capitalize()
 
 

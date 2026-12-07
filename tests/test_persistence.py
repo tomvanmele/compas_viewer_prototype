@@ -1,5 +1,6 @@
 """Round-trip scene documents through the file adapter."""
 
+import json
 from zipfile import ZipFile
 
 import pytest
@@ -14,6 +15,7 @@ from compas.scene import Scene
 from compas.scene import TextAnnotation
 from compas_viewer_prototype import SceneDocument
 from compas_viewer_prototype.persistence import SceneFileStore
+from compas_viewer_prototype.persistence import load_scene_json
 
 
 def test_round_trip_preserves_scene_identity_hierarchy_and_shared_binding(tmp_path):
@@ -57,6 +59,48 @@ def test_failed_save_leaves_existing_document_readable(tmp_path, monkeypatch):
         store.save(SceneDocument(scene), path)
     assert store.load(path).scene.name == "Wall"
     assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("suffix", [".compasscene", ".json"])
+def test_legacy_scene_settings_are_migrated_before_binding_the_saved_items(tmp_path, suffix):
+    scene = Scene("Survey")
+    mesh = Box(1).to_polygonal_surface().to_mesh()
+    first = scene.add(mesh, name="First")
+    second = scene.add(mesh, name="Second", parent=first, transformation=Translation.from_vector([2, 0, 0]))
+    point = scene.add(Point(1, 0, 0))
+    payload = json.loads(json_dumps(scene))
+    payload["data"]["version"] = 6
+    records = {entry["guid"]: entry["data"]["extensions"] for entry in payload["data"]["objects"]}
+    records[str(point.guid)]["compas.scene.PointObject"] = {"pointsize": 13}
+    state = records[str(second.guid)]["compas.scene.MeshObject"]
+    edge = next(mesh.edges())
+    state["show_edges"] = [edge]
+    del state["edge_keys"]
+    state["edgewidth"] = state.pop("edge_width") + 2
+    items = json_dumps(list(scene.item_store.values()))
+    store = SceneFileStore()
+    path = tmp_path / f"legacy{suffix}"
+    if suffix == ".compasscene":
+        with ZipFile(path, "w") as archive:
+            archive.writestr("scene.json", json.dumps(payload))
+            archive.writestr("items.json", items)
+        restored = store.load(path).scene
+    else:
+        path.write_text(json.dumps({"scene": payload, "items": json.loads(items)}))
+        restored = load_scene_json(path)
+
+    target = restored.object(second.guid)
+    assert target.parent is restored.object(first.guid)
+    assert target.item is target.parent.item
+    assert target.worldtransformation == second.worldtransformation
+    assert target.show_edges and target.edge_keys == [edge] and target.edge_width == 3
+    assert restored.object(point.guid).point_size == 13
+    updated = tmp_path / "current.compasscene"
+    store.save(SceneDocument(restored), updated)
+    with ZipFile(updated) as archive:
+        saved = json.loads(archive.read("scene.json"))
+    assert saved["data"]["version"] == Scene.SCHEMA_VERSION == 7
+    assert store.load(updated).scene.object(second.guid).edge_keys == [edge]
 
 
 @pytest.mark.parametrize("annotation", [False, True], ids=["point", "annotation"])

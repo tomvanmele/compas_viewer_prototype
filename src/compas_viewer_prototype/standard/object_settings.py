@@ -187,7 +187,7 @@ def _section(name: str, kind: FieldKind) -> str:
 
     Examples
     --------
-    >>> _section("facecolor", "color_dict")
+    >>> _section("face_color", "color_dict")
     'Color'
 
     """

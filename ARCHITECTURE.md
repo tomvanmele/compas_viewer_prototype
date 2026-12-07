@@ -10,6 +10,8 @@ The [Viewer architecture diagrams](VIEWER_DIAGRAMS.md) trace startup, document s
 4. The Core Scene is context-agnostic and authoritative for authored visualization settings. Each context supplies a scene renderer. A context that keeps a live view can also use a presenter to synchronize it with the scene.
 5. Add packages when they have work to do. Each package has a role in the running Viewer. Keep the first implementation of each boundary small, then extend it in place.
 
+The Viewer builds controls and labels from the editable attribute names declared by Core. The naming convention for each type group is documented in the [Core visualisation guide](../compas/docs/getting-started/basics.visualisation.md#naming-convention-for-display-settings).
+
 ## What lives where
 
 | Code | Responsibility |

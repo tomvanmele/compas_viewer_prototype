@@ -211,8 +211,8 @@ class SetObjectAttribute:
         Examples
         --------
         >>> from uuid import uuid4
-        >>> SetObjectAttribute("pointsize", {uuid4(): 10}).history_label
-        'Edit pointsize'
+        >>> SetObjectAttribute("point_size", {uuid4(): 10}).history_label
+        'Edit point size'
 
         """
         return f"Edit {self.attribute.replace('_', ' ')}"

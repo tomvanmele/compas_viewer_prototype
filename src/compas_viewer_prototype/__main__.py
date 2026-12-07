@@ -69,7 +69,7 @@ def _example_document() -> SceneDocument:
     blocks.add(mesh, name="Blue block", color=Color.from_hex("#3A709C"))
     second = blocks.add(mesh, name="Clay block", color=Color.from_hex("#BB7654"))
     second.transformation = Translation.from_vector([1.4, 0.4, 0.3])
-    scene.add(Point(-0.9, 0.5, 0.7), name="Survey point", color=Color.from_hex("#D94683"), pointsize=12.0)
+    scene.add(Point(-0.9, 0.5, 0.7), name="Survey point", color=Color.from_hex("#D94683"), point_size=12.0)
     scene.add(Line([-0.9, -0.55, 0.7], [0.8, -0.55, 0.7]), name="Survey line", color=Color.from_hex("#8F541B"), stroke_width=1.0)
     circle = Circle(0.55)
     circle.center = [0.1, 1.6, 0.55]
@@ -81,11 +81,11 @@ def _example_document() -> SceneDocument:
         name="Survey arc",
         color=Color.from_hex("#9C426C"),
         stroke_width=3.0,
-        show_points=True,
-        pointsize=9,
+        show_endpoints=True,
+        endpoint_size=9,
     )
     parabola = Parabola(0.5, frame=Frame([-1.45, 1.7, 0.25]))
-    scene.add(parabola, name="Survey parabola", color=Color.from_hex("#AF7631"), stroke_width=3, show_points=True, pointsize=8)
+    scene.add(parabola, name="Survey parabola", color=Color.from_hex("#AF7631"), stroke_width=3, show_endpoints=True, endpoint_size=8)
     hyperbola = Hyperbola(0.5, 0.33, frame=Frame([0.5, -1.65, 0.25]))
     scene.add(hyperbola, name="Survey hyperbola", color=Color.from_hex("#8357AC"), stroke_width=3)
     scene.add(
@@ -99,26 +99,36 @@ def _example_document() -> SceneDocument:
         name="Survey polygon",
         color=Color.from_hex("#97A7DC"),
         boundary_color=Color.from_hex("#475986"),
-        stroke_width=2.0,
+        boundary_width=2.0,
     )
     surface = PolygonalSurface(
         [[0.2, 2.35, 0], [0.9, 2.35, 0.3], [1.6, 2.35, 0], [0.2, 3.15, 0], [0.9, 3.15, 0.3], [1.6, 3.15, 0]],
         [[0, 1, 4, 3], [1, 2, 5, 4]],
     )
-    scene.add(surface, name="Survey polygonal surface", color=Color.from_hex("#719D71"), show_edges=True, edgewidth=2)
+    scene.add(surface, name="Survey polygonal surface", color=Color.from_hex("#719D71"), show_edges=True, edge_width=2)
     references = scene.add_group("Reference geometry")
     frame = Frame([-2.35, -1.7, 0.15], [2, 1, 0], [-1, 2, 0])
-    references.add(frame, name="Reference frame", size=0.65, linewidth=3, show_origin=True, pointsize=7)
+    references.add(frame, name="Reference frame", axis_length=0.65, axis_width=3, show_origin=True, origin_size=7)
     plane = Plane([2.5, -1.45, 0.15], [0.2, 0.35, 1])
-    references.add(plane, name="Reference plane", size=1, linecolor=Color.from_hex("#80ACC7"), surfacecolor=Color.from_hex("#506D86"), linewidth=2, show_normal=True)
+    references.add(
+        plane,
+        name="Reference plane",
+        base_size=1,
+        boundary_color=Color.from_hex("#80ACC7"),
+        normal_color=Color.from_hex("#80ACC7"),
+        color=Color.from_hex("#506D86"),
+        boundary_width=2,
+        normal_width=2,
+        show_normal=True,
+    )
     references.add(
         Vector(0.7, 0.3, 0.35),
         name="Reference vector",
         anchor=Point(-0.8, 2.5, 0.15),
-        linecolor=Color.from_hex("#E7A94C"),
-        linewidth=3,
+        color=Color.from_hex("#E7A94C"),
+        stroke_width=3,
         show_anchor=True,
-        pointsize=7,
+        anchor_size=7,
     )
     return SceneDocument(scene)
 

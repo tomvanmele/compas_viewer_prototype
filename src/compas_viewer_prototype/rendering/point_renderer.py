@@ -63,10 +63,10 @@ def draw_point(target: PointObject) -> ObjectDrawing:
     --------
     >>> from compas.geometry import Point
     >>> from compas.scene import Scene
-    >>> occurrence = Scene().add(Point(1.0, 0.0, 0.0), pointsize=8)
+    >>> occurrence = Scene().add(Point(1.0, 0.0, 0.0), point_size=8)
     >>> draw_point(occurrence).components[0].size
     8.0
 
     """
-    marker = point_component(target, (target.point,), target.pointsize)
+    marker = point_component(target, (target.point,), target.point_size)
     return ObjectDrawing(np.empty((0, 6), dtype=np.float32), (marker,))
