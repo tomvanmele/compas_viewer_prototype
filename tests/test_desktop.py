@@ -2182,8 +2182,9 @@ def test_native_analysis_menu_measures_scene_geometry(application, monkeypatch, 
         assert results[-1] == ("Measure Volume", "Volume requires geometry that encloses a solid.")
         viewer.select_object(box.guid)
 
+        assert distance_action.isCheckable() and not distance_action.isChecked()
         distance_action.trigger()
-        assert prompt.isVisible()
+        assert distance_action.isChecked() and prompt.isVisible()
         grid_pixel = pixel(0, 4, 0)
         hover(grid_pixel + QPoint(4, 0))
         assert overlay.isVisible() and overlay._snapped
@@ -2204,15 +2205,34 @@ def test_native_analysis_menu_measures_scene_geometry(application, monkeypatch, 
         assert overlay._start.toTuple() == pytest.approx((grid_pixel.x(), grid_pixel.y()), abs=1)
         assert overlay._end.toTuple() == pytest.approx((point_pixel.x(), point_pixel.y()), abs=1)
         QTest.keyClick(viewport, Qt.Key.Key_Escape)
-        assert prompt.isHidden() and overlay.isHidden()
+        assert not distance_action.isChecked() and prompt.isHidden() and overlay.isHidden()
 
         distance_action.trigger()
         click(0.4, 4.4, 0)
         assert "No snap point nearby" in prompt.text()
         click(0, 4, 0)
         click(3, 4, 0)
-        assert results[-1] == ("Measure Distance", "Distance  3 scene units")
-        assert prompt.isHidden() and overlay.isHidden()
+        assert results[-1] == ("Measure Volume", "Volume requires geometry that encloses a solid.")
+        assert distance_action.isChecked() and prompt.isVisible() and overlay.isVisible()
+        assert overlay._label == "3 scene units"
+        assert not viewport.hasMouseTracking()
+        QApplication.sendEvent(viewport, QEvent(QEvent.Type.Leave))
+        assert overlay.isVisible()
+        viewer.set_view(View.PERSPECTIVE)
+        for endpoint, world in ((overlay._start, (0, 4, 0)), (overlay._end, (3, 4, 0))):
+            projected = pixel(*world)
+            assert endpoint.toTuple() == pytest.approx((projected.x(), projected.y()), abs=1)
+        viewer.set_render_mode(RenderMode.WIREFRAME)
+        viewer.set_render_mode(RenderMode.LIT)
+        viewer.set_view(View.TOP)
+        assert distance_action.isChecked() and overlay.isVisible()
+        assert overlay._label == "3 scene units"
+        click(3, 4, 0)
+        assert viewer.selected_object_guids == (point.guid,)
+        tree = window.findChild(QTreeWidget)
+        tree.setFocus()
+        QTest.keyClick(tree, Qt.Key.Key_Escape)
+        assert not distance_action.isChecked() and prompt.isHidden() and overlay.isHidden()
 
         viewer.toggle_grid()
         distance_action.trigger()
@@ -2221,9 +2241,18 @@ def test_native_analysis_menu_measures_scene_geometry(application, monkeypatch, 
         click(1, 1.5, 2)
         assert prompt.text().startswith("Picked (1, 1.5, 2)")
         click(3, 4, 0)
-        assert results[-1] == ("Measure Distance", "Distance  3.7749172 scene units")
-        assert viewer.selected_object_guids == (box.guid,)
+        assert overlay.isVisible() and overlay._label == "3.7749172 scene units"
+        assert viewer.selected_object_guids == (point.guid,)
         assert not viewer.has_unsaved_changes
+        distance_action.trigger()
+        assert not distance_action.isChecked() and prompt.isHidden() and overlay.isHidden()
+
+        distance_action.trigger()
+        click(1, 1.5, 2)
+        click(3, 4, 0)
+        assert overlay.isVisible()
+        viewer.new_document()
+        assert not distance_action.isChecked() and prompt.isHidden() and overlay.isHidden()
     finally:
         window.close()
 
@@ -2265,7 +2294,7 @@ def test_distance_hover_replaces_a_pending_projection_after_camera_change(monkey
         assert not viewport._distance_overlay.isHidden()
     finally:
         release.set()
-        viewport._cancel_distance_measurement()
+        viewport.cancel_distance_measurement()
         viewer.window.close()
 
 

@@ -35,7 +35,7 @@ def register_analysis_actions(registry: ExtensionRegistry) -> tuple[str, ...]:
 
     """
     actions = (
-        Action("viewer.measure_distance", "Measure Distance", lambda viewer: viewer.measure_distance()),
+        Action("viewer.measure_distance", "Measure Distance", lambda viewer: viewer.measure_distance(), checked=lambda viewer: viewer.is_measuring_distance),
         Action("viewer.measure_area", "Measure Area…", partial(_measure_selected, "Area"), enabled=_single_selection),
         Action("viewer.measure_volume", "Measure Volume…", partial(_measure_selected, "Volume"), enabled=_single_selection),
     )

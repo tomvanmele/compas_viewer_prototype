@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 class DistanceOverlay(QWidget):
-    """Show a snap ring and a temporary line in logical viewport pixels.
+    """Show snap feedback and a labeled measurement in logical viewport pixels.
 
     Parameters
     ----------
@@ -51,45 +51,59 @@ class DistanceOverlay(QWidget):
         self._start: QPointF | None = None
         self._end = QPointF()
         self._snapped = False
+        self._label = ""
+        self._label_box = QRectF()
         self._bounds = QRectF()
         self._accent = QColor()
         self._outline = QColor()
+        self._text = QColor()
         self.hide()
 
-    def show_preview(self, start: QPointF | None, end: QPointF, snapped: bool, theme: "Theme") -> None:
-        """Update the first endpoint, tentative endpoint, and snap highlight.
+    def show_measurement(self, start: QPointF | None, end: QPointF, snapped: bool, theme: "Theme", *, label: str = "") -> None:
+        """Draw the snap preview or the completed measurement with its label.
 
         Parameters
         ----------
         start
             The projected first point when it is within the camera depth range.
         end
-            The projected snap candidate or the raw cursor position.
+            The projected second point, snap candidate, or raw cursor position.
         snapped
-            Whether the tentative endpoint is a snap candidate.
+            Whether the endpoint is snapped to a world point.
         theme
             The theme supplying the overlay colors.
+        label
+            The optional distance and units for a completed measurement.
 
         Examples
         --------
-        >>> overlay.show_preview(QPointF(50, 40), QPointF(100, 120), True, LIGHT_THEME)  # doctest: +SKIP
+        >>> overlay.show_measurement(QPointF(50, 40), QPointF(100, 120), True, LIGHT_THEME, label="3 scene units")  # doctest: +SKIP
 
         """
         if start is None and not snapped:
             self.hide()
             return
-        accent, outline = QColor(theme.accent), QColor(theme.window)
-        if not self.isHidden() and (self._start, self._end, self._snapped, self._accent, self._outline) == (start, end, snapped, accent, outline):
+        accent, outline, text = QColor(theme.accent), QColor(theme.window), QColor(theme.text)
+        previous = self._start, self._end, self._snapped, self._label, self._accent, self._outline, self._text
+        if not self.isHidden() and previous == (start, end, snapped, label, accent, outline, text):
             return
         previous_bounds = self._bounds
-        self._start, self._end, self._snapped = start, end, snapped
-        self._accent, self._outline = accent, outline
+        self._start, self._end, self._snapped, self._label = start, end, snapped, label
+        self._accent, self._outline, self._text = accent, outline, text
         self._bounds = QRectF(start if start is not None else end, end).normalized().adjusted(-9, -9, 9, 9)
+        if label and start is not None:
+            midpoint = (start + end) / 2.0
+            metrics = self.fontMetrics()
+            width, height = metrics.horizontalAdvance(label) + 16, metrics.height() + 8
+            self._label_box = QRectF(midpoint.x() - width / 2, midpoint.y() - height - 7, width, height)
+            self._bounds = self._bounds.united(self._label_box.adjusted(-2, -2, 2, 2))
+        else:
+            self._label_box = QRectF()
         self.show()
         self.update(previous_bounds.united(self._bounds).intersected(QRectF(self.rect())).toAlignedRect())
 
     def paintEvent(self, event: "QPaintEvent") -> None:
-        """Paint the line and snap markers with a contrasting outline.
+        """Paint the outlined snap feedback and the distance label when present.
 
         Parameters
         ----------
@@ -112,5 +126,11 @@ class DistanceOverlay(QWidget):
                 if self._snapped:
                     painter.drawEllipse(self._end, 6.0, 6.0)
                     painter.drawPoint(self._end)
+            if not self._label_box.isEmpty():
+                painter.setPen(QPen(self._accent, 1.0))
+                painter.setBrush(self._outline)
+                painter.drawRoundedRect(self._label_box, 4.0, 4.0)
+                painter.setPen(self._text)
+                painter.drawText(self._label_box, Qt.AlignmentFlag.AlignCenter, self._label)
         finally:
             painter.end()

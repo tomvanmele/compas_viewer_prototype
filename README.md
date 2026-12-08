@@ -93,7 +93,7 @@ Click a color square to open the color picker. A split square indicates mixed co
 | Select | Select by an object name substring, a base color from the scene, or an exact scene-object type. Invert Selection selects the remaining scene objects. |
 | Analysis | Measure Distance, Measure Area, and Measure Volume. |
 
-Choose **Analysis → Measure Distance** and hover near a target to see its snap marker. Click to set the first point, then follow the temporary line as you move the cursor to the second. Targets include visible XY grid intersections, displayed point markers, and original vertices of lines, polylines, polygons, boxes, meshes, polygonal surfaces, VolMeshes, and BReps. Press Escape to cancel.
+Choose **Analysis → Measure Distance** and hover near a target to see its snap marker. Click to set the first point, then follow the temporary line as you move the cursor to the second. Targets include visible XY grid intersections, displayed point markers, and original vertices of lines, polylines, polygons, boxes, meshes, polygonal surfaces, VolMeshes, and BReps. The line and distance stay anchored to the two points. Press Escape or turn off **Measure Distance** to clear them.
 
 Select one object for **Measure Area** or **Measure Volume**. Results use the object's full scene placement and are reported in scene units, squared or cubed as appropriate. VolMesh area follows the exterior boundary. Volume requires an enclosed solid. Area sampled from curved geometry is labeled as estimated. Measurements are temporary and leave the document unchanged.
 

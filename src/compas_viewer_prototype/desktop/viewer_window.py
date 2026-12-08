@@ -10,6 +10,7 @@ from PySide6.QtCore import Slot
 from PySide6.QtGui import QAction
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QShortcut
 from PySide6.QtWidgets import QApplication
 from PySide6.QtWidgets import QDockWidget
 from PySide6.QtWidgets import QMainWindow
@@ -70,7 +71,7 @@ class ViewerWindow(QMainWindow):
     render_mode_changed = Signal()
 
     def __init__(self, viewport: "Viewport", title: str, config: "WindowConfig", appearance: Appearance) -> None:
-        """Set up the main window around an existing viewport.
+        """Host the viewport and allow Escape to clear measurements across the window.
 
         Parameters
         ----------
@@ -95,6 +96,10 @@ class ViewerWindow(QMainWindow):
         self._toolbar: QToolBar | None = None
         self._action_icons: list[tuple[QAction, Traversable]] = []
         self.setCentralWidget(viewport)
+        clear_distance = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
+        clear_distance.setEnabled(False)
+        clear_distance.activated.connect(viewport.cancel_distance_measurement)
+        viewport.distance_measurement_changed.connect(lambda: clear_distance.setEnabled(viewport.is_measuring_distance))
         self.setWindowTitle(title)
         self.resize(config.width, config.height)
         style_hints = QApplication.styleHints()
@@ -256,6 +261,7 @@ class ViewerWindow(QMainWindow):
         self.selection_changed.connect(update_actions)
         self.isolation_changed.connect(update_actions)
         self.render_mode_changed.connect(update_actions)
+        self._viewport.distance_measurement_changed.connect(update_actions)
         update_actions()
 
         self._apply_theme(QApplication.styleHints().colorScheme())

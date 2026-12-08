@@ -575,13 +575,30 @@ class Viewer:
         """
         self._actions[action_id].run(self)
 
-    def measure_distance(self) -> None:
-        """Start a transient distance measurement in the viewport.
+    @property
+    def is_measuring_distance(self) -> bool:
+        """Whether Measure Distance is on or displaying its result.
+
+        Returns
+        -------
+        bool
+            True until the active distance measurement is cleared.
 
         Examples
         --------
-        Open the Viewer and click two grid points or geometry vertices.
+        >>> viewer.is_measuring_distance  # doctest: +SKIP
 
+        """
+        return self._viewport.is_measuring_distance
+
+    def measure_distance(self) -> None:
+        """Toggle the viewport's transient distance measurement.
+
+        Examples
+        --------
+        Start measuring, click two grid points or geometry vertices, then clear the result.
+
+        >>> viewer.measure_distance()  # doctest: +SKIP
         >>> viewer.measure_distance()  # doctest: +SKIP
 
         """
@@ -805,7 +822,7 @@ class Viewer:
             self._app.exec()
 
     def _replace_document(self, document: SceneDocument, path: Path | None) -> None:
-        """Build the replacement drawing before installing the new document.
+        """Install a prepared document and clear the previous measurement and selection.
 
         Parameters
         ----------
@@ -825,6 +842,7 @@ class Viewer:
         self._unsubscribe_editor = self.editor.subscribe(self._document_changed)
         self._document_path = path
         self._presenter = presenter
+        self._viewport.cancel_distance_measurement()
         self._viewport.set_drawing(presenter.drawing)
         self.select_object(None)
         self.fit_scene()
