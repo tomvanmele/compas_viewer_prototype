@@ -8,6 +8,7 @@ import numpy as np
 
 from compas.geometry import Brep
 from compas.scene import ArcObject
+from compas.scene import BoxObject
 from compas.scene import BrepObject
 from compas.scene import CircleObject
 from compas.scene import CurveObject
@@ -35,6 +36,7 @@ from compas.scene import SurfaceObject
 from compas.scene import VectorObject
 from compas.scene import VolMeshObject
 
+from .box_renderer import draw_box
 from .brep_renderer import draw_brep
 from .conic_renderer import draw_closed_conic
 from .graph_renderer import draw_graph
@@ -117,6 +119,7 @@ class SceneRenderer:
         self.register(PolygonalSurfaceObject, MeshRenderer.draw)
         self.register(PolyhedronObject, MeshRenderer.draw)
         self.register(BrepObject, draw_brep)
+        self.register(BoxObject, draw_box)
         self.register(ShapeObject, draw_shape)
         self.register(SurfaceObject, draw_surface)
         self.register(PointObject, draw_point)

@@ -80,6 +80,7 @@ from compas.geometry import Quaternion
 from compas.geometry import Translation
 from compas.geometry import Vector
 from compas.scene import ArcObject
+from compas.scene import BoxObject
 from compas.scene import BrepObject
 from compas.scene import CircleObject
 from compas.scene import CurveObject
@@ -1135,6 +1136,69 @@ def test_native_shape_seam_settings_picking_and_reopen(application, tmp_path):
         assert restored.u_resolution == 12 and restored.edge_color == Color.green() and not restored.show_fill
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=center)
         assert viewer.selected_object_guid == target.guid
+    finally:
+        window.close()
+
+
+def test_native_box_vertex_visibility_occlusion_and_archive(application, tmp_path):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    box = Box(2, 2, 2)
+    scene = Scene()
+    old = scene.add_object(ShapeObject(item=box, show_edges=False, color=Color.red()))
+    legacy = tmp_path / "legacy-box.compasscene"
+    SceneFileStore().save(SceneDocument(scene), legacy)
+    viewer = Viewer(SceneDocument(Scene()), config=ViewerConfig(viewport=ViewportConfig(show_grid=False)))
+    viewer.open_document(legacy)
+    window = viewer.window
+    viewport = viewer._viewport
+    target = viewer.scene.object(old.guid)
+
+    def project(point):
+        matrix = viewport._camera.matrix(viewport.width(), viewport.height())
+        clip = matrix @ np.array([*point, 1])
+        return clip[:3] / clip[3]
+
+    def pixel(projected, width, height):
+        x, y, _ = projected
+        return QPoint(round((x + 1) * width / 2), round((1 - y) * height / 2))
+
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        assert isinstance(target, BoxObject) and target.box.guid == box.guid
+        assert target.show_fill and not target.show_edges and not target.show_vertices
+        viewer.select_object(target.guid)
+        toggle = window.findChild(QCheckBox, "object.show_vertices")
+        assert toggle is not None and not toggle.isChecked()
+        assert window.findChild(QLineEdit, "object.u_resolution") is None
+        toggle.click()
+        assert target.show_vertices and viewer.editor.undo() and not target.show_vertices
+        assert viewer.editor.redo() and target.show_vertices
+        target.update_editable_attribute("vertex_color", Color.green())
+        viewer.refresh_scene()
+        viewer.select_object(None)
+
+        projected = sorted(map(project, box.points), key=lambda point: point[2])
+        near, far = projected[0], projected[-1]
+        image = viewport.grabFramebuffer()
+        assert image.pixelColor(pixel(near, image.width(), image.height())).green() == 255
+        assert image.pixelColor(pixel(far, image.width(), image.height())).green() < 255
+
+        viewer.select_object(target.guid)
+        window.findChild(QCheckBox, "object.show_fill").click()
+        viewer.select_object(None)
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pixel(near, viewport.width(), viewport.height()))
+        assert viewer.selected_object_guid == target.guid
+        path = tmp_path / "box-vertices.compasscene"
+        viewer.save_document(path)
+        viewer.open_document(path)
+        restored = viewer.scene.object(target.guid)
+        assert isinstance(restored, BoxObject) and restored.box.guid == box.guid
+        assert restored.show_vertices and restored.vertex_color == Color.green() and not restored.show_fill
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pixel(project(box.points[0]), viewport.width(), viewport.height()))
+        assert viewer.selected_object_guid == restored.guid
     finally:
         window.close()
 

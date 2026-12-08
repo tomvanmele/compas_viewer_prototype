@@ -1,6 +1,5 @@
 """Render analytic solids with smooth lighting and their defining linework."""
 
-from itertools import pairwise
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -12,13 +11,13 @@ from compas.geometry import Capsule
 from compas.geometry import Cone
 from compas.geometry import Cylinder
 from compas.geometry import Frame
-from compas.geometry import Polygon
 from compas.geometry import Sphere
 from compas.geometry import SphericalSurface
 from compas.geometry import ToroidalSurface
 from compas.geometry import Torus
 from compas.geometry import transform_points_numpy
 
+from .box_renderer import draw_box
 from .sampled_drawing import sampled_strokes
 from .sampled_drawing import transform_normals
 from .scene_drawing import ObjectDrawing
@@ -30,7 +29,7 @@ if TYPE_CHECKING:
 
 
 def draw_shape(target: "ShapeObject") -> ObjectDrawing:
-    """Draw the solid and its geometric edges, with snap vertices for boxes.
+    """Draw an analytic solid and its geometric edges.
 
     Parameters
     ----------
@@ -54,6 +53,8 @@ def draw_shape(target: "ShapeObject") -> ObjectDrawing:
 
     """
     shape = target.shape
+    if isinstance(shape, Box):
+        return draw_box(target)
     nu, nv = target.u_resolution, target.v_resolution
     transformation = target.worldtransformation
     faces = np.empty((0, 6), dtype=np.float32)
@@ -76,11 +77,7 @@ def draw_shape(target: "ShapeObject") -> ObjectDrawing:
         edges = sampled_strokes(target, _shape_paths(shape, nu, nv), target.edge_color, target.edge_width)
     components = (edges,) if target.show_edges and edges is not None else ()
     outline = (lambda: edges) if edges is not None and target.show_fill and not target.show_edges else None
-    snap_points = ()
-    if isinstance(shape, Box) and (len(faces) or components):
-        corners = transform_points_numpy([tuple(point) for point in shape.points], transformation)
-        snap_points = (corners.astype(np.float32),)
-    return ObjectDrawing(faces, components, outline, normals, snap_points)
+    return ObjectDrawing(faces, components, outline, normals)
 
 
 def _shape_tessellation(shape: "Shape", nu: int, nv: int) -> "Tessellation | None":
@@ -102,16 +99,10 @@ def _shape_tessellation(shape: "Shape", nu: int, nv: int) -> "Tessellation | Non
 
     Examples
     --------
-    >>> _shape_tessellation(Box(2, 1, 0), 16, 16).number_of_triangles
-    2
+    >>> _shape_tessellation(Cylinder(1, 2), 16, 16).number_of_triangles
+    64
 
     """
-    if isinstance(shape, Box) and 0 in shape.dimensions:
-        if shape.dimensions.count(0) != 1:
-            return None
-        face = (shape.left, shape.front, shape.bottom)[shape.dimensions.index(0)]
-        corners = shape.points
-        return Polygon([corners[index] for index in face]).triangulated()
     if isinstance(shape, Capsule):
         if shape.radius == 0:
             return None
@@ -201,11 +192,6 @@ def _shape_paths(shape: "Shape", nu: int, nv: int) -> list[NDArray[np.float64]]:
     [17, 2]
 
     """
-    if isinstance(shape, Box):
-        points = [tuple(point) for point in shape.points]
-        faces = (shape.bottom, shape.front, shape.right, shape.back, shape.left, shape.top)
-        edges = dict.fromkeys(tuple(sorted((points[a], points[b]))) for face in faces for a, b in pairwise([*face, face[0]]) if points[a] != points[b])
-        return [np.asarray(edge, dtype=np.float64) for edge in edges]
     if isinstance(shape, (Cone, Cylinder)):
         bottom = np.asarray(shape.circle.to_polyline(n=nu).points, dtype=np.float64)
         if isinstance(shape, Cone):

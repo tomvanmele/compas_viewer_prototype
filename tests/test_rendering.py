@@ -44,6 +44,7 @@ from compas.geometry import ToroidalSurface
 from compas.geometry import Torus
 from compas.geometry import Translation
 from compas.geometry import Vector
+from compas.scene import BoxObject
 from compas.scene import CurveObject
 from compas.scene import MeshObject
 from compas.scene import Scene
@@ -506,11 +507,12 @@ def test_shapes_draw_analytic_fills_edges_and_seams(shape, triangles, segments):
     target = scene.add(shape, u_resolution=8, v_resolution=6, edge_color=Color.green(), edge_width=3)
     renderer = SceneRenderer()
     drawing = renderer.draw(scene)
-    assert isinstance(target, ShapeObject) and target.shape is shape
     assert drawing.vertices.shape == (3 * triangles, 6)
     if isinstance(shape, Box):
+        assert isinstance(target, BoxObject) and target.box is shape and not target.show_vertices
         assert drawing.normals is None
     else:
+        assert isinstance(target, ShapeObject) and target.shape is shape
         np.testing.assert_allclose(np.linalg.norm(drawing.normals, axis=1), 1, atol=1e-6)
     (edges,) = drawing.components
     assert edges.guid == target.guid and edges.size == 3
@@ -557,6 +559,30 @@ def test_degenerate_shapes_draw_their_remaining_extent(shape, triangles, segment
     drawing = SceneRenderer().draw(scene)
     assert len(drawing.vertices) == 3 * triangles
     assert sum(len(batch.rows) for batch in drawing.components) == 2 * segments
+
+
+@pytest.mark.parametrize(("dimensions", "vertices"), [((2, 2, 2), 8), ((2, 1, 0), 4), ((2, 0, 0), 2), ((0, 0, 0), 1)])
+def test_box_corners_draw_independently_with_unique_source_keys(dimensions, vertices):
+    scene = Scene()
+    box = Box(*dimensions)
+    group = scene.add_group("Assembly", transformation=Translation.from_vector([3, 4, 5]))
+    target = scene.add(box, parent=group, show_vertices=True, show_edges=False, vertex_color=Color.green(), vertex_size=9)
+    renderer = SceneRenderer()
+    drawing = renderer.draw(scene)
+    (corners,) = drawing.components
+    assert corners.primitive is Primitive.POINTS and corners.guid == target.guid and corners.size == 9
+    assert corners.vertex_keys == tuple(range(vertices)) and len(corners.rows) == vertices
+    expected = list(dict.fromkeys(tuple(point + [3, 4, 5]) for point in box.points))
+    np.testing.assert_array_equal(corners.rows[:, :3], expected)
+    np.testing.assert_array_equal(corners.rows[:, 3:], [Color.green().rgb] * vertices)
+    for face in drawing.face_vertex_keys.get(target.guid, ()):
+        assert len(face) == 4 and set(face) <= set(corners.vertex_keys)
+    wireframe = renderer.draw(scene, wireframe=True)
+    assert wireframe.components[-1].primitive is Primitive.POINTS
+    target.show_fill = False
+    assert renderer.draw(scene).object_guids == {target.guid}
+    target.show_vertices = False
+    assert not renderer.draw(scene).object_guids
 
 
 def test_parametric_surface_fill_boundary_and_grid_are_independent_and_pickable():

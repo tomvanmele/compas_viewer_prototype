@@ -6,7 +6,7 @@ See the [Viewer architecture diagrams](VIEWER_DIAGRAMS.md) for how one Viewer st
 
 ## Run it
 
-Use Python 3.12 or newer in an environment with a working desktop OpenGL driver.
+Use Python 3.12 or newer in an environment with a working desktop OpenGL driver. Install Core from the matching `initiative/scene-viewer-prototype` checkout. Substitute its path for `../compas` if you keep it in a separate directory.
 
 ```sh
 python -m pip install -e ../compas -e '.[dev]'
@@ -69,7 +69,7 @@ Open **Parametric curves** to try a Bézier and a LineCurve. **Resolution** sets
 
 Open **Parametric surfaces** to try a planar patch and a smoothly lit cylindrical surface. **Show fill**, **Show boundary**, and **Show isocurves** control their drawing independently. **Show boundary** includes geometric edges and periodic seams, using the **Boundary color** and **Boundary width** for both. **U resolution** and **V resolution** set the sampling along the native parameter directions. Surfaces with a periodic axis use at least three intervals around each loop and at least two along a nonperiodic axis to span possible poles. Wireframe outlines filled surfaces with their boundaries and seams and also shows any enabled interior isocurves. Conical, spherical, toroidal, and NURBS surfaces use the same settings. NURBS evaluation uses the active Core backend. Saved scenes retain the analytic surfaces. To display polygon faces and edges, add the result of `surface.to_polygonal_surface()` to the scene.
 
-Run `examples/shapes.py` to try a box, cylinder, cone, sphere, capsule, and torus. The curved portions use smooth lighting and the planar faces and caps stay flat. **Show edges** shows box creases, cap rims, and one seam per periodic direction, with the same strokes used for Wireframe. Saved scenes retain the analytic solids. Add `shape.to_polygonal_surface()` to the scene to work with its sampled faces and edges.
+Run `examples/shapes.py` to try a box, cylinder, cone, sphere, capsule, and torus. The curved portions use smooth lighting and the planar faces and caps stay flat. **Show edges** shows box creases, cap rims, and one seam per periodic direction, with the same strokes used for Wireframe. Boxes have an independent **Show vertices** toggle, with **Vertex size** and **Vertex color** for the corner markers. Saved scenes retain the analytic solids. Add `shape.to_polygonal_surface()` to the scene to work with its sampled faces and edges.
 
 With COMPAS OCC installed, run `examples/breps.py` to try a capped cylinder and a trimmed face with a hole. **Show edges** draws outer and inner trims, shared edges, and seams. **Show vertices** marks the topological vertices. Both overlays are off by default, and picking either selects the BRep. Wireframe outlines a visible fill with the topological edges. Save uses the model units declared by the BRep. The example configures the OCC reader for **Open Document**. From a terminal, use `python -m compas_viewer_prototype --brep-backend occ scene.compasscene` to reopen the same archive.
 
