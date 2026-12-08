@@ -26,7 +26,7 @@ type Face = tuple[list[int], Color]
 
 
 def draw_volmesh(target: VolMeshObject) -> ObjectDrawing:
-    """Draw unique selected components and expose their topology for snapping.
+    """Draw unique selected components and retain topology for vertex overlays.
 
     Parameters
     ----------
@@ -63,8 +63,11 @@ def draw_volmesh(target: VolMeshObject) -> ObjectDrawing:
     positions = target.vertex_xyz if faces or edges or vertices else {}
     vertex_colors = cast(ColorDict, target.vertex_color)
     rows = []
+    face_vertex_keys = []
     for keys, color in faces:
         triangles = [(0, 1, 2)] if len(keys) == 3 else triangulate_polygon([volmesh.vertex_coordinates(key) for key in keys])
+        if vertices:
+            face_vertex_keys.extend((tuple(keys),) * len(triangles))
         for triangle in triangles:
             for index in triangle:
                 key = keys[index]
@@ -74,11 +77,11 @@ def draw_volmesh(target: VolMeshObject) -> ObjectDrawing:
     components = [batch] if batch is not None else []
     if vertices:
         markers = [(*positions[key], *vertex_colors[key].rgb) for key in vertices]
-        components.append(ComponentDrawing(target.guid, Primitive.POINTS, np.asarray(markers, dtype=np.float32), target.vertex_size))
+        components.append(ComponentDrawing(target.guid, Primitive.POINTS, np.asarray(markers, dtype=np.float32), target.vertex_size, vertex_keys=vertices))
     outline = partial(_face_outline, target, faces, edges, positions) if faces else None
     triangles = np.asarray(rows, dtype=np.float32).reshape(-1, 6)
     snap_points = (triangles[:, :3],) if batch is None else (triangles[:, :3], batch.rows[:, :3])
-    return ObjectDrawing(triangles, tuple(components), outline, snap_points=snap_points)
+    return ObjectDrawing(triangles, tuple(components), outline, snap_points=snap_points, face_vertex_keys=tuple(face_vertex_keys))
 
 
 def _selected_faces(target: VolMeshObject) -> list[Face]:
@@ -117,7 +120,7 @@ def _selected_faces(target: VolMeshObject) -> list[Face]:
 
 
 def _edge_batch(target: VolMeshObject, edges: Iterable[Edge], positions: dict[int, list["RealInput"]]) -> ComponentDrawing | None:
-    """Pack unique edges with the occurrence's authored stroke appearance.
+    """Pack unique edges and retain the endpoint keys when markers are enabled.
 
     Parameters
     ----------
@@ -141,14 +144,18 @@ def _edge_batch(target: VolMeshObject, edges: Iterable[Edge], positions: dict[in
     """
     colors = cast(ColorDict, target.edge_color)
     rows = []
+    vertex_keys = []
+    track_markers = target.show_vertices and target.vertex_size > 0
     for edge in edges:
         reverse = edge[::-1]
         color = colors[reverse] if edge not in colors and reverse in colors else colors[edge]
         rows.extend((*positions[key], *color.rgb) for key in edge)
+        if track_markers:
+            vertex_keys.extend(edge)
     if not rows:
         return None
     width = target.edge_width if target.edge_width > 0 else 1.0
-    return ComponentDrawing(target.guid, Primitive.LINES, np.asarray(rows, dtype=np.float32), width)
+    return ComponentDrawing(target.guid, Primitive.LINES, np.asarray(rows, dtype=np.float32), width, vertex_keys=tuple(vertex_keys) if track_markers else None)
 
 
 def _face_outline(target: VolMeshObject, faces: list[Face], drawn: dict[Edge, Edge], positions: dict[int, list["RealInput"]]) -> ComponentDrawing | None:

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 
 class DefaultViewerUI:
-    """Contribute the standard menus, navigation toolbar, and Scene tree.
+    """Contribute the standard menus, navigation toolbar, and Scene and Data tabs.
 
     Examples
     --------
@@ -85,7 +85,7 @@ class DefaultViewerUI:
                 enabled=lambda viewer: viewer.is_isolated,
             )
         )
-        registry.add_panel(scene_panel())
+        registry.add_panel(scene_panel(include_data=True))
         registry.set_layout(
             WindowLayout(
                 menus=(

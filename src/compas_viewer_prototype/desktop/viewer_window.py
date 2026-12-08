@@ -14,7 +14,9 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtWidgets import QDockWidget
 from PySide6.QtWidgets import QMainWindow
 from PySide6.QtWidgets import QMenu
+from PySide6.QtWidgets import QTabWidget
 from PySide6.QtWidgets import QToolBar
+from PySide6.QtWidgets import QWidget
 
 from ..extensions import ExtensionRegistry
 from ..extensions import Menu
@@ -168,7 +170,7 @@ class ViewerWindow(QMainWindow):
             dock.setVisible(dock.isHidden())
 
     def build_layout(self, viewer: "Viewer", registry: ExtensionRegistry, layout: WindowLayout) -> None:
-        """Mount registered contributions after the Viewer facade is ready.
+        """Mount registered contributions and let the stock tabs title their dock.
 
         Parameters
         ----------
@@ -217,10 +219,15 @@ class ViewerWindow(QMainWindow):
                 panel = registry.panels[panel_id]
                 dock = QDockWidget(panel.title, self)
                 dock.setObjectName(panel_id)
+                widget = panel.create(viewer)
                 if panel_id == "viewer.scene":
                     controls = QDockWidget.DockWidgetFeature.DockWidgetClosable | QDockWidget.DockWidgetFeature.DockWidgetFloatable
                     dock.setFeatures(dock.features() & ~controls)
-                dock.setWidget(panel.create(viewer))
+                    if isinstance(widget, QTabWidget):
+                        title = QWidget(dock)
+                        title.setFixedHeight(0)
+                        dock.setTitleBarWidget(title)
+                dock.setWidget(widget)
                 dock.setAllowedAreas(area)
                 self.addDockWidget(area, dock)
                 self._sidebars[side] = dock

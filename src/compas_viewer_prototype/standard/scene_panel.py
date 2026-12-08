@@ -19,32 +19,12 @@ from PySide6.QtWidgets import QFrame
 from PySide6.QtWidgets import QScrollArea
 from PySide6.QtWidgets import QSizePolicy
 from PySide6.QtWidgets import QSplitter
+from PySide6.QtWidgets import QTabWidget
 from PySide6.QtWidgets import QTreeWidget
 from PySide6.QtWidgets import QTreeWidgetItem
 from PySide6.QtWidgets import QVBoxLayout
 from PySide6.QtWidgets import QWidget
 
-from compas.datastructures import Graph
-from compas.datastructures import Mesh
-from compas.datastructures import VolMesh
-from compas.geometry import Arc
-from compas.geometry import Brep
-from compas.geometry import Circle
-from compas.geometry import Curve
-from compas.geometry import Ellipse
-from compas.geometry import Frame
-from compas.geometry import Hyperbola
-from compas.geometry import Line
-from compas.geometry import LineCurve
-from compas.geometry import Parabola
-from compas.geometry import Plane
-from compas.geometry import Point
-from compas.geometry import Polygon
-from compas.geometry import PolygonalSurface
-from compas.geometry import Polyline
-from compas.geometry import Shape
-from compas.geometry import Surface
-from compas.geometry import Vector
 from compas.scene import Group
 
 from ..assets import icon_resource
@@ -52,6 +32,8 @@ from ..desktop.icons import svg_icon
 from ..editor import MoveObjects
 from ..editor import RenameObject
 from ..extensions import Panel
+from .data_panel import DataTable
+from .item_icons import item_icon_name
 from .object_settings import ObjectSettings
 
 if TYPE_CHECKING:
@@ -66,29 +48,6 @@ if TYPE_CHECKING:
 
 
 _ICON_SIZE = 16
-_GEOMETRY_ICONS = {
-    Mesh: "type",
-    Graph: "geometry_graph",
-    VolMesh: "geometry_volmesh",
-    Point: "geometry_point",
-    Line: "geometry_line",
-    LineCurve: "geometry_line",
-    Arc: "geometry_arc",
-    Circle: "geometry_circle",
-    Ellipse: "geometry_ellipse",
-    Hyperbola: "geometry_hyperbola",
-    Parabola: "geometry_parabola",
-    Frame: "geometry_frame",
-    Plane: "geometry_plane",
-    Vector: "geometry_vector",
-    Polygon: "geometry_polygon",
-    PolygonalSurface: "geometry_polygonal_surface",
-    Polyline: "geometry_polyline",
-    Curve: "geometry_curve",
-    Surface: "geometry_surface",
-    Shape: "geometry_shape",
-    Brep: "geometry_brep",
-}
 
 
 class _SceneTree(QTreeWidget):
@@ -279,7 +238,7 @@ class _SceneTree(QTreeWidget):
         painter.restore()
 
     def _scene_icon(self, occurrence: "SceneObject") -> QIcon:
-        """Choose a geometry icon from the item bound to the occurrence.
+        """Use the shared item icon for the bound geometry and current palette.
 
         Parameters
         ----------
@@ -298,8 +257,7 @@ class _SceneTree(QTreeWidget):
         """
         if isinstance(occurrence, Group):
             return QIcon()
-        geometry = occurrence.item
-        name = next((name for kind, name in _GEOMETRY_ICONS.items() if isinstance(geometry, kind)), "geometry_generic")
+        name = item_icon_name(occurrence.item)
         if name not in self._icons:
             palette = self.palette()
             self._icons[name] = svg_icon(icon_resource(name), palette.text().color().name(), size=_ICON_SIZE, selected_foreground=palette.highlightedText().color().name())
@@ -441,8 +399,42 @@ class _ScenePanel(QWidget):
             self._split_initialized = True
 
 
-def scene_panel() -> Panel:
-    """Return the stock Scene panel with its object settings section.
+def _scene_and_data_tabs(viewer: "Viewer") -> QTabWidget:
+    """Place the Scene editor and document inventory in one sidebar.
+
+    Parameters
+    ----------
+    viewer
+        The Viewer supplying the scene and document item store.
+
+    Returns
+    -------
+    QTabWidget
+        The Scene and Data pages, with Scene shown initially.
+
+    Examples
+    --------
+    >>> tabs = _scene_and_data_tabs(viewer)  # doctest: +SKIP
+    >>> tabs.tabText(1)  # doctest: +SKIP
+    'Data'
+
+    """
+    tabs = QTabWidget()
+    tabs.setObjectName("viewerSidebarTabs")
+    tabs.setDocumentMode(True)
+    tabs.tabBar().setDrawBase(False)
+    tabs.addTab(_ScenePanel(viewer), "Scene")
+    tabs.addTab(DataTable(viewer), "Data")
+    return tabs
+
+
+def scene_panel(*, include_data: bool = False) -> Panel:
+    """Return the stock Scene panel, optionally tabbed with document data.
+
+    Parameters
+    ----------
+    include_data
+        Include the Data tab beside the Scene tree and object settings.
 
     Returns
     -------
@@ -458,4 +450,4 @@ def scene_panel() -> Panel:
     'Scene'
 
     """
-    return Panel("viewer.scene", "Scene", _ScenePanel)
+    return Panel("viewer.scene", "Scene", _scene_and_data_tabs if include_data else _ScenePanel)

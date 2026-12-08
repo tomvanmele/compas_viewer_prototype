@@ -105,7 +105,7 @@ def dock_separator_style(theme: Theme) -> str:
 
 
 def sidebar_style(theme: Theme) -> str:
-    """Paint sidebar surfaces and controls with the resolved Viewer theme.
+    """Paint sidebar tabs, inventory, and editing controls in the Viewer theme.
 
     Parameters
     ----------
@@ -136,6 +136,35 @@ def sidebar_style(theme: Theme) -> str:
         }}
         QDockWidget > QWidget, QWidget#viewerObjectSettingsCanvas, QTreeView, QScrollArea, QGroupBox, QComboBox {{
             background-color: {theme.panel};
+        }}
+        QTabWidget#viewerSidebarTabs {{
+            background-color: {theme.window};
+        }}
+        QTabWidget#viewerSidebarTabs::pane {{
+            border: 0;
+            background-color: {theme.panel};
+        }}
+        QTabWidget#viewerSidebarTabs QTabBar::tab {{
+            background: {theme.window};
+            color: {theme.text};
+            border-bottom: 2px solid {theme.divider};
+            padding: 6px 15px;
+        }}
+        QTabWidget#viewerSidebarTabs QTabBar::tab:selected {{
+            background: {theme.panel};
+            border-bottom-color: {theme.accent};
+        }}
+        QTableWidget#viewerDataTable {{
+            background-color: {theme.panel};
+            border: 0;
+            selection-background-color: {theme.accent};
+            selection-color: {theme.accent_text};
+        }}
+        QTableWidget#viewerDataTable QHeaderView::section {{
+            background-color: {theme.window};
+            color: {theme.text};
+            border: 0;
+            padding: 4px;
         }}
         QLineEdit {{
             background-color: {theme.window};

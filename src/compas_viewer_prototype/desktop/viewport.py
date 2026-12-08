@@ -556,7 +556,7 @@ class Viewport(QOpenGLWidget):
         super().leaveEvent(event)
 
     def paintGL(self) -> None:
-        """Upload pending data and draw the current frame.
+        """Upload pending geometry and its marker topology, then draw the frame.
 
         Examples
         --------
@@ -574,7 +574,14 @@ class Viewport(QOpenGLWidget):
             self._upload_pending = True
         renderer = self._renderer
         if self._upload_pending:
-            renderer.upload(self._drawing.vertices, self._guides, self._drawing.components, ranges=self._drawing.ranges, normals=self._drawing.normals)
+            renderer.upload(
+                self._drawing.vertices,
+                self._guides,
+                self._drawing.components,
+                ranges=self._drawing.ranges,
+                normals=self._drawing.normals,
+                face_vertex_keys=self._drawing.face_vertex_keys,
+            )
             self._upload_pending = False
         ratio = self.devicePixelRatioF()
         width, height = size

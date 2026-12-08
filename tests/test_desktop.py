@@ -44,6 +44,8 @@ from PySide6.QtWidgets import QSpinBox
 from PySide6.QtWidgets import QSplitter
 from PySide6.QtWidgets import QStyle
 from PySide6.QtWidgets import QStyleOptionButton
+from PySide6.QtWidgets import QTableWidget
+from PySide6.QtWidgets import QTabWidget
 from PySide6.QtWidgets import QToolBar
 from PySide6.QtWidgets import QToolButton
 from PySide6.QtWidgets import QTreeWidget
@@ -1786,6 +1788,62 @@ def test_native_vertex_marker_covers_its_own_sloping_face(application, mode, mar
         viewer.window.close()
 
 
+@pytest.mark.parametrize(
+    ("mode", "explicit_edges"),
+    [(RenderMode.FLAT, False), (RenderMode.GHOSTED, False), (RenderMode.WIREFRAME, False), (RenderMode.WIREFRAME, True)],
+)
+def test_native_mesh_vertex_respects_foreground_primitives_in_same_mesh(application, mode, explicit_edges):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    vertex = [-0.5, -0.5, -0.25]
+    mesh = Mesh.from_vertices_and_faces(
+        [vertex, [0.5, -0.5, 0.25], [0.5, 0.5, 0.25], [-0.5, 0.5, -0.25], [-0.8, -0.5, 0.5], [0.8, -0.5, 0.5], [0.8, -0.8, 0.5], [-0.8, -0.8, 0.5]],
+        [[0, 1, 2, 3], [4, 5, 6, 7]],
+    )
+    scene = Scene()
+    target = scene.add(
+        mesh,
+        show_faces=not explicit_edges,
+        face_keys=[0],
+        face_color=Color.blue(),
+        show_edges=explicit_edges,
+        edge_keys=[(0, 1)],
+        edge_color=Color.blue(),
+        edge_width=10,
+        show_vertices=True,
+        vertex_keys=[0],
+        vertex_size=22,
+        vertex_color=Color.red(),
+    )
+    config = ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, initial_render_mode=mode, background=(0, 0, 0), show_grid=False))
+    viewer = Viewer(SceneDocument(scene), config=config)
+    viewport = viewer._viewport
+    viewer.window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(viewer.window, 4000)
+
+        def marker_pixel():
+            image = viewport.grabFramebuffer()
+            clip = viewport._camera.matrix(viewport.width(), viewport.height()) @ np.array([*vertex, 1])
+            x, y = clip[:2] / clip[3]
+            ratio = viewport.devicePixelRatioF()
+            px = round((x + 1) * image.width() / 2 + 5 * ratio)
+            py = round((1 - y) * image.height() / 2 + ratio)
+            return image.pixelColor(px, py).getRgb()[:3]
+
+        assert marker_pixel()[0] >= 127
+        if explicit_edges:
+            target.edge_keys = [(0, 1), (4, 5)]
+        else:
+            target.face_keys = [0, 1]
+        viewer.refresh_scene()
+        red, green, blue = marker_pixel()
+        assert red == green == 0 and blue >= 127
+    finally:
+        viewer.window.close()
+
+
 def test_native_mesh_subset_draws_and_picks_edges_and_vertices(application):
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
         pytest.skip("This check needs a native Qt desktop and OpenGL.")
@@ -1883,6 +1941,104 @@ def test_native_scene_sidebar_width_split_and_scroll(application):
             QTest.mouseRelease(target, Qt.MouseButton.LeftButton, pos=end)
             assert abs(dock.width() - (previous_width - delta)) <= 2
             assert window.width() == window_width
+    finally:
+        window.close()
+
+
+def test_data_tab_tracks_document_items_and_details(tmp_path):
+    mesh = Box(1).to_polygonal_surface().to_mesh()
+    mesh.name = "Mesh data"
+    point = Point(1, 2, 3, name="Spare point")
+    scene = Scene()
+    first = scene.add(mesh, name="First occurrence")
+    scene.add(mesh, name="Second occurrence")
+    document = SceneDocument(scene, item_store={point.guid: point})
+    viewer = Viewer(document)
+    try:
+        tabs = viewer.window.findChild(QTabWidget, "viewerSidebarTabs")
+        table = tabs.findChild(QTableWidget, "viewerDataTable")
+        assert [tabs.tabText(i) for i in range(tabs.count())] == ["Scene", "Data"]
+        assert tabs.currentIndex() == 0
+        tabs.setCurrentIndex(1)
+        assert table.rowCount() == 2
+        assert [[table.item(row, column).text() for column in range(3)] for row in range(2)] == [
+            ["Spare point", "Point", "Details"],
+            ["Mesh data", "Mesh", "Details"],
+        ]
+        assert table.item(1, 0).data(Qt.ItemDataRole.UserRole) == mesh.guid
+        assert not table.item(0, 0).icon().isNull() and not table.item(1, 0).icon().isNull()
+
+        table.setCurrentCell(1, 0)
+        QTest.keyClick(table, Qt.Key.Key_Return)
+        dialog = viewer.window.findChild(QDialog, "itemDetails")
+        assert dialog.isVisible()
+        values = {label.text() for label in dialog.findChildren(QLabel)}
+        assert {"Mesh data", mesh.__dtype__, str(mesh.guid), "Scene occurrences", "2", "Vertices", "8", "Faces", "6"} <= values
+        dialog.reject()
+
+        viewer.select_object(first.guid)
+        added = Point(5, 5, 5, name="New point")
+        (new_occurrence,) = viewer.add_items([added])
+        assert table.rowCount() == 3
+        assert viewer.editor.undo()
+        assert table.rowCount() == 2
+        assert viewer.editor.redo()
+        assert table.item(2, 0).text() == "New point"
+        viewer.select_object(new_occurrence.guid)
+        viewer.run_action("viewer.delete_selected")
+        assert table.rowCount() == 3
+        added.name = "Renamed data"
+        viewer.refresh_scene()
+        assert table.item(2, 0).text() == "Renamed data"
+
+        other = Point(9, 9, 9, name="Another document")
+        path = tmp_path / "unplaced.compasscene"
+        SceneFileStore().save(SceneDocument(Scene(), item_store={other.guid: other}), path)
+        viewer.open_document(path)
+        assert tabs.currentIndex() == 1
+        assert table.rowCount() == 1
+        assert table.item(0, 0).text() == other.name
+    finally:
+        viewer.window.close()
+
+
+def test_native_data_tab_clicks_link_and_retints_item_icons(application):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native desktop window.")
+
+    point = Point(0, 0, 0, name="Survey origin")
+    viewer = Viewer(SceneDocument(Scene(), item_store={point.guid: point}))
+    window = viewer.window
+    tabs = window.findChild(QTabWidget, "viewerSidebarTabs")
+    table = tabs.findChild(QTableWidget, "viewerDataTable")
+    window.show()
+    window.activateWindow()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        tab_bar = tabs.tabBar()
+        QTest.mouseClick(tab_bar, Qt.MouseButton.LeftButton, pos=tab_bar.tabRect(1).center())
+        assert table.isVisible()
+        for appearance, theme in (("light", LIGHT_THEME), ("dark", DARK_THEME)):
+            viewer.set_appearance(appearance)
+            item = table.item(0, 0)
+            icon_pixels = _pixels(item.icon().pixmap(table.iconSize(), 2.0).toImage())
+            assert np.any(np.all(icon_pixels == QColor(theme.text).getRgb(), axis=1))
+            link = table.item(0, 2)
+            assert link.foreground().color() == QColor(theme.accent)
+            background = QColor(theme.panel).getRgb()[:3]
+            pixels = _pixels(table.viewport().grab().toImage())[:, :3]
+            assert np.count_nonzero(np.all(pixels == background, axis=1)) > len(pixels) / 2
+
+        QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=table.visualItemRect(table.item(0, 2)).center())
+        dialog = window.findChild(QDialog, "itemDetails")
+        assert dialog.isVisible()
+        labels = {label.text(): label for label in dialog.findChildren(QLabel)}
+        for value in (str(point.guid), point.__dtype__):
+            label = labels[value]
+            assert label.width() >= label.fontMetrics().horizontalAdvance(value)
+        dialog.reject()
+        QTest.mouseClick(tab_bar, Qt.MouseButton.LeftButton, pos=tab_bar.tabRect(0).center())
+        assert tabs.currentIndex() == 0
     finally:
         window.close()
 
@@ -2182,9 +2338,11 @@ def test_native_sidebar_background_and_text_follow_theme_changes(application):
     group = canvas.findChild(QGroupBox)
     name_field = group.findChild(QLineEdit, "object.name")
     window.show()
+    window.raise_()
     window.activateWindow()
     try:
         assert QTest.qWaitForWindowExposed(window, 4000)
+        assert QTest.qWaitForWindowActive(window, 4000)
         assert group.title() == "Object Settings"
         inset = canvas.rect().adjusted(8, 8, -8, -8)
         assert group.geometry() == inset

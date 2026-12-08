@@ -17,6 +17,7 @@ from compas.scene import PolygonalSurfaceObject
 from compas.typing import RealInput
 
 from .scene_drawing import ComponentDrawing
+from .scene_drawing import FaceVertexKeys
 from .scene_drawing import ObjectDrawing
 from .scene_drawing import Primitive
 from .scene_drawing import VertexRows
@@ -75,7 +76,7 @@ class MeshRenderer:
 
     @staticmethod
     def draw(target: IndexedSurfaceObject) -> ObjectDrawing:
-        """Prepare the enabled channels and their source vertices for snapping.
+        """Prepare enabled channels and retain their source vertex identities.
 
         Parameters
         ----------
@@ -110,14 +111,16 @@ class MeshRenderer:
             vertex_coordinates = surface.vertices.__getitem__
             face_vertices = surface.faces.__getitem__
 
-        faces, face_points = MeshRenderer._faces(target, vertex_coordinates, face_vertices)
+        faces, face_points, face_vertex_keys = MeshRenderer._faces(target, vertex_coordinates, face_vertices)
         components = MeshRenderer._components(target, vertex_coordinates)
         snap_points = (face_points, *(batch.rows[:, :3] for batch in components if batch.primitive is Primitive.LINES))
-        return ObjectDrawing(faces, components, partial(MeshRenderer._face_outline, target, vertex_coordinates, face_vertices), snap_points=snap_points)
+        return ObjectDrawing(
+            faces, components, partial(MeshRenderer._face_outline, target, vertex_coordinates, face_vertices), snap_points=snap_points, face_vertex_keys=face_vertex_keys
+        )
 
     @staticmethod
     def _face_outline(target: IndexedSurfaceObject, vertex_coordinates: VertexCoordinates, face_vertices: FaceVertices) -> ComponentDrawing | None:
-        """Prepare the topology edges of enabled faces for Wireframe mode.
+        """Prepare the Wireframe edges and retain their endpoint keys.
 
         Parameters
         ----------
@@ -161,11 +164,12 @@ class MeshRenderer:
         points = [vertex_coordinates(key) for edge in edges.values() for key in edge]
         colors = [edge_colors[edge].rgb for edge in edges.values() for _ in range(2)]
         width = target.edge_width if target.edge_width > 0 else 1.0
-        return ComponentDrawing(target.guid, Primitive.LINES, _rows(target, points, colors), width)
+        keys = tuple(key for edge in edges.values() for key in edge) if target.show_vertices and target.vertex_size > 0 else None
+        return ComponentDrawing(target.guid, Primitive.LINES, _rows(target, points, colors), width, vertex_keys=keys)
 
     @staticmethod
-    def _faces(target: IndexedSurfaceObject, vertex_coordinates: VertexCoordinates, face_vertices: FaceVertices) -> tuple[VertexRows, VertexRows]:
-        """Triangulate the enabled faces and collect their unique source vertices.
+    def _faces(target: IndexedSurfaceObject, vertex_coordinates: VertexCoordinates, face_vertices: FaceVertices) -> tuple[VertexRows, VertexRows, FaceVertexKeys]:
+        """Triangulate faces and retain the parent polygon's vertices for overlays.
 
         Parameters
         ----------
@@ -178,15 +182,15 @@ class MeshRenderer:
 
         Returns
         -------
-        tuple[VertexRows, VertexRows]
-            Colored triangle rows and the world-space positions of the unique source vertices.
+        tuple[VertexRows, VertexRows, FaceVertexKeys]
+            Triangle rows, unique world positions, and each triangle's source polygon keys when markers are enabled.
 
         Examples
         --------
         >>> from compas.geometry import Box
         >>> mesh = Box(1, 1, 1).to_polygonal_surface().to_mesh()
         >>> mesh_object = MeshObject(item=mesh)
-        >>> face_rows, face_points = MeshRenderer._faces(mesh_object, mesh.vertex_coordinates, mesh.face_vertices)
+        >>> face_rows, face_points, _ = MeshRenderer._faces(mesh_object, mesh.vertex_coordinates, mesh.face_vertices)
         >>> face_rows.shape, face_points.shape
         ((36, 6), (8, 3))
 
@@ -194,6 +198,8 @@ class MeshRenderer:
         points = []
         colors = []
         source_vertices = {}
+        face_vertex_keys = []
+        track_markers = target.show_vertices and target.vertex_size > 0
         # These Core descriptors return ColorDict on reads and accept color inputs on writes.
         face_colors = cast(ColorDict, target.face_color)
         vertex_colors = cast(ColorDict, target.vertex_color)
@@ -202,6 +208,8 @@ class MeshRenderer:
             corners = [vertex_coordinates(key) for key in keys]
             source_vertices.update(zip(keys, corners))
             triangles = [(0, 1, 2)] if len(keys) == 3 else triangulate_polygon(corners)
+            if track_markers:
+                face_vertex_keys.extend((tuple(keys),) * len(triangles))
             for triangle in triangles:
                 for index in triangle:
                     points.append(corners[index])
@@ -209,11 +217,11 @@ class MeshRenderer:
                     colors.append(color.rgb)
         vertices = np.asarray(list(source_vertices.values())).reshape(-1, 3)
         snap_points = transform_points_numpy(vertices, target.worldtransformation).astype(np.float32) if len(vertices) else np.empty((0, 3), dtype=np.float32)
-        return _rows(target, points, colors), snap_points
+        return _rows(target, points, colors), snap_points, tuple(face_vertex_keys)
 
     @staticmethod
     def _components(target: IndexedSurfaceObject, vertex_coordinates: VertexCoordinates) -> tuple[ComponentDrawing, ...]:
-        """Prepare enabled source edges and vertices with their display sizes.
+        """Prepare enabled edges and markers with their original topology keys.
 
         Parameters
         ----------
@@ -242,13 +250,14 @@ class MeshRenderer:
         vertices = target.selected_vertices() if target.show_vertices else ()
         components = []
         if edges and target.edge_width > 0:
-            points = [vertex_coordinates(key) for edge in edges for key in edge]
+            keys = tuple(key for edge in edges for key in edge)
+            points = [vertex_coordinates(key) for key in keys]
             edge_colors = cast(ColorDict, target.edge_color)
             colors = [edge_colors[edge].rgb for edge in edges for _ in range(2)]
-            components.append(ComponentDrawing(target.guid, Primitive.LINES, _rows(target, points, colors), target.edge_width))
+            components.append(ComponentDrawing(target.guid, Primitive.LINES, _rows(target, points, colors), target.edge_width, vertex_keys=keys if vertices else None))
         if vertices and target.vertex_size > 0:
             points = [vertex_coordinates(key) for key in vertices]
             vertex_colors = cast(ColorDict, target.vertex_color)
             colors = [vertex_colors[key].rgb for key in vertices]
-            components.append(ComponentDrawing(target.guid, Primitive.POINTS, _rows(target, points, colors), target.vertex_size))
+            components.append(ComponentDrawing(target.guid, Primitive.POINTS, _rows(target, points, colors), target.vertex_size, vertex_keys=tuple(vertices)))
         return tuple(components)

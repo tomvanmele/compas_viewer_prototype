@@ -25,7 +25,7 @@ The Viewer builds controls and labels from the editable attribute names declared
 | `desktop/` | Qt window and viewport. The window turns action and panel definitions into Qt controls. The viewport translates input and owns the OpenGL context. |
 | `interaction/` | Camera state, projection, and navigation math. |
 | `rendering/` | Holds the scene presenter, scene-object renderer pairings, CPU drawing data, and the OpenGL backend. |
-| `standard/` | Stock action registration, popup dialogs, Scene tree, and standard placement. |
+| `standard/` | Stock action registration, popup dialogs, Scene and Data tabs, and standard placement. |
 | `examples/masonry_viewer.py` | App-owned wall inventory and elevation action in an app-owned layout. |
 
 ## How an extension works
@@ -51,6 +51,8 @@ Layouts can reuse the stock `scene_panel()` and `register_view_actions()` indepe
 The Scene panel presents the Core hierarchy, keyed by scene-object GUID. A group or a geometry occurrence can have children. An occurrence owns its placement, visibility, and other presentation state. Several occurrences may reference the same item.
 
 The document supplies a GUID-indexed item store to the Core Scene. `SceneDocument.item_store` exposes placed and unplaced data. Removing an occurrence leaves the data in the document. Undoing an insertion also restores the inventory of items introduced by that edit. A standalone Core Scene manages its own bindings. Tree rows and selection use scene-object GUIDs so shared items appear under the correct parents with their own settings.
+
+The stock sidebar's Data tab reads `SceneDocument.item_store` and lists each item once by GUID. It uses the same type icons as the Scene tree. The Details link opens read-only item metadata and counts on demand.
 
 ## Core Scene and visualization contexts
 
@@ -116,7 +118,7 @@ An `Action` can carry an SVG resource. Menus show it beside the label, and the t
 
 The Viewer owns an ordered selection of transient scene-object GUIDs. The Scene tree and viewport observe that shared state. Selecting a group highlights its drawable descendants while the group remains the selected object for editing. Viewport picking compares ray hits on faces with screen-space hits on edges and vertices and resolves the closest owner's GUID. Selection changes a draw pass tint without rewriting scene data or re-uploading geometry. Selection queries use scene occurrences and update this same selection.
 
-The OpenGL renderer draws markers after ordinary scene geometry. Attached markers can also cover pixels where their own object's faces or strokes are frontmost. The depth buffer still lets unrelated foreground geometry occlude the marks.
+The OpenGL renderer draws markers after ordinary scene geometry. Indexed surface renderers retain source vertex keys for faces and strokes. Their marker overlay extends only across visible faces and edges incident to the marked vertex, and the depth buffer lets unrelated geometry in the same occurrence occlude it. Other attached markers can cover pixels where their own occurrence's faces or strokes are frontmost.
 
 The stock Analysis menu measures geometry without editing the document. `SceneDrawing.snap_query()` indexes projected markers, source vertices, and the face bounds from the current camera. Hovering and clicking reuse that projection, test nearby grid intersections, and compare candidate depth against nearby faces. Dense drawings prepare the index on a worker thread. The viewport stores the first endpoint and draws a transient snap ring and line. Area and volume use the selected occurrence's bound Core item and world transformation, independently of display filters. Area uses Core's geometry operations where available and reports an estimate when it samples a curved surface.
 

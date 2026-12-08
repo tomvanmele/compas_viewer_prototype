@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from collections.abc import Mapping
 from dataclasses import dataclass
+from dataclasses import field
 from enum import IntEnum
 from itertools import chain
 from typing import TYPE_CHECKING
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from ..config import GridSettings
 
 type VertexRows = NDArray[np.float32]
+type FaceVertexKeys = tuple[tuple[int, ...], ...]
 
 _LINE_PICK_RADIUS = 4.0  # Logical pixels from the projected centerline.
 
@@ -59,6 +61,8 @@ class ComponentDrawing:
         Point diameter or line width in logical pixels.
     arrowhead
         Whether each line ends in a screen-space arrowhead.
+    vertex_keys
+        Optional source vertex key for each row, used for topology-aware marker overlays.
 
     Examples
     --------
@@ -75,6 +79,7 @@ class ComponentDrawing:
     rows: VertexRows
     size: float
     arrowhead: bool = False
+    vertex_keys: tuple[int, ...] | None = None
 
     def pick_depth(self, matrix: VertexRows, screen: NDArray[np.float64], viewport: NDArray[np.float64]) -> float:
         """Return the closest projected depth of a direct hit, or infinity.
@@ -184,6 +189,8 @@ class ObjectDrawing:
         Optional world-space normal for each face row, for smooth lighting.
     snap_points
         World-space XYZ rows for visible geometric vertices without point markers.
+    face_vertex_keys
+        Source polygon vertex keys for each drawn triangle that can receive marker overlays.
 
     Examples
     --------
@@ -201,6 +208,7 @@ class ObjectDrawing:
     face_outline: Callable[[], ComponentDrawing | None] | None = None
     normals: VertexRows | None = None
     snap_points: tuple[VertexRows, ...] = ()
+    face_vertex_keys: FaceVertexKeys = ()
 
     def wireframe(self) -> tuple[ComponentDrawing, ...]:
         """Combine native drawing channels with the supplied source edges.
@@ -241,6 +249,8 @@ class SceneDrawing:
         None when no occurrence supplies normals.
     snap_points
         World-space XYZ batches for geometry vertices eligible for distance measurement.
+    face_vertex_keys
+        Source polygon vertex keys for indexed face batches, keyed by occurrence.
 
     Examples
     --------
@@ -255,6 +265,7 @@ class SceneDrawing:
     components: tuple[ComponentDrawing, ...] = ()
     normals: VertexRows | None = None
     snap_points: tuple[VertexRows, ...] = ()
+    face_vertex_keys: Mapping[UUID, FaceVertexKeys] = field(default_factory=dict)
 
     @property
     def object_guids(self) -> frozenset[UUID]:

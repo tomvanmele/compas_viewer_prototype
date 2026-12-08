@@ -1,6 +1,7 @@
 #version 330 core
 layout(lines) in;
 layout(triangle_strip, max_vertices = 4) out;
+invariant gl_Position;
 in vec3 object_color[];
 out vec3 edge_color;
 uniform vec2 viewport_size;
@@ -37,6 +38,7 @@ void main() {
         vec4 point = end == 0 ? a : b;
         for (int side = -1; side <= 1; side += 2) {
             edge_color = object_color[end];
+            gl_PrimitiveID = gl_PrimitiveIDIn;
             gl_Position = point + vec4(float(side) * offset * point.w, 0.0, 0.0);
             EmitVertex();
         }

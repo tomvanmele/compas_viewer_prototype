@@ -16,7 +16,9 @@ from ..theme import RGB
 from .arrowheads import ARROW_END_ON_LIMIT
 from .arrowheads import ProjectedArrowhead
 from .arrowheads import arrowhead_size
+from .mesh_marker_overlay import MeshMarkerOverlay
 from .scene_drawing import ComponentDrawing
+from .scene_drawing import FaceVertexKeys
 from .scene_drawing import Primitive
 
 
@@ -74,6 +76,7 @@ class OpenGLRenderer:
         self._overlay_array = int(GL.glGenVertexArrays(1))
         self._overlay_buffer = int(GL.glGenBuffers(1))
         self._indices = int(GL.glGenBuffers(1))
+        self._mesh_markers = MeshMarkerOverlay()
         self._count = 0
         self._guide_count = 0
         self._guide_start = 0
@@ -110,8 +113,9 @@ class OpenGLRenderer:
         *,
         ranges: Mapping[UUID, range] | None = None,
         normals: NDArray[np.float32] | None = None,
+        face_vertex_keys: Mapping[UUID, FaceVertexKeys] | None = None,
     ) -> None:
-        """Replace the mesh and viewport guide data.
+        """Replace scene and guide buffers and their indexed marker incidence.
 
         Parameters
         ----------
@@ -125,6 +129,8 @@ class OpenGLRenderer:
             Face row ranges keyed by the owning occurrence.
         normals
             Optional world-space normals aligned with the scene triangle rows.
+        face_vertex_keys
+            The source polygon vertex keys for triangles with indexed vertex markers.
 
         Examples
         --------
@@ -153,6 +159,7 @@ class OpenGLRenderer:
             else:
                 self._regular_batches.append(index)
         self._regular_batches.sort(key=lambda index: components[index].primitive is Primitive.POINTS)
+        self._mesh_markers.upload(components, self._component_starts, self._ranges, face_vertex_keys or {})
         self._primitives = None
         rows = [vertices, *(batch.rows for batch in components)]
         if guides is not None:
@@ -186,7 +193,7 @@ class OpenGLRenderer:
         opacity: float = 1.0,
         arrowheads: tuple[ProjectedArrowhead, ...] = (),
     ) -> None:
-        """Draw scene triangles and the independent line guides.
+        """Draw scene geometry, guides, and topology-aware marker overlays.
 
         Parameters
         ----------
@@ -252,7 +259,7 @@ class OpenGLRenderer:
             self._draw_opaque(spans, selected, pixel_ratio)
             self._draw_guides()
         if self._marker_batches:
-            self._draw_marker_overlays(selected, pixel_ratio, translucent=opacity < 1.0)
+            self._draw_marker_overlays(transform, (width, height), selected, selection_color, pixel_ratio, opacity)
         if arrowheads:
             scale = np.array([2 * pixel_ratio / width, -2 * pixel_ratio / height])
             self._draw_arrowheads(arrowheads, scale, selected, selection_color, opacity)
@@ -399,45 +406,67 @@ class OpenGLRenderer:
             GL.glColorMask(GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE)
             GL.glStencilOp(GL.GL_KEEP, GL.GL_KEEP, GL.GL_KEEP)
 
-    def _draw_marker_overlays(self, selected: frozenset[UUID], pixel_ratio: float, *, translucent: bool) -> None:
-        """Draw attached markers over their visible owning geometry.
+    def _draw_marker_overlays(
+        self,
+        transform: NDArray[np.float32],
+        viewport: tuple[int, int],
+        selected: frozenset[UUID],
+        selection_color: RGB,
+        pixel_ratio: float,
+        opacity: float,
+    ) -> None:
+        """Draw depth-tested markers and extend each indexed marker over its incident geometry.
 
         Parameters
         ----------
+        transform
+            The column-major world-to-clip transform.
+        viewport
+            The physical framebuffer dimensions.
         selected
             The GUIDs of highlighted occurrences.
+        selection_color
+            The current RGB selection highlight.
         pixel_ratio
             Physical pixels per logical pixel.
-        translucent
-            Whether to blend markers using the scene's translucent opacity.
+        opacity
+            The scene's geometry opacity.
 
         Examples
         --------
-        >>> renderer._draw_marker_overlays(frozenset(), 1.0, translucent=False)  # doctest: +SKIP
+        >>> renderer._draw_marker_overlays(transform, (800, 600), frozenset(), (1.0, 1.0, 0.0), 1.0, 1.0)  # doctest: +SKIP
 
         """
+        translucent = opacity < 1.0
         if self._has_stencil:
-            GL.glEnable(GL.GL_STENCIL_TEST)
             GL.glStencilMask(0xFF)
             GL.glClearStencil(0)
         if translucent:
             GL.glEnable(GL.GL_BLEND)
         try:
             for guid, markers in self._marker_batches.items():
-                if self._has_stencil:
+                indexed = guid in self._mesh_markers.objects
+                stencil = not indexed and self._has_stencil
+                if stencil:
+                    GL.glEnable(GL.GL_STENCIL_TEST)
                     self._mark_visible_owner(guid, pixel_ratio)
                     GL.glStencilFunc(GL.GL_ALWAYS, 0, 0xFF)
                 GL.glDepthFunc(GL.GL_LEQUAL)
                 GL.glDepthMask(GL.GL_FALSE if translucent else GL.GL_TRUE)
                 for index in markers:
                     self._draw_component(index, selected, pixel_ratio)
-                if self._has_stencil:
+                if indexed:
+                    GL.glDepthMask(GL.GL_FALSE)
+                    GL.glDepthFunc(GL.GL_EQUAL)
+                    self._mesh_markers.draw(guid, transform, viewport, pixel_ratio, guid in selected, selection_color, opacity)
+                elif stencil:
                     # Extend the marker over its owner's visible faces and strokes only.
                     GL.glStencilFunc(GL.GL_EQUAL, 1, 0xFF)
                     GL.glDepthMask(GL.GL_FALSE)
                     GL.glDepthFunc(GL.GL_GREATER)
                     for index in markers:
                         self._draw_component(index, selected, pixel_ratio)
+                    GL.glDisable(GL.GL_STENCIL_TEST)
         finally:
             GL.glDisable(GL.GL_STENCIL_TEST)
             GL.glDisable(GL.GL_BLEND)
@@ -588,7 +617,7 @@ class OpenGLRenderer:
             GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, 0)
 
     def close(self) -> None:
-        """Release resources while their context is current.
+        """Release the scene and marker-overlay resources in their current context.
 
         Examples
         --------
@@ -597,6 +626,7 @@ class OpenGLRenderer:
         >>> renderer.close()  # doctest: +SKIP
 
         """
+        self._mesh_markers.close()
         GL.glDeleteBuffers(4, [self._buffer, self._indices, self._overlay_buffer, self._normal_buffer])
         GL.glDeleteVertexArrays(2, [self._array, self._overlay_array])
         GL.glDeleteProgram(self._program)

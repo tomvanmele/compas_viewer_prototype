@@ -101,6 +101,10 @@ The flat **View** menu uses dividers between sections. **Lit** applies direction
 
 When converting a solid such as a box into a mesh for the Viewer, use `box.to_polygonal_surface().to_mesh()` to preserve its original face boundaries. Wireframe follows the topology of the mesh supplied to the scene.
 
+## Inspect document data
+
+The right sidebar's **Data** tab lists all document items, including unplaced items. Each row shows the item's icon, name, and type. Click **Details** or press Enter on a focused row to see its GUID, scene occurrence count, and available topology counts.
+
 ## Rewind or fast-forward document edits
 
 Open **Edit → Document History**, select a state, and click **Go to State**. **Start of history** is the state before the first recorded edit. The timeline marks the current state and, when available, the state saved to disk. Undo and Redo move one step on the same timeline. Making a new edit after rewinding replaces the edits ahead of that position.
