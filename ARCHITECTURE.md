@@ -84,6 +84,8 @@ An extension can register its own pairing in `register(registry)` with `registry
 
 `ShapeObject` supplies the exterior, edge, and resolution settings for analytic solids. The Viewer uses Core's tessellation for the fill and computes analytic normals per triangle corner for the stock curved shapes. This keeps planar caps and box faces flat. The edge channel and Wireframe outline use geometric creases and periodic seams. The original shape stays bound to the occurrence.
 
+`BrepObject` supplies independent fill, edge, and vertex settings for a bound BRep. The renderer uses Core's trim-aware tessellation and its supplied normals when available. For OCC's face-local indices, it averages normals within each face and preserves the sharp joins between them. Edge strokes use the tessellation's topological polylines, including inner trims. Vertex markers use the BRep's topological points. All three channels pick the owning occurrence. An archive may select a receiving BRep codec through the Viewer document store.
+
 Core `FrameObject`, `PlaneObject`, and `VectorObject` provide settings for reference geometry in the scene. Their renderers draw the frame axes, the finite plane patch, and the anchored vector. Plane Wireframe uses the square perimeter. Vector and normal shafts use world-space strokes with screen-space arrowheads. The Viewer shares the projected arrowhead polygons between painting and picking.
 
 ## Configuration, assets, and storage

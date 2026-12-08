@@ -163,6 +163,7 @@ class OpenGLRenderer:
         GL.glBindVertexArray(self._array)
         if normals is None:
             GL.glDisableVertexAttribArray(2)
+            GL.glVertexAttrib3f(2, 0.0, 0.0, 0.0)
         else:
             normal_rows = np.zeros((len(vertices), 3), dtype=np.float32)
             normal_rows[: self._count] = normals

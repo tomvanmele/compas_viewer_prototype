@@ -6,11 +6,14 @@ from uuid import UUID
 
 import numpy as np
 
+from compas.geometry import Brep
 from compas.scene import ArcObject
+from compas.scene import BrepObject
 from compas.scene import CircleObject
 from compas.scene import CurveObject
 from compas.scene import EllipseObject
 from compas.scene import FrameObject
+from compas.scene import GeometryObject
 from compas.scene import Group
 from compas.scene import HyperbolaObject
 from compas.scene import LineObject
@@ -27,6 +30,7 @@ from compas.scene import ShapeObject
 from compas.scene import SurfaceObject
 from compas.scene import VectorObject
 
+from .brep_renderer import draw_brep
 from .conic_renderer import draw_closed_conic
 from .mesh_renderer import MeshRenderer
 from .point_renderer import draw_point
@@ -46,7 +50,7 @@ from .surface_renderer import draw_surface
 
 
 def _unsupported(target: SceneObject) -> ObjectDrawing:
-    """Report a visible occurrence for which no renderer is registered.
+    """Draw older generic BRep bindings or report an unsupported occurrence.
 
     Parameters
     ----------
@@ -56,7 +60,7 @@ def _unsupported(target: SceneObject) -> ObjectDrawing:
     Returns
     -------
     ObjectDrawing
-        This fallback always raises TypeError.
+        The drawing for a generic BRep occurrence.
 
     Examples
     --------
@@ -66,6 +70,8 @@ def _unsupported(target: SceneObject) -> ObjectDrawing:
     TypeError: No renderer for SceneObject 'Unsupported'.
 
     """
+    if type(target) is GeometryObject and isinstance(target.item, Brep):
+        return draw_brep(target)
     raise TypeError(f"No renderer for {type(target).__name__} {target.name!r}.")
 
 
@@ -99,6 +105,7 @@ class SceneRenderer:
         self._draw = singledispatch(_unsupported)
         self.register(MeshObject, MeshRenderer.draw)
         self.register(PolygonalSurfaceObject, MeshRenderer.draw)
+        self.register(BrepObject, draw_brep)
         self.register(ShapeObject, draw_shape)
         self.register(SurfaceObject, draw_surface)
         self.register(PointObject, draw_point)

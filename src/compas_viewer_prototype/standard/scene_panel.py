@@ -26,6 +26,7 @@ from PySide6.QtWidgets import QWidget
 
 from compas.datastructures import Mesh
 from compas.geometry import Arc
+from compas.geometry import Brep
 from compas.geometry import Circle
 from compas.geometry import Curve
 from compas.geometry import Ellipse
@@ -82,6 +83,7 @@ _GEOMETRY_ICONS = {
     Curve: "geometry_curve",
     Surface: "geometry_surface",
     Shape: "geometry_shape",
+    Brep: "geometry_brep",
 }
 
 

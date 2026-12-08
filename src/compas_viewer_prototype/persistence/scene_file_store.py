@@ -1,5 +1,6 @@
 """Store a Core scene and its independently serialized bindings in one file."""
 
+from contextlib import nullcontext
 from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,6 +12,7 @@ from compas.data import Data
 from compas.data import DecoderError
 from compas.data import json_dumps
 from compas.data import json_loads
+from compas.geometry import brep_json_context
 from compas.scene import Scene
 
 from ..editor import SceneDocument
@@ -18,6 +20,11 @@ from ..editor import SceneDocument
 
 class SceneFileStore:
     """Read and write .compasscene archives.
+
+    Parameters
+    ----------
+    brep_backend
+        Receiving BRep codec key for archive loads. When omitted, inherit the active Core JSON context.
 
     Examples
     --------
@@ -33,6 +40,21 @@ class SceneFileStore:
     """
 
     suffix = ".compasscene"
+
+    def __init__(self, *, brep_backend: str | None = None) -> None:
+        """Configure the receiving backend for BRep items in archives.
+
+        Parameters
+        ----------
+        brep_backend
+            Name of the receiving codec registered with Core, such as `"occ"`.
+
+        Examples
+        --------
+        >>> store = SceneFileStore(brep_backend="occ")
+
+        """
+        self._brep_backend = brep_backend
 
     def load(self, path: Path) -> SceneDocument:
         """Load a scene and bind its stored items by GUID.
@@ -62,7 +84,9 @@ class SceneFileStore:
         try:
             with ZipFile(path) as archive:
                 scene = json_loads(archive.read("scene.json").decode("utf-8"))
-                items = json_loads(archive.read("items.json").decode("utf-8"))
+                codec = nullcontext() if self._brep_backend is None else brep_json_context(backend=self._brep_backend)
+                with codec:
+                    items = json_loads(archive.read("items.json").decode("utf-8"))
         except (BadZipFile, KeyError) as error:
             raise ValueError(f"Invalid COMPAS scene archive: {path.name}.") from error
         except DecoderError as error:

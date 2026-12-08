@@ -1,5 +1,6 @@
 """Exercise the bare, bundled, and app-owned layouts through the desktop host."""
 
+from dataclasses import replace
 from math import pi
 
 import numpy as np
@@ -69,6 +70,7 @@ from compas.geometry import Polyline
 from compas.geometry import Translation
 from compas.geometry import Vector
 from compas.scene import ArcObject
+from compas.scene import BrepObject
 from compas.scene import CircleObject
 from compas.scene import CurveObject
 from compas.scene import EllipseObject
@@ -1117,6 +1119,69 @@ def test_native_shape_seam_settings_picking_and_reopen(application, tmp_path):
         assert restored.u_resolution == 12 and restored.edge_color == Color.green() and not restored.show_fill
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=center)
         assert viewer.selected_object_guid == target.guid
+    finally:
+        window.close()
+
+
+def test_native_brep_shading_trim_picking_and_reopen(application, tmp_path):
+    """Verify shading, topology controls, and persistence in the native viewport."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+    pytest.importorskip("compas_occ")
+    pytest.importorskip("OCC.Core.BRep")
+    from examples.breps import brep_scene
+
+    scene = brep_scene()
+    solid, trimmed = scene.objects
+    config = ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False))
+    viewer = Viewer(SceneDocument(scene), config=config, store=SceneFileStore(brep_backend="occ"))
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+
+    def pick(x, y, z=0):
+        clip = viewport._camera.matrix(viewport.width(), viewport.height()) @ np.array([x, y, z, 1])
+        cx, cy = clip[:2] / clip[3]
+        pixel = QPoint(round((cx + 1) * viewport.width() / 2), round((1 - cy) * viewport.height() / 2))
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pixel)
+        return viewer.selected_object_guid
+
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        drawing = viewer._presenter.drawing
+        shaded = _pixels(viewport.grabFramebuffer()).astype(int)
+        viewport.set_drawing(replace(drawing, normals=None))
+        flat = _pixels(viewport.grabFramebuffer()).astype(int)
+        assert np.count_nonzero(np.any(shaded != flat, axis=1)) > 500
+        viewport.set_drawing(drawing)
+
+        assert pick(-3, 0) == solid.guid
+        assert pick(3, 0) is None
+        assert pick(3, 1.95) is None
+        assert pick(3, 1.2) == trimmed.guid
+        assert not trimmed.show_edges and not trimmed.show_vertices
+        window.findChild(QCheckBox, "object.show_edges").click()
+        window.findChild(QCheckBox, "object.show_fill").click()
+        assert pick(3, 1.2) is None
+        assert pick(3, 1.75) == trimmed.guid
+        assert pick(3, 0.65) == trimmed.guid
+
+        window.findChild(QCheckBox, "object.show_edges").click()
+        window.findChild(QCheckBox, "object.show_vertices").click()
+        assert pick(3, 0.65) is None
+        for point in trimmed.brep.points:
+            assert pick(*point.transformed(trimmed.worldtransformation)) == trimmed.guid
+        window.findChild(QCheckBox, "object.show_edges").click()
+
+        path = tmp_path / "breps.compasscene"
+        viewer.save_document(path)
+        viewer.open_document(path)
+        reopened = viewer.scene.object(trimmed.guid)
+        assert isinstance(reopened, BrepObject) and reopened.brep.guid == trimmed.brep.guid
+        assert reopened.show_edges and reopened.show_vertices and not reopened.show_fill
+        assert len(reopened.brep.faces[0].loops) == 2
+        assert pick(3, 0) is None
+        assert pick(3, 0.65) == trimmed.guid
     finally:
         window.close()
 
