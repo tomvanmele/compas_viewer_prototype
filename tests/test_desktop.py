@@ -47,11 +47,13 @@ from PySide6.QtWidgets import QWidget
 
 from compas.colors import Color
 from compas.data import json_dump
+from compas.datastructures import Graph
 from compas.datastructures import Mesh
 from compas.geometry import Arc
 from compas.geometry import Bezier
 from compas.geometry import Box
 from compas.geometry import Circle
+from compas.geometry import Cylinder
 from compas.geometry import CylindricalSurface
 from compas.geometry import Ellipse
 from compas.geometry import Frame
@@ -82,6 +84,7 @@ from compas.scene import PolygonObject
 from compas.scene import PolylineObject
 from compas.scene import Scene
 from compas.scene import SceneStateField
+from compas.scene import ShapeObject
 from compas.scene import SurfaceObject
 from compas.scene import VectorObject
 from compas_viewer_prototype import GridSettings
@@ -493,7 +496,7 @@ def test_open_action_replaces_document_and_updates_scene_panel(tmp_path, monkeyp
 
     previous = viewer.editor
     unsupported = Scene(context="ViewerPrototype")
-    unsupported.add(Box(1))
+    unsupported.add(Graph())
     SceneFileStore().save(SceneDocument(unsupported), path)
     with pytest.raises(TypeError, match="No renderer"):
         viewer.open_document(path)
@@ -1067,6 +1070,53 @@ def test_native_periodic_surface_seam_follows_boundary_visibility_and_picking(ap
         assert framebuffer.pixelColor(framebuffer.rect().center()).green() < 255
         QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=center)
         assert viewer.selected_object_guid is None
+    finally:
+        window.close()
+
+
+def test_native_shape_seam_settings_picking_and_reopen(application, tmp_path):
+    """Edit a solid's settings and reopen the original analytic binding."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    cylinder = Cylinder(1, 2)
+    target = scene.add(cylinder, color=Color.red(), edge_color=Color.green(), edge_width=4, u_resolution=8)
+    config = ViewerConfig(viewport=ViewportConfig(initial_view=View.RIGHT, show_grid=False))
+    viewer = Viewer(SceneDocument(scene), config=config)
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        framebuffer = viewport.grabFramebuffer()
+        assert framebuffer.pixelColor(framebuffer.rect().center()).green() == 255
+        center = viewport.rect().center()
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=center)
+        assert viewer.selected_object_guid == target.guid
+
+        resolution = window.findChild(QLineEdit, "object.u_resolution")
+        resolution.selectAll()
+        QTest.keyClicks(resolution, "12")
+        QTest.keyClick(resolution, Qt.Key.Key_Return)
+        assert target.u_resolution == 12 and len(viewer._presenter.drawing.vertices) == 144
+        assert viewer.editor.undo() and target.u_resolution == 8
+        assert viewer.editor.redo() and target.u_resolution == 12
+
+        window.findChild(QCheckBox, "object.show_fill").click()
+        viewer.set_render_mode(RenderMode.WIREFRAME)
+        viewer.select_object(None)
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=center)
+        assert not target.show_fill and viewer.selected_object_guid == target.guid
+        filename = tmp_path / "analytic-shape.compasscene"
+        viewer.save_document(filename)
+        viewer.open_document(filename)
+        restored = viewer.scene.object(target.guid)
+        assert isinstance(restored, ShapeObject) and isinstance(restored.shape, Cylinder)
+        assert restored.shape.guid == cylinder.guid and restored.shape.__data__ == cylinder.__data__
+        assert restored.u_resolution == 12 and restored.edge_color == Color.green() and not restored.show_fill
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=center)
+        assert viewer.selected_object_guid == target.guid
     finally:
         window.close()
 
@@ -1852,6 +1902,7 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
     group.add(Box(1).to_polygonal_surface(), name="Polygonal surface")
     group.add(Bezier([[0, 0, 0], [1, 2, 0], [2, 0, 0]]), name="Bézier")
     group.add(PlanarSurface(), name="Planar surface")
+    group.add(Box(), name="Box")
     viewer = Viewer(SceneDocument(scene))
     window = viewer.window
     tree = window.findChild(QTreeWidget)
@@ -1879,6 +1930,7 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
             "Polygonal surface",
             "Bézier",
             "Planar surface",
+            "Box",
         ]
         for appearance, theme in (("dark", DARK_THEME), ("light", LIGHT_THEME), ("dark", DARK_THEME)):
             viewer.set_appearance(appearance)

@@ -39,6 +39,7 @@ from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import PolygonalSurface
 from compas.geometry import Polyline
+from compas.geometry import Shape
 from compas.geometry import Surface
 from compas.geometry import Vector
 from compas.scene import Group
@@ -80,6 +81,7 @@ _GEOMETRY_ICONS = {
     Polyline: "geometry_polyline",
     Curve: "geometry_curve",
     Surface: "geometry_surface",
+    Shape: "geometry_shape",
 }
 
 

@@ -82,6 +82,8 @@ An extension can register its own pairing in `register(registry)` with `registry
 
 `SurfaceObject` supplies the fill, boundary, isocurve, and resolution settings for parametric surfaces. The Viewer samples linework over the native parameter domains and interpolates Core's analytic normals across the display triangles for smooth lighting. Boundary strokes include geometric edges and one seam per periodic direction. Wireframe uses these strokes for the outline of filled surfaces and displays any enabled interior isocurves.
 
+`ShapeObject` supplies the exterior, edge, and resolution settings for analytic solids. The Viewer uses Core's tessellation for the fill and computes analytic normals per triangle corner for the stock curved shapes. This keeps planar caps and box faces flat. The edge channel and Wireframe outline use geometric creases and periodic seams. The original shape stays bound to the occurrence.
+
 Core `FrameObject`, `PlaneObject`, and `VectorObject` provide settings for reference geometry in the scene. Their renderers draw the frame axes, the finite plane patch, and the anchored vector. Plane Wireframe uses the square perimeter. Vector and normal shafts use world-space strokes with screen-space arrowheads. The Viewer shares the projected arrowhead polygons between painting and picking.
 
 ## Configuration, assets, and storage

@@ -7,12 +7,16 @@ import numpy as np
 import pytest
 
 from compas.colors import Color
+from compas.datastructures import Graph
 from compas.datastructures import Mesh
 from compas.geometry import Arc
 from compas.geometry import Bezier
 from compas.geometry import Box
+from compas.geometry import Capsule
 from compas.geometry import Circle
+from compas.geometry import Cone
 from compas.geometry import ConicalSurface
+from compas.geometry import Cylinder
 from compas.geometry import CylindricalSurface
 from compas.geometry import Ellipse
 from compas.geometry import Frame
@@ -28,13 +32,17 @@ from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import PolygonalSurface
 from compas.geometry import Polyline
+from compas.geometry import Scale
+from compas.geometry import Sphere
 from compas.geometry import SphericalSurface
 from compas.geometry import ToroidalSurface
+from compas.geometry import Torus
 from compas.geometry import Translation
 from compas.geometry import Vector
 from compas.scene import CurveObject
 from compas.scene import MeshObject
 from compas.scene import Scene
+from compas.scene import ShapeObject
 from compas_viewer_prototype import ViewportConfig
 from compas_viewer_prototype.__main__ import _example_document
 from compas_viewer_prototype.editor import DocumentChange
@@ -285,12 +293,74 @@ def test_polygonal_surface_uses_source_topology_for_drawing_and_picking():
 
 def test_unsupported_visible_objects_report_the_scene_object_type():
     scene = Scene(context="ViewerPrototype")
-    target = scene.add(Box(1), name="Survey box")
-    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey box'"):
+    target = scene.add(Graph(), name="Survey graph")
+    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey graph'"):
         SceneRenderer().draw(scene)
 
     target.show = False
     assert SceneRenderer().draw(scene).vertices.shape == (0, 6)
+
+
+@pytest.mark.parametrize(
+    ("shape", "triangles", "segments"),
+    [(Box(), 12, 12), (Cylinder(1, 2), 32, 17), (Cone(1, 2), 16, 9), (Sphere(1), 80, 6), (Torus(2, 1), 96, 14), (Capsule(1, 2), 96, 7)],
+)
+def test_shapes_draw_analytic_fills_edges_and_seams(shape, triangles, segments):
+    scene = Scene()
+    target = scene.add(shape, u_resolution=8, v_resolution=6, edge_color=Color.green(), edge_width=3)
+    renderer = SceneRenderer()
+    drawing = renderer.draw(scene)
+    assert isinstance(target, ShapeObject) and target.shape is shape
+    assert drawing.vertices.shape == (3 * triangles, 6)
+    if isinstance(shape, Box):
+        assert drawing.normals is None
+    else:
+        np.testing.assert_allclose(np.linalg.norm(drawing.normals, axis=1), 1, atol=1e-6)
+    (edges,) = drawing.components
+    assert edges.guid == target.guid and edges.size == 3
+    assert len(edges.rows) == 2 * segments
+    np.testing.assert_array_equal(edges.rows[:, 3:], [Color.green().rgb] * len(edges.rows))
+    pairs = edges.rows[:, :3].reshape(-1, 6)
+    assert len(np.unique(pairs.round(6), axis=0)) == segments
+
+    target.show_edges = False
+    assert not renderer.draw(scene).components
+    (outline,) = renderer.draw(scene, wireframe=True).components
+    np.testing.assert_array_equal(outline.rows, edges.rows)
+    target.show_fill = False
+    assert not renderer.draw(scene).object_guids
+    target.show_edges = True
+    edge_only = renderer.draw(scene)
+    assert not edge_only.vertices.size and edge_only.normals is None
+    np.testing.assert_array_equal(edge_only.components[0].rows, edges.rows)
+
+
+@pytest.mark.parametrize("shape", [Cylinder(1, 2), Cone(1, 2)])
+def test_capped_shapes_keep_the_rim_sharp_under_nonuniform_scaling(shape):
+    scene = Scene()
+    parent = scene.add_group("Scaled", transformation=Scale.from_factors([2, 1, 3]))
+    scene.add(shape, parent=parent, u_resolution=8, show_edges=False)
+    drawing = SceneRenderer().draw(scene)
+    corners = drawing.vertices[:, :3].reshape(-1, 3, 3)
+    normals = drawing.normals.reshape(-1, 3, 3)
+    caps = np.ptp(corners[:, :, 2], axis=1) == 0
+    np.testing.assert_array_equal(normals[caps, :, :2], 0)
+    np.testing.assert_array_equal(np.abs(normals[caps, :, 2]), 1)
+    assert np.any(np.linalg.norm(normals[~caps, 1] - normals[~caps, 0], axis=1) > 0.1)
+    ring = np.all(np.isclose(drawing.vertices[:, :3], [2, 0, -3 if isinstance(shape, Cylinder) else 0]), axis=1)
+    assert len(np.unique(drawing.normals[ring].round(6), axis=0)) == 2
+
+
+@pytest.mark.parametrize(
+    ("shape", "triangles", "segments"),
+    [(Box(2, 1, 0), 2, 4), (Box(2, 0, 0), 0, 1), (Box(0), 0, 0), (Capsule(1, 0), 80, 6), (Capsule(0, 2), 0, 1)],
+)
+def test_degenerate_shapes_draw_their_remaining_extent(shape, triangles, segments):
+    scene = Scene()
+    scene.add(shape, u_resolution=8, v_resolution=6)
+    drawing = SceneRenderer().draw(scene)
+    assert len(drawing.vertices) == 3 * triangles
+    assert sum(len(batch.rows) for batch in drawing.components) == 2 * segments
 
 
 def test_parametric_surface_fill_boundary_and_grid_are_independent_and_pickable():

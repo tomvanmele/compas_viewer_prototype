@@ -23,6 +23,7 @@ from compas.scene import PolygonObject
 from compas.scene import PolylineObject
 from compas.scene import Scene
 from compas.scene import SceneObject
+from compas.scene import ShapeObject
 from compas.scene import SurfaceObject
 from compas.scene import VectorObject
 
@@ -35,6 +36,7 @@ from .reference_renderer import draw_plane
 from .reference_renderer import draw_vector
 from .scene_drawing import ObjectDrawing
 from .scene_drawing import SceneDrawing
+from .shape_renderer import draw_shape
 from .stroke_renderer import draw_arc
 from .stroke_renderer import draw_curve
 from .stroke_renderer import draw_line
@@ -97,6 +99,7 @@ class SceneRenderer:
         self._draw = singledispatch(_unsupported)
         self.register(MeshObject, MeshRenderer.draw)
         self.register(PolygonalSurfaceObject, MeshRenderer.draw)
+        self.register(ShapeObject, draw_shape)
         self.register(SurfaceObject, draw_surface)
         self.register(PointObject, draw_point)
         self.register(LineObject, draw_line)
