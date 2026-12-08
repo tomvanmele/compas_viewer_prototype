@@ -4,6 +4,7 @@ from contextlib import nullcontext
 from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import UUID
 from zipfile import ZIP_DEFLATED
 from zipfile import BadZipFile
 from zipfile import ZipFile
@@ -57,7 +58,7 @@ class SceneFileStore:
         self._brep_backend = brep_backend
 
     def load(self, path: Path) -> SceneDocument:
-        """Load a scene and bind its stored items by GUID.
+        """Load a scene with its document-owned item store, including unplaced data.
 
         Parameters
         ----------
@@ -95,12 +96,15 @@ class SceneFileStore:
             raise TypeError("The archive member scene.json must contain a Core Scene.")
         if not isinstance(items, list) or not all(isinstance(item, Data) for item in items):
             raise TypeError("The archive member items.json must contain a list of COMPAS Data objects.")
-        scene.bind_many(items)
+        item_store = {item.guid: item for item in items}
+        if len(item_store) != len(items):
+            raise ValueError("Duplicate item GUID in the scene archive.")
+        document = SceneDocument(scene, item_store=item_store)
         _check_bindings(scene)
-        return SceneDocument(scene)
+        return document
 
     def save(self, document: SceneDocument, path: Path) -> None:
-        """Atomically replace the file with a scene archive.
+        """Atomically save the scene and every item in the document store.
 
         Parameters
         ----------
@@ -125,7 +129,7 @@ class SceneFileStore:
         scene = document.scene
         _check_bindings(scene)
         description = json_dumps(scene)
-        bindings = json_dumps(list(scene.item_store.values()))
+        bindings = json_dumps(list(document.item_store.values()))
         with TemporaryDirectory(dir=path.parent) as directory:
             staged = Path(directory) / path.name
             with ZipFile(staged, "w", compression=ZIP_DEFLATED) as archive:
@@ -134,23 +138,34 @@ class SceneFileStore:
             staged.replace(path)
 
 
-def _check_bindings(scene: Scene) -> None:
-    """Validate that the scene store contains all referenced object and annotation items.
+def _check_bindings(scene: Scene) -> set[UUID]:
+    """Validate and collect the item GUIDs referenced by a scene.
 
     Parameters
     ----------
     scene
         The Core scene.
 
+    Returns
+    -------
+    set[UUID]
+        The GUIDs referenced by scene objects and annotations.
+
     Examples
     --------
     >>> scene = Scene(context="ViewerPrototype")
     >>> _ = scene.add_group("Assembly")
     >>> _check_bindings(scene)
+    set()
 
     """
     items = scene.item_store
+    referenced = set()
     for entry in chain(scene.object_store.values(), scene.annotations):
         guid = entry.item_guid
-        if guid is not None and guid not in items:
+        if guid is None:
+            continue
+        if guid not in items:
             raise ValueError(f"{entry.name!r} (scene entry {entry.guid}) references missing item {guid}.")
+        referenced.add(guid)
+    return referenced

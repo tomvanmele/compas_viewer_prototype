@@ -28,7 +28,7 @@ type ExportBatches = dict[UUID, list[tuple[int, "VertexRows", float]]]
 
 
 def export_scene(scene: Scene, path: Path, *, selection: Iterable[UUID] | None = None, renderer: SceneRenderer | None = None) -> None:
-    """Write all or selected scene branches to a single exchange file.
+    """Write all or selected scene branches and their referenced items.
 
     Parameters
     ----------
@@ -63,8 +63,9 @@ def export_scene(scene: Scene, path: Path, *, selection: Iterable[UUID] | None =
         staged = Path(directory) / path.name
         if suffix == ".json":
             exported = scene if selection is None else _selected_scene(scene, roots)
-            _check_bindings(exported)
-            json_dump({"scene": exported, "items": list(exported.item_store.values())}, staged, pretty=True)
+            referenced = _check_bindings(exported)
+            items = [item for guid, item in exported.item_store.items() if guid in referenced]
+            json_dump({"scene": exported, "items": items}, staged, pretty=True)
         else:
             included = None if selection is None else frozenset(obj.guid for root in roots for obj in (root, *root.descendants))
             drawing = (renderer or SceneRenderer()).draw(scene, include=included)

@@ -7,9 +7,12 @@ from compas.datastructures import Graph
 from compas.geometry import Point
 from compas.geometry import Scale
 from compas.geometry import Translation
+from compas.scene import PointObject
 from compas.scene import Scene
+from compas_viewer_prototype.editor import DeleteObjects
 from compas_viewer_prototype.editor import DocumentChange
 from compas_viewer_prototype.editor import DocumentEditor
+from compas_viewer_prototype.editor import InsertObjects
 from compas_viewer_prototype.editor import MoveObjects
 from compas_viewer_prototype.editor import RenameObject
 from compas_viewer_prototype.editor import SceneDocument
@@ -66,6 +69,64 @@ def test_failed_edit_leaves_history_intact():
         editor.execute(RenameObject(scene.guid, "Other object"))
     assert editor.undo()
     assert marker.name == "Marker"
+
+
+def test_delete_preserves_document_data_and_undo_of_import_restores_saved_store():
+    preexisting = Point(1, 0, 0)
+    imported = Point(2, 0, 0)
+    first = PointObject(preexisting)
+    second = PointObject(imported)
+    document = SceneDocument(Scene(), item_store={preexisting.guid: preexisting})
+    editor = DocumentEditor(document)
+    editor.mark_saved()
+
+    assert editor.execute(InsertObjects((first, second)))
+    assert document.item_store[imported.guid] is imported
+    assert editor.execute(DeleteObjects((second.guid,)))
+    assert document.item_store[imported.guid] is imported
+    assert editor.undo()
+    assert second.item is imported
+    assert editor.undo()
+    assert document.item_store == {preexisting.guid: preexisting}
+    assert not editor.is_modified
+    assert editor.redo()
+    assert second.item is imported
+    assert editor.undo()
+    assert document.item_store == {preexisting.guid: preexisting}
+
+
+def test_failed_insertion_releases_only_its_new_items():
+    original = Point(0, 0, 0)
+    new = PointObject(Point(1, 0, 0))
+    document = SceneDocument(Scene(), item_store={original.guid: original})
+    editor = DocumentEditor(document)
+
+    with pytest.raises(ValueError, match="already belongs"):
+        editor.execute(InsertObjects((new, new)))
+
+    assert not document.scene.objects
+    assert document.item_store == {original.guid: original}
+    assert not editor.undo()
+
+
+def test_failed_redo_preserves_a_conflicting_external_item():
+    first = PointObject(Point(1, 0, 0))
+    second_item = Point(2, 0, 0)
+    second = PointObject(second_item)
+    store = {}
+    document = SceneDocument(Scene(), item_store=store)
+    editor = DocumentEditor(document)
+    assert editor.execute(InsertObjects((first, second)))
+    assert editor.undo()
+
+    conflict = second_item.copy(copy_guid=True)
+    store[conflict.guid] = conflict
+    with pytest.raises(ValueError, match="different data item"):
+        editor.redo()
+
+    assert not document.scene.objects
+    assert list(document.item_store) == [conflict.guid]
+    assert document.item_store[conflict.guid] is conflict
 
 
 def test_move_branches_uses_new_ancestors_and_restores_sibling_order():

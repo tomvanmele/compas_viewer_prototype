@@ -527,7 +527,7 @@ class Viewer:
         export_scene(self.scene, path if path.suffix else path.with_suffix(".json"), selection=self.selected_object_guids if selected else None, renderer=self._scene_renderer)
 
     def add_items(self, items: Iterable["Data"], *, parent: UUID | None = None) -> tuple["SceneObject", ...]:
-        """Add and select occurrences for the supplied geometry as a single edit.
+        """Add document data and select its scene occurrences as a single edit.
 
         Parameters
         ----------
@@ -547,7 +547,7 @@ class Viewer:
         >>> (occurrence,) = viewer.add_items([Point(1, 2, 3)])  # doctest: +SKIP
 
         """
-        known_items = dict(self.scene.item_store)
+        known_items = dict(self.editor.document.item_store)
         objects = []
         for item in items:
             if item.guid in known_items and known_items[item.guid] is not item:

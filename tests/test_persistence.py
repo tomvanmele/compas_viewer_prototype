@@ -61,6 +61,27 @@ def test_failed_save_leaves_existing_document_readable(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == [path]
 
 
+def test_document_persists_unplaced_items_and_can_reuse_them_after_open(tmp_path):
+    placed = Point(1, 2, 3)
+    unplaced = Point(4, 5, 6)
+    scene = Scene()
+    occurrence = scene.add(placed)
+    document = SceneDocument(scene, item_store={unplaced.guid: unplaced})
+    scene.remove(occurrence)
+    assert document.item_store[placed.guid] is placed
+    assert document.item_store[unplaced.guid] is unplaced
+
+    path = tmp_path / "unplaced.compasscene"
+    store = SceneFileStore()
+    store.save(document, path)
+    restored = store.load(path)
+    assert not restored.scene.objects
+    assert set(restored.item_store) == {placed.guid, unplaced.guid}
+    reference = restored.scene.add_reference(placed.guid, name="Placed again", object_type=PointObject)
+    assert reference.item is restored.item_store[placed.guid]
+    assert reference.item == placed
+
+
 @pytest.mark.parametrize("suffix", [".compasscene", ".json"])
 def test_legacy_scene_settings_are_migrated_before_binding_the_saved_items(tmp_path, suffix):
     scene = Scene("Survey")

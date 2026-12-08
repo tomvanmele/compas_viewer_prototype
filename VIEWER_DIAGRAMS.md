@@ -42,11 +42,12 @@ Omit `extensions` for the stock UI, pass `extensions=()` for a bare viewport, or
 
 ```mermaid
 flowchart TB
-    Doc["<b>SceneDocument</b><br/>Wraps the working Core Scene"] --> Scene
+    Doc["<b>SceneDocument</b><br/>Owns the working Core Scene and item store"] --> Scene
     Scene["<b>Core Scene</b><br/>Owns hierarchy and item bindings"]
     Scene --> A["<b>Occurrence A</b><br/>Own GUID, parent, placement,<br/>visibility, and style"]
     Scene --> B["<b>Occurrence B</b><br/>Own GUID, parent, placement,<br/>visibility, and style"]
-    A -->|item_guid| Item["<b>Shared geometry</b><br/>Stored once in Core's item store"]
+    A -->|item_guid| Item["<b>Shared geometry</b><br/>Stored once in the document item store"]
+    Doc --> Item
     B -->|same item_guid| Item
 ```
 

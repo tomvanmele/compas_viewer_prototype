@@ -1,6 +1,7 @@
 """Remove scene branches and restore their original placements on undo."""
 
 from dataclasses import dataclass
+from dataclasses import field
 from typing import TYPE_CHECKING
 from typing import ClassVar
 from uuid import UUID
@@ -21,6 +22,8 @@ class DeleteObjects:
     ----------
     guids
         The scene occurrence identifiers.
+    _introduced_items
+        Items to release when this command reverses an insertion that originally added them.
 
     Examples
     --------
@@ -41,6 +44,7 @@ class DeleteObjects:
     """
 
     guids: tuple[UUID, ...]
+    _introduced_items: tuple[UUID, ...] = field(default=(), kw_only=True, repr=False)
     history_label: ClassVar[str] = "Delete objects"
 
     @property
@@ -63,7 +67,7 @@ class DeleteObjects:
         return DocumentChange.SCENE
 
     def apply(self, document: SceneDocument) -> "_RestoreObjects | None":
-        """Detach selected branches and capture their original sibling positions.
+        """Detach selected branches and release data only when undoing its introduction.
 
         Parameters
         ----------
@@ -105,13 +109,14 @@ class DeleteObjects:
         if not roots:
             return None
 
-        inverse = _RestoreObjects(tuple(roots), tuple(removed.values()))
+        inverse = _RestoreObjects(tuple(roots), tuple(removed.values()), self._introduced_items)
         try:
             for root in roots:
                 scene.remove(root)
         except Exception:
             inverse.restore(scene)
             raise
+        document._discard_unreferenced_items(self._introduced_items)
         return inverse
 
 
@@ -128,6 +133,8 @@ class _RestoreObjects:
         The top-level occurrences removed by the delete command.
     placements
         The detached occurrences with their original parent GUIDs and sibling indices.
+    introduced_items
+        The data originally introduced with the restored occurrences.
 
     Examples
     --------
@@ -144,6 +151,7 @@ class _RestoreObjects:
 
     roots: tuple["SceneObject", ...]
     placements: tuple[_Placement, ...]
+    introduced_items: tuple[UUID, ...]
 
     @property
     def change(self) -> DocumentChange:
@@ -168,7 +176,7 @@ class _RestoreObjects:
         return DocumentChange.SCENE
 
     def apply(self, document: SceneDocument) -> DeleteObjects:
-        """Undo deletion and return the operation for redo.
+        """Restore occurrences and preserve the data lifetime for the inverse edit.
 
         Parameters
         ----------
@@ -193,14 +201,17 @@ class _RestoreObjects:
 
         """
         scene = document.scene
+        items = document.item_store
+        introduced = tuple(guid for guid in self.introduced_items if guid not in items)
         try:
             self.restore(scene)
         except Exception:
             for root in self.roots:
                 if root.scene is scene:
                     scene.remove(root)
+            document._discard_unreferenced_items(introduced)
             raise
-        return DeleteObjects(tuple(root.guid for root in self.roots))
+        return DeleteObjects(tuple(root.guid for root in self.roots), _introduced_items=introduced)
 
     def restore(self, scene: "Scene") -> None:
         """Restore detached objects in parent-first sibling order.

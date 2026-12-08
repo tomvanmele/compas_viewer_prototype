@@ -11,6 +11,7 @@ from compas.geometry import Line
 from compas.geometry import Point
 from compas.geometry import Translation
 from compas.scene import Scene
+from compas_viewer_prototype import SceneDocument
 from compas_viewer_prototype.persistence import export_scene
 from compas_viewer_prototype.persistence import load_scene_json
 
@@ -23,10 +24,13 @@ def test_json_export_preserves_bound_items_and_standalone_selection(tmp_path):
     marker = scene.add(shared, parent=group, color=Color.red())
     hidden = scene.add(shared, parent=group, show=False)
     outside = scene.add(Point(4, 5, 6))
+    unplaced = Point(9, 9, 9)
+    document = SceneDocument(scene, item_store={unplaced.guid: unplaced})
 
     full_path = tmp_path / "full.json"
-    export_scene(scene, full_path)
+    export_scene(document.scene, full_path)
     full = load_scene_json(full_path)
+    assert unplaced.guid not in full.item_store
     assert full.object(parent.guid).children == (full.object(group.guid),)
     assert full.object(outside.guid).item == outside.item
 

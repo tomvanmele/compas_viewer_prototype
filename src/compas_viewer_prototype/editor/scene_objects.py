@@ -73,7 +73,7 @@ class InsertObjects:
     history_label: ClassVar[str] = "Add objects"
 
     def apply(self, document: SceneDocument) -> DeleteObjects | None:
-        """Attach the occurrences and return the command that removes them.
+        """Attach occurrences and record any document items introduced by the edit.
 
         Parameters
         ----------
@@ -96,15 +96,22 @@ class InsertObjects:
         """
         scene = document.scene
         parent = scene.root_node if self.parent is None else scene.node(self.parent)
+        items = document.item_store
+        introduced = []
         attached = []
         try:
             for obj in self.objects:
+                guid = obj.item_guid
+                unbound = guid is not None and guid not in items
                 attached.append(scene.add_object(obj, parent=parent))
+                if guid is not None and unbound and guid in items:
+                    introduced.append(guid)
         except Exception:
             for obj in reversed(attached):
                 scene.remove(obj)
+            document._discard_unreferenced_items(introduced)
             raise
-        return DeleteObjects(tuple(obj.guid for obj in attached)) if attached else None
+        return DeleteObjects(tuple(obj.guid for obj in attached), _introduced_items=tuple(introduced)) if attached else None
 
 
 @dataclass(frozen=True, slots=True)
