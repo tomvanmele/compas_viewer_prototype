@@ -46,6 +46,7 @@ from PySide6.QtWidgets import QStyle
 from PySide6.QtWidgets import QStyleOptionButton
 from PySide6.QtWidgets import QTableWidget
 from PySide6.QtWidgets import QTabWidget
+from PySide6.QtWidgets import QTextBrowser
 from PySide6.QtWidgets import QToolBar
 from PySide6.QtWidgets import QToolButton
 from PySide6.QtWidgets import QTreeWidget
@@ -2028,7 +2029,8 @@ def test_native_scene_sidebar_width_split_and_scroll(application):
     window = viewer.window
     dock = window.findChild(QDockWidget, "viewer.scene")
     tree = dock.findChild(QTreeWidget)
-    splitter = dock.findChild(QSplitter)
+    splitter = tree.parentWidget()
+    assert isinstance(splitter, QSplitter)
     settings = splitter.widget(1)
     assert isinstance(settings, QScrollArea)
     window.show()
@@ -2089,30 +2091,44 @@ def test_data_tab_tracks_document_items_and_details(tmp_path):
     point = Point(1, 2, 3, name="Spare point")
     scene = Scene()
     first = scene.add(mesh, name="First occurrence")
-    scene.add(mesh, name="Second occurrence")
+    group = scene.add_group("Hidden group", show=False)
+    second = scene.add(mesh, parent=group, name="Second occurrence")
     document = SceneDocument(scene, item_store={point.guid: point})
     viewer = Viewer(document)
     try:
         tabs = viewer.window.findChild(QTabWidget, "viewerSidebarTabs")
         table = tabs.findChild(QTableWidget, "viewerDataTable")
+        details = tabs.findChild(QTextBrowser, "viewerDataDetails")
         assert [tabs.tabText(i) for i in range(tabs.count())] == ["Scene", "Data"]
         assert tabs.currentIndex() == 0
         tabs.setCurrentIndex(1)
         assert table.rowCount() == 2
-        assert [[table.item(row, column).text() for column in range(3)] for row in range(2)] == [
-            ["Spare point", "Point", "Details"],
-            ["Mesh data", "Mesh", "Details"],
+        assert [[table.item(row, column).text() for column in range(table.columnCount())] for row in range(2)] == [
+            ["Spare point", "Point"],
+            ["Mesh data", "Mesh"],
         ]
         assert table.item(1, 0).data(Qt.ItemDataRole.UserRole) == mesh.guid
         assert not table.item(0, 0).icon().isNull() and not table.item(1, 0).icon().isNull()
+        assert details.isReadOnly() and details.toPlainText() == "Select a data item to see its details."
 
         table.setCurrentCell(1, 0)
-        QTest.keyClick(table, Qt.Key.Key_Return)
-        dialog = viewer.window.findChild(QDialog, "itemDetails")
-        assert dialog.isVisible()
-        values = {label.text() for label in dialog.findChildren(QLabel)}
-        assert {"Mesh data", mesh.__dtype__, str(mesh.guid), "Scene occurrences", "2", "Vertices", "8", "Faces", "6"} <= values
-        dialog.reject()
+        assert viewer.selected_object_guids == (first.guid, second.guid)
+        assert viewer._viewport._selected == {first.guid}
+        assert {"Mesh data", mesh.__dtype__, str(mesh.guid), "Scene occurrences", "2", "Vertices", "8", "Faces", "6"} <= set(details.toPlainText().splitlines())
+
+        QTest.keyClick(table, Qt.Key.Key_Up)
+        assert viewer.selected_object_guids == ()
+        assert not viewer._viewport._selected
+        assert str(point.guid) in details.toPlainText() and str(mesh.guid) not in details.toPlainText()
+
+        table.selectAll()
+        assert viewer.selected_object_guids == (first.guid, second.guid)
+        assert {str(point.guid), str(mesh.guid)} <= set(details.toPlainText().splitlines())
+        viewer.select_object(second.guid)
+        viewer.run_action("viewer.delete_selected")
+        assert "Scene occurrences\n1" in details.toPlainText()
+        assert viewer.editor.undo()
+        assert "Scene occurrences\n2" in details.toPlainText()
 
         viewer.select_object(first.guid)
         added = Point(5, 5, 5, name="New point")
@@ -2128,6 +2144,8 @@ def test_data_tab_tracks_document_items_and_details(tmp_path):
         added.name = "Renamed data"
         viewer.refresh_scene()
         assert table.item(2, 0).text() == "Renamed data"
+        assert {str(point.guid), str(mesh.guid)} <= set(details.toPlainText().splitlines())
+        assert not viewer.selected_object_guids
 
         other = Point(9, 9, 9, name="Another document")
         path = tmp_path / "unplaced.compasscene"
@@ -2136,47 +2154,188 @@ def test_data_tab_tracks_document_items_and_details(tmp_path):
         assert tabs.currentIndex() == 1
         assert table.rowCount() == 1
         assert table.item(0, 0).text() == other.name
+        assert not table.selectedItems() and details.toPlainText() == "Select a data item to see its details."
     finally:
         viewer.window.close()
 
 
-def test_native_data_tab_clicks_link_and_retints_item_icons(application):
+def test_data_tab_places_shared_items_and_undo_preserves_the_store(tmp_path, monkeypatch):
+    placed = Point(0, 0, 0, name="Reference")
+    unplaced = Point(4, 0, 0, name="Spare point")
+    unsupported = Quaternion(1, 0, 0, 0)
+    items = {item.guid: item for item in (placed, unplaced, unsupported)}
+    scene = Scene()
+    group = scene.add_group("Survey")
+    original = scene.add(placed, parent=group, color=Color.red(), transformation=Translation.from_vector([1, 0, 0]))
+    viewer = Viewer(SceneDocument(scene, item_store=items))
+    path = tmp_path / "placed-data.compasscene"
+    viewer.save_document(path)
+    try:
+        tabs = viewer.window.findChild(QTabWidget, "viewerSidebarTabs")
+        tabs.setCurrentIndex(1)
+        table = tabs.findChild(QTableWidget, "viewerDataTable")
+        add = tabs.findChild(QPushButton, "viewerAddToScene")
+        assert not add.isEnabled()
+
+        errors = []
+        monkeypatch.setattr(QMessageBox, "critical", lambda parent, title, message: errors.append((title, message)))
+        table.selectAll()
+        add.click()
+        assert errors[0][0] == "Could not add scene objects"
+        assert scene.objects == [group, original] and not viewer.has_unsaved_changes
+
+        table.setCurrentCell(0, 0)
+        QTest.keyClick(table, Qt.Key.Key_Down, Qt.KeyboardModifier.ShiftModifier)
+        add.click()
+        duplicate, new = scene.root.children[1:]
+        assert duplicate.item is original.item is placed and new.item is unplaced
+        assert len({original.guid, duplicate.guid, new.guid}) == 3
+        assert duplicate.color != original.color and duplicate.transformation != original.transformation
+        assert viewer.selected_object_guids == (duplicate.guid, new.guid)
+        assert viewer.has_unsaved_changes and len(viewer.editor.history) == 1
+
+        assert viewer.editor.undo()
+        assert scene.root.children == (group,) and not viewer.has_unsaved_changes
+        assert set(viewer.editor.document.item_store) == {placed.guid, unplaced.guid, unsupported.guid}
+        assert viewer.editor.redo() and scene.root.children == (group, duplicate, new)
+        viewer.save_document(path)
+        viewer.open_document(path)
+        restored = viewer.scene
+        store = viewer.editor.document.item_store
+        assert restored.object(original.guid).item is restored.object(duplicate.guid).item is store[placed.guid]
+        assert restored.object(new.guid).item is store[unplaced.guid]
+        assert table.rowCount() == 3 and not add.isEnabled()
+    finally:
+        viewer.window.close()
+
+
+def test_native_data_tab_selects_items_retints_icons_and_resizes_details(application):
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
         pytest.skip("This check needs a native desktop window.")
 
     point = Point(0, 0, 0, name="Survey origin")
-    viewer = Viewer(SceneDocument(Scene(), item_store={point.guid: point}))
+    other = Point(0, 0, 0, name=point.name)
+    scene = Scene()
+    left = scene.add(point, transformation=Translation.from_vector([-2, 0, 0]), color=Color.red())
+    right = scene.add(point, transformation=Translation.from_vector([2, 0, 0]), color=Color.red())
+    independent = scene.add(other, color=Color.red())
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
     window = viewer.window
+    viewport = viewer._viewport
     tabs = window.findChild(QTabWidget, "viewerSidebarTabs")
     table = tabs.findChild(QTableWidget, "viewerDataTable")
+    splitter = tabs.findChild(QSplitter, "viewerDataSplitter")
+    details = tabs.findChild(QTextBrowser, "viewerDataDetails")
     window.show()
     window.activateWindow()
     try:
         assert QTest.qWaitForWindowExposed(window, 4000)
         tab_bar = tabs.tabBar()
         QTest.mouseClick(tab_bar, Qt.MouseButton.LeftButton, pos=tab_bar.tabRect(1).center())
-        assert table.isVisible()
+        assert table.isVisible() and details.isVisible()
+        handle = splitter.handle(1)
+        initial = splitter.sizes()
+        assert abs(3 * initial[1] - sum(initial)) <= 3
         for appearance, theme in (("light", LIGHT_THEME), ("dark", DARK_THEME)):
             viewer.set_appearance(appearance)
             item = table.item(0, 0)
             icon_pixels = _pixels(item.icon().pixmap(table.iconSize(), 2.0).toImage())
             assert np.any(np.all(icon_pixels == QColor(theme.text).getRgb(), axis=1))
-            link = table.item(0, 2)
-            assert link.foreground().color() == QColor(theme.accent)
             background = QColor(theme.panel).getRgb()[:3]
             pixels = _pixels(table.viewport().grab().toImage())[:, :3]
             assert np.count_nonzero(np.all(pixels == background, axis=1)) > len(pixels) / 2
+            divider = handle.grab().toImage()
+            assert divider.pixelColor(divider.rect().center()) == QColor(theme.divider)
 
-        QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=table.visualItemRect(table.item(0, 2)).center())
-        dialog = window.findChild(QDialog, "itemDetails")
-        assert dialog.isVisible()
-        labels = {label.text(): label for label in dialog.findChildren(QLabel)}
-        for value in (str(point.guid), point.__dtype__):
-            label = labels[value]
-            assert label.width() >= label.fontMetrics().horizontalAdvance(value)
-        dialog.reject()
+        center = handle.rect().center()
+        end = center - QPoint(0, 50)
+        QTest.mousePress(handle, Qt.MouseButton.LeftButton, pos=center)
+        QTest.mouseMove(handle, end)
+        QTest.mouseRelease(handle, Qt.MouseButton.LeftButton, pos=end)
+        adjusted = splitter.sizes()
+        assert adjusted[1] >= initial[1] + 40
+
+        QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=table.visualItemRect(table.item(0, 1)).center())
+        assert viewer.selected_object_guids == (left.guid, right.guid)
+        assert {str(point.guid), point.__dtype__} <= set(details.toPlainText().splitlines())
+        assert splitter.sizes() == adjusted
+        image = viewport.grabFramebuffer()
+        matrix = viewport._camera.matrix(viewport.width(), viewport.height())
+        for x, expected in ((-2, (255, 204, 0)), (0, (255, 0, 0)), (2, (255, 204, 0))):
+            clip = matrix @ np.array([x, 0, 0, 1])
+            cx, cy = clip[:2] / clip[3]
+            pixel = image.pixelColor(round((cx + 1) * image.width() / 2), round((1 - cy) * image.height() / 2))
+            assert pixel.getRgb()[:3] == pytest.approx(expected, abs=1)
+
+        viewer.select_object(None)
+        QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=table.visualItemRect(table.item(0, 0)).center())
+        assert viewer.selected_object_guids == (left.guid, right.guid)
+        QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier, pos=table.visualItemRect(table.item(1, 0)).center())
+        assert viewer.selected_object_guids == (left.guid, right.guid, independent.guid)
+        assert {str(point.guid), str(other.guid)} <= set(details.toPlainText().splitlines())
+
+        center = handle.rect().center()
+        end = center + QPoint(0, 90)
+        QTest.mousePress(handle, Qt.MouseButton.LeftButton, pos=center)
+        QTest.mouseMove(handle, end)
+        QTest.mouseRelease(handle, Qt.MouseButton.LeftButton, pos=end)
+        smaller = splitter.sizes()
+        assert smaller[1] <= adjusted[1] - 80
+        assert details.verticalScrollBar().maximum() > 0
+        details.verticalScrollBar().setValue(details.verticalScrollBar().maximum())
+        assert details.verticalScrollBar().value() > 0
+        QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=table.visualItemRect(table.item(0, 0)).center())
         QTest.mouseClick(tab_bar, Qt.MouseButton.LeftButton, pos=tab_bar.tabRect(0).center())
         assert tabs.currentIndex() == 0
+        tree = window.findChild(QTreeWidget)
+        assert {item.data(0, Qt.ItemDataRole.UserRole) for item in tree.selectedItems()} == {left.guid, right.guid}
+        QTest.mouseClick(tab_bar, Qt.MouseButton.LeftButton, pos=tab_bar.tabRect(1).center())
+        assert splitter.sizes() == smaller
+        add = tabs.findChild(QPushButton, "viewerAddToScene")
+        assert add.isVisible() and add.isEnabled()
+        QTest.mouseClick(add, Qt.MouseButton.LeftButton)
+        new = scene.root.children[-1]
+        assert new.item is point and viewer.selected_object_guids == (new.guid,)
+        assert "Scene occurrences\n3" in details.toPlainText()
+    finally:
+        window.close()
+
+
+def test_native_empty_viewport_click_clears_placed_and_unplaced_data_selection(application, tmp_path):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    placed = Point(0, 0, 0, name="Origin")
+    unplaced = Point(2, 0, 0, name="Spare point")
+    scene = Scene()
+    occurrence = scene.add(placed)
+    document = SceneDocument(scene, item_store={item.guid: item for item in (placed, unplaced)})
+    viewer = Viewer(document, config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
+    viewer.save_document(tmp_path / "data-selection.compasscene")
+    window = viewer.window
+    viewport = viewer._viewport
+    tabs = window.findChild(QTabWidget, "viewerSidebarTabs")
+    table = tabs.findChild(QTableWidget, "viewerDataTable")
+    details = tabs.findChild(QTextBrowser, "viewerDataDetails")
+    add = tabs.findChild(QPushButton, "viewerAddToScene")
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        tabs.setCurrentIndex(1)
+        empty_pixel = QPoint(20, 20)
+        for row, item, selected in ((0, placed, (occurrence.guid,)), (1, unplaced, ())):
+            QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=table.visualItemRect(table.item(row, 0)).center())
+            assert viewer.selected_object_guids == selected
+            assert str(item.guid) in details.toPlainText() and add.isEnabled()
+
+            QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier, pos=empty_pixel)
+            assert table.selectedItems() and viewer.selected_object_guids == selected
+
+            QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=empty_pixel)
+            assert not viewer.selected_object_guids
+            assert not table.selectedItems() and table.currentRow() == -1
+            assert details.toPlainText() == "Select a data item to see its details."
+            assert not add.isEnabled() and not viewer.has_unsaved_changes
     finally:
         window.close()
 

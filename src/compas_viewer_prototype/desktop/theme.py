@@ -105,7 +105,7 @@ def dock_separator_style(theme: Theme) -> str:
 
 
 def sidebar_style(theme: Theme) -> str:
-    """Paint sidebar tabs, inventory, and editing controls in the Viewer theme.
+    """Paint the sidebar tabs, Data split, and editing controls in the Viewer theme.
 
     Parameters
     ----------
@@ -165,6 +165,34 @@ def sidebar_style(theme: Theme) -> str:
             color: {theme.text};
             border: 0;
             padding: 4px;
+        }}
+        QPushButton#viewerAddToScene {{
+            background-color: {theme.window};
+            border: 1px solid {theme.divider};
+            border-radius: 4px;
+            padding: 4px 10px;
+        }}
+        QPushButton#viewerAddToScene:hover:enabled,
+        QPushButton#viewerAddToScene:focus:enabled {{
+            border-color: {theme.accent};
+        }}
+        QPushButton#viewerAddToScene:pressed:enabled {{
+            background-color: {theme.accent};
+            color: {theme.accent_text};
+        }}
+        QPushButton#viewerAddToScene:disabled {{
+            color: {theme.divider};
+        }}
+        QTextBrowser#viewerDataDetails {{
+            background-color: {theme.panel};
+            selection-background-color: {theme.accent};
+            selection-color: {theme.accent_text};
+        }}
+        QSplitter#viewerDataSplitter::handle:vertical {{
+            background-color: {theme.divider};
+        }}
+        QSplitter#viewerDataSplitter::handle:vertical:hover {{
+            background-color: {theme.accent};
         }}
         QLineEdit {{
             background-color: {theme.window};

@@ -105,7 +105,9 @@ When converting a solid such as a box into a mesh for the Viewer, use `box.to_po
 
 ## Inspect document data
 
-The right sidebar's **Data** tab lists all document items, including unplaced items. Each row shows the item's icon, name, and type. Click **Details** or press Enter on a focused row to see its GUID, scene occurrence count, and available topology counts.
+The right sidebar's **Data** tab lists all document items, including unplaced items. Select one or more rows to see their GUIDs, scene occurrence counts, and available topology counts in the lower pane. Drag the divider to resize it. The Viewer selects all scene objects that use the selected items and highlights the visible ones. Selecting only unplaced items clears the scene selection. Click an empty part of the viewport to clear both selections and the item details.
+
+Click **Add to Scene** to create one scene object at scene level for each selected item. Each object shares its original data and has its own placement and display settings. The Viewer selects the new objects and records the whole insertion as one undoable edit.
 
 ## Rewind or fast-forward document edits
 

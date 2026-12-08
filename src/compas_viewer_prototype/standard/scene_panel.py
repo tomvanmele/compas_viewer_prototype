@@ -32,7 +32,7 @@ from ..desktop.icons import svg_icon
 from ..editor import MoveObjects
 from ..editor import RenameObject
 from ..extensions import Panel
-from .data_panel import DataTable
+from .data_panel import DataPanel
 from .item_icons import item_icon_name
 from .object_settings import ObjectSettings
 
@@ -400,7 +400,7 @@ class _ScenePanel(QWidget):
 
 
 def _scene_and_data_tabs(viewer: "Viewer") -> QTabWidget:
-    """Place the Scene editor and document inventory in one sidebar.
+    """Place the Scene editor and Data inspector in one sidebar.
 
     Parameters
     ----------
@@ -424,7 +424,7 @@ def _scene_and_data_tabs(viewer: "Viewer") -> QTabWidget:
     tabs.setDocumentMode(True)
     tabs.tabBar().setDrawBase(False)
     tabs.addTab(_ScenePanel(viewer), "Scene")
-    tabs.addTab(DataTable(viewer), "Data")
+    tabs.addTab(DataPanel(viewer), "Data")
     return tabs
 
 

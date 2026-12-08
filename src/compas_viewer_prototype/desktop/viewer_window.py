@@ -67,6 +67,7 @@ class ViewerWindow(QMainWindow):
 
     scene_refreshed = Signal()
     selection_changed = Signal()
+    viewport_selection_cleared = Signal()
     isolation_changed = Signal()
     render_mode_changed = Signal()
 
