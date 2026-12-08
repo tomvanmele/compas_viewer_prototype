@@ -88,6 +88,8 @@ An extension can register its own pairing in `register(registry)` with `registry
 
 `GraphObject` supplies the selected node and edge sets, positions, and appearance for a bound graph. Node and edge batches retain the owning occurrence GUID for picking.
 
+`VolMeshObject` supplies independent vertex, edge, face, and cell selections for a bound volumetric mesh. The renderer emits one marker per selected vertex, one stroke per undirected edge, and one sheet per face, including shared cell interfaces. Explicit face settings take precedence over cell colors, followed by the lowest selected cell key. Wireframe adds unique face perimeters to the independent edge channel.
+
 Core `FrameObject`, `PlaneObject`, and `VectorObject` provide settings for reference geometry in the scene. Their renderers draw the frame axes, the finite plane patch, and the anchored vector. Plane Wireframe uses the square perimeter. Vector and normal shafts use world-space strokes with screen-space arrowheads. The Viewer shares the projected arrowhead polygons between painting and picking.
 
 ## Configuration, assets, and storage

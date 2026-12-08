@@ -26,6 +26,7 @@ from PySide6.QtWidgets import QWidget
 
 from compas.datastructures import Graph
 from compas.datastructures import Mesh
+from compas.datastructures import VolMesh
 from compas.geometry import Arc
 from compas.geometry import Brep
 from compas.geometry import Circle
@@ -68,6 +69,7 @@ _ICON_SIZE = 16
 _GEOMETRY_ICONS = {
     Mesh: "type",
     Graph: "geometry_graph",
+    VolMesh: "geometry_volmesh",
     Point: "geometry_point",
     Line: "geometry_line",
     LineCurve: "geometry_line",

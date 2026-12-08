@@ -30,6 +30,7 @@ from compas.geometry import Parabola
 from compas.geometry import PlanarSurface
 from compas.geometry import Plane
 from compas.geometry import Point
+from compas.geometry import Pointcloud
 from compas.geometry import Polygon
 from compas.geometry import PolygonalSurface
 from compas.geometry import Polyline
@@ -294,8 +295,8 @@ def test_polygonal_surface_uses_source_topology_for_drawing_and_picking():
 
 def test_unsupported_visible_objects_report_the_scene_object_type():
     scene = Scene(context="ViewerPrototype")
-    target = scene.add(VolMesh(), name="Survey volumes")
-    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey volumes'"):
+    target = scene.add(Pointcloud([[0, 0, 0]]), name="Survey cloud")
+    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey cloud'"):
         SceneRenderer().draw(scene)
 
     target.show = False
@@ -338,6 +339,95 @@ def test_graph_draws_selected_nodes_and_edges_for_owner_picking():
     assert renderer.draw(scene).pick(matrix, 87.5, 50, 100, 100) is None
     target.show_edges = False
     assert renderer.draw(scene).pick(matrix, 37.5, 50, 100, 100) is None
+
+
+@pytest.mark.parametrize(("middle_slice", "face_count", "edge_count"), [(False, 52, 75), (True, 20, 33)])
+def test_volmesh_grid_draws_unique_faces_and_edges(middle_slice, face_count, edge_count):
+    grid = VolMesh.from_meshgrid(3, 2, 2, 3, 2, 2)
+    cells = [cell for cell in grid.cells() if not middle_slice or 1 < grid.cell_centroid(cell).x < 2]
+    edges = [edge for cell in cells for edge in grid.cell_edges(cell)]
+    scene = Scene()
+    scene.add(grid, cell_keys=cells, edge_keys=[*edges, *(edge[::-1] for edge in edges)])
+    renderer = SceneRenderer()
+    drawing = renderer.draw(scene)
+    assert len(drawing.vertices) == face_count * 6
+    triangles = {frozenset(map(tuple, triangle)) for triangle in drawing.vertices[:, :3].reshape(-1, 3, 3)}
+    assert len(triangles) == face_count * 2
+    (strokes,) = drawing.components
+    assert strokes.primitive is Primitive.LINES and len(strokes.rows) == edge_count * 2
+    segments = {frozenset(map(tuple, edge)) for edge in strokes.rows[:, :3].reshape(-1, 2, 3)}
+    assert len(segments) == edge_count
+    wireframe = renderer.draw(scene, wireframe=True)
+    assert not len(wireframe.vertices) and len(wireframe.components) == 1
+    np.testing.assert_array_equal(wireframe.components[0].rows, strokes.rows)
+
+
+def test_volmesh_vertex_channel_draws_each_selected_key_once():
+    grid = VolMesh.from_meshgrid(2, 1, 1, 2, 1, 1)
+    key = next(iter(grid.vertices()))
+    scene = Scene()
+    parent = scene.add_group("Moved", transformation=Translation.from_vector([0.25, 0, 0]))
+    target = scene.add(grid, parent=parent, show_edges=False, show_cells=False, show_vertices=True, vertex_keys=[key, key, -1], vertex_color=Color.green(), vertex_size=10)
+    renderer = SceneRenderer()
+    matrix = np.eye(4, dtype=np.float32)
+    drawing = renderer.draw(scene, wireframe=True)
+    (markers,) = drawing.components
+    assert not drawing.vertices.size and markers.primitive is Primitive.POINTS and markers.size == 10
+    np.testing.assert_array_equal(markers.rows, [[0.25, 0, 0, 0, 1, 0]])
+    assert drawing.pick(matrix, 62.5, 50, 100, 100) == target.guid
+    target.show_vertices = False
+    assert not renderer.draw(scene).object_guids
+
+
+def test_volmesh_shared_face_appearance_and_wireframe_edge_union():
+    grid = VolMesh.from_meshgrid(2, 1, 1, 2, 1, 1)
+    first, second = grid.cells()
+    shared = next(face for face in grid.cell_faces(first) if grid.halfface_opposite_halfface(face) is not None)
+    opposite = grid.halfface_opposite_halfface(shared)
+    scene = Scene()
+    parent = scene.add_group("Volume", transformation=Translation.from_vector([1, 0, 0]))
+    edge = next(iter(grid.edges()))
+    target = scene.add(
+        grid,
+        parent=parent,
+        transformation=Translation.from_vector([2, 0, 0]),
+        cell_keys=[second, first],
+        face_keys=[opposite, shared],
+        edge_keys=[edge[::-1], edge],
+        edge_color={edge[::-1]: Color.yellow()},
+        cell_color={first: Color.red(), second: Color.blue()},
+        face_color=Color.green(),
+    )
+    renderer = SceneRenderer()
+    drawing = renderer.draw(scene)
+    assert len(drawing.vertices) == 66
+    triangles = drawing.vertices.reshape(-1, 3, 6)
+    interface = triangles[np.all(triangles[:, :, 0] == 4, axis=1)].reshape(-1, 6)
+    np.testing.assert_array_equal(interface[:, 3:], [Color.red().rgb] * 6)
+    (stroke,) = drawing.components
+    np.testing.assert_array_equal(stroke.rows[:, 3:], [Color.yellow().rgb] * 2)
+
+    target.cell_keys = [second]
+    drawing = renderer.draw(scene)
+    assert len(drawing.vertices) == 36
+    triangles = drawing.vertices.reshape(-1, 3, 6)
+    interface = triangles[np.all(triangles[:, :, 0] == 4, axis=1)].reshape(-1, 6)
+    np.testing.assert_array_equal(interface[:, 3:], [Color.blue().rgb] * 6)
+
+    target.show_faces = True
+    drawing = renderer.draw(scene)
+    assert len(drawing.vertices) == 36
+    triangles = drawing.vertices.reshape(-1, 3, 6)
+    interface = triangles[np.all(triangles[:, :, 0] == 4, axis=1)].reshape(-1, 6)
+    np.testing.assert_array_equal(interface[:, 3:], [Color.green().rgb] * 6)
+    target.show_cells = False
+    drawing = renderer.draw(scene)
+    assert len(drawing.vertices) == 6 and np.all(drawing.vertices[:, 0] == 4)
+    np.testing.assert_array_equal(drawing.vertices[:, 3:], [Color.green().rgb] * 6)
+    u, v, *_ = grid.halfface_vertices(shared)
+    target.edge_keys = [(v, u), (u, v)]
+    wireframe = renderer.draw(scene, wireframe=True)
+    assert [len(batch.rows) for batch in wireframe.components] == [6, 2]
 
 
 @pytest.mark.parametrize(

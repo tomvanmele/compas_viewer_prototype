@@ -30,6 +30,7 @@ from compas.scene import SceneObject
 from compas.scene import ShapeObject
 from compas.scene import SurfaceObject
 from compas.scene import VectorObject
+from compas.scene import VolMeshObject
 
 from .brep_renderer import draw_brep
 from .conic_renderer import draw_closed_conic
@@ -49,6 +50,7 @@ from .stroke_renderer import draw_line
 from .stroke_renderer import draw_polyline
 from .stroke_renderer import draw_unbounded_conic
 from .surface_renderer import draw_surface
+from .volmesh_renderer import draw_volmesh
 
 
 def _unsupported(target: SceneObject) -> ObjectDrawing:
@@ -107,6 +109,7 @@ class SceneRenderer:
         self._draw = singledispatch(_unsupported)
         self.register(MeshObject, MeshRenderer.draw)
         self.register(GraphObject, draw_graph)
+        self.register(VolMeshObject, draw_volmesh)
         self.register(PolygonalSurfaceObject, MeshRenderer.draw)
         self.register(BrepObject, draw_brep)
         self.register(ShapeObject, draw_shape)

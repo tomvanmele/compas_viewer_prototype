@@ -65,6 +65,7 @@ from compas.geometry import Parabola
 from compas.geometry import PlanarSurface
 from compas.geometry import Plane
 from compas.geometry import Point
+from compas.geometry import Pointcloud
 from compas.geometry import Polygon
 from compas.geometry import PolygonalSurface
 from compas.geometry import Polyline
@@ -90,6 +91,7 @@ from compas.scene import SceneStateField
 from compas.scene import ShapeObject
 from compas.scene import SurfaceObject
 from compas.scene import VectorObject
+from compas.scene import VolMeshObject
 from compas_viewer_prototype import GridSettings
 from compas_viewer_prototype import RenderMode
 from compas_viewer_prototype import SceneDocument
@@ -499,7 +501,7 @@ def test_open_action_replaces_document_and_updates_scene_panel(tmp_path, monkeyp
 
     previous = viewer.editor
     unsupported = Scene(context="ViewerPrototype")
-    unsupported.add(VolMesh())
+    unsupported.add(Pointcloud([[0, 0, 0]]))
     SceneFileStore().save(SceneDocument(unsupported), path)
     with pytest.raises(TypeError, match="No renderer"):
         viewer.open_document(path)
@@ -1235,6 +1237,74 @@ def test_native_graph_picking_navigation_and_reopen(application, tmp_path):
         assert dict(restored.node_attributes("inlet")) == dict(graph.node_attributes("inlet"))
         assert restored.node_attribute("outlet", "enabled") is False
         assert not viewer.has_unsaved_changes
+    finally:
+        window.close()
+
+
+def test_native_volmesh_shared_face_blends_once_and_reopens(application, tmp_path):
+    """Verify shared-face blending and independent vertex picking across reopen."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    grid = VolMesh.from_meshgrid(2, 1, 1, 2, 1, 1)
+    shared = next(face for face in grid.faces() if grid.halfface_opposite_halfface(face) is not None)
+    opposite = grid.halfface_opposite_halfface(shared)
+    vertex = grid.halfface_vertices(shared)[0]
+    scene = Scene()
+    target = scene.add(
+        grid,
+        name="Shared interface",
+        show_cells=False,
+        show_faces=True,
+        face_keys=[shared, opposite],
+        show_edges=False,
+        face_color=Color.red(),
+        vertex_keys=[vertex],
+        vertex_color=Color.green(),
+        vertex_size=14,
+    )
+    config = ViewerConfig(viewport=ViewportConfig(initial_view=View.RIGHT, initial_render_mode=RenderMode.GHOSTED, show_grid=False, background=(0, 0, 0)))
+    viewer = Viewer(SceneDocument(scene), config=config)
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+
+    def sample(position, expected):
+        matrix = viewport._camera.matrix(viewport.width(), viewport.height())
+        clip = matrix @ np.array([*position, 1])
+        x, y = clip[:2] / clip[3]
+        framebuffer = viewport.grabFramebuffer()
+        pixel = QPoint(round((x + 1) * framebuffer.width() / 2), round((1 - y) * framebuffer.height() / 2))
+        color = framebuffer.pixelColor(pixel)
+        np.testing.assert_allclose(color.getRgb()[:3], expected, atol=1)
+        return QPoint(round((x + 1) * viewport.width() / 2), round((1 - y) * viewport.height() / 2))
+
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=sample((1, 0.28, 0.64), (128, 0, 0)))
+        assert viewer.selected_object_guid == target.guid
+        show_vertices = window.findChild(QCheckBox, "object.show_vertices")
+        assert not show_vertices.isChecked()
+        assert window.findChild(QCheckBox, "object.show_edges") is not None
+        assert window.findChild(QCheckBox, "object.show_cells") is not None
+        show_vertices.click()
+        assert target.show_vertices and viewer.editor.undo() and not target.show_vertices
+        assert viewer.editor.redo() and target.show_vertices
+
+        path = tmp_path / "shared-interface.compasscene"
+        viewer.save_document(path)
+        viewer.open_document(path)
+        restored = viewer.scene.object(target.guid)
+        assert isinstance(restored, VolMeshObject) and restored.volmesh.guid == grid.guid
+        assert restored.show_faces and restored.face_keys == [shared, opposite] and not restored.show_cells
+        assert restored.show_vertices and restored.vertex_keys == [vertex]
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=sample((1, 0.28, 0.64), (128, 0, 0)))
+        assert viewer.selected_object_guid == target.guid
+        window.findChild(QCheckBox, "object.show_faces").click()
+        viewer.select_object(None)
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=sample(grid.vertex_coordinates(vertex), (0, 128, 0)))
+        assert not restored.show_faces
+        assert viewer.selected_object_guid == target.guid
     finally:
         window.close()
 
