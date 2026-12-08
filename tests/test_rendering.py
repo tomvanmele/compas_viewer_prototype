@@ -9,6 +9,7 @@ import pytest
 from compas.colors import Color
 from compas.datastructures import Graph
 from compas.datastructures import Mesh
+from compas.datastructures import VolMesh
 from compas.geometry import Arc
 from compas.geometry import Bezier
 from compas.geometry import Box
@@ -293,12 +294,50 @@ def test_polygonal_surface_uses_source_topology_for_drawing_and_picking():
 
 def test_unsupported_visible_objects_report_the_scene_object_type():
     scene = Scene(context="ViewerPrototype")
-    target = scene.add(Graph(), name="Survey graph")
-    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey graph'"):
+    target = scene.add(VolMesh(), name="Survey volumes")
+    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey volumes'"):
         SceneRenderer().draw(scene)
 
     target.show = False
     assert SceneRenderer().draw(scene).vertices.shape == (0, 6)
+
+
+def test_graph_draws_selected_nodes_and_edges_for_owner_picking():
+    graph = Graph()
+    graph.add_node("outside", x=-3)
+    graph.add_node(("level", 2), x=-0.5, z=0.25)
+    graph.add_node(7, x=0.5, z=0.25)
+    graph.add_node("front-a", x=-0.7, z=-0.25)
+    graph.add_node("front-b", x=0.2, z=-0.25)
+    graph.add_edge("front-a", "front-b")
+    scene = Scene()
+    target = scene.add(
+        graph,
+        node_keys=["outside", ("level", 2), 7],
+        node_color={("level", 2): Color.red()},
+        node_size=10,
+        edge_width=3,
+        transformation=Translation.from_vector([0.25, 0, 0]),
+    )
+    renderer = SceneRenderer()
+    matrix = np.eye(4, dtype=np.float32)
+    drawing = renderer.draw(scene)
+    edges, nodes = drawing.components
+    assert edges.primitive is Primitive.LINES and edges.size == 3
+    assert nodes.primitive is Primitive.POINTS and nodes.size == 10 and len(nodes.rows) == 3
+    np.testing.assert_array_equal(nodes.rows[1], [-0.25, 0, 0.25, 1, 0, 0])
+    assert drawing.pick(matrix, 37.5, 50, 100, 100) == target.guid
+    assert drawing.pick(matrix, 59, 50, 100, 100) == target.guid
+    assert renderer.draw(scene, wireframe=True).pick(matrix, 87.5, 50, 100, 100) == target.guid
+
+    cover = scene.add(Polygon([[-0.4, -0.1, -0.5], [-0.1, -0.1, -0.5], [-0.25, 0.15, -0.5]]))
+    assert renderer.draw(scene).pick(matrix, 37.5, 50, 100, 100) == cover.guid
+    cover.show = False
+    target.show_nodes = False
+    assert renderer.draw(scene).pick(matrix, 37.5, 50, 100, 100) == target.guid
+    assert renderer.draw(scene).pick(matrix, 87.5, 50, 100, 100) is None
+    target.show_edges = False
+    assert renderer.draw(scene).pick(matrix, 37.5, 50, 100, 100) is None
 
 
 @pytest.mark.parametrize(

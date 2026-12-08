@@ -24,6 +24,7 @@ from PySide6.QtWidgets import QTreeWidgetItem
 from PySide6.QtWidgets import QVBoxLayout
 from PySide6.QtWidgets import QWidget
 
+from compas.datastructures import Graph
 from compas.datastructures import Mesh
 from compas.geometry import Arc
 from compas.geometry import Brep
@@ -66,6 +67,7 @@ if TYPE_CHECKING:
 _ICON_SIZE = 16
 _GEOMETRY_ICONS = {
     Mesh: "type",
+    Graph: "geometry_graph",
     Point: "geometry_point",
     Line: "geometry_line",
     LineCurve: "geometry_line",

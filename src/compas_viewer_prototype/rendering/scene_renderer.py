@@ -14,6 +14,7 @@ from compas.scene import CurveObject
 from compas.scene import EllipseObject
 from compas.scene import FrameObject
 from compas.scene import GeometryObject
+from compas.scene import GraphObject
 from compas.scene import Group
 from compas.scene import HyperbolaObject
 from compas.scene import LineObject
@@ -32,6 +33,7 @@ from compas.scene import VectorObject
 
 from .brep_renderer import draw_brep
 from .conic_renderer import draw_closed_conic
+from .graph_renderer import draw_graph
 from .mesh_renderer import MeshRenderer
 from .point_renderer import draw_point
 from .polygon_renderer import draw_polygon
@@ -104,6 +106,7 @@ class SceneRenderer:
         """
         self._draw = singledispatch(_unsupported)
         self.register(MeshObject, MeshRenderer.draw)
+        self.register(GraphObject, draw_graph)
         self.register(PolygonalSurfaceObject, MeshRenderer.draw)
         self.register(BrepObject, draw_brep)
         self.register(ShapeObject, draw_shape)

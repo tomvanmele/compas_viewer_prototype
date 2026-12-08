@@ -50,6 +50,7 @@ from compas.colors import Color
 from compas.data import json_dump
 from compas.datastructures import Graph
 from compas.datastructures import Mesh
+from compas.datastructures import VolMesh
 from compas.geometry import Arc
 from compas.geometry import Bezier
 from compas.geometry import Box
@@ -498,7 +499,7 @@ def test_open_action_replaces_document_and_updates_scene_panel(tmp_path, monkeyp
 
     previous = viewer.editor
     unsupported = Scene(context="ViewerPrototype")
-    unsupported.add(Graph())
+    unsupported.add(VolMesh())
     SceneFileStore().save(SceneDocument(unsupported), path)
     with pytest.raises(TypeError, match="No renderer"):
         viewer.open_document(path)
@@ -1182,6 +1183,58 @@ def test_native_brep_shading_trim_picking_and_reopen(application, tmp_path):
         assert len(reopened.brep.faces[0].loops) == 2
         assert pick(3, 0) is None
         assert pick(3, 0.65) == trimmed.guid
+    finally:
+        window.close()
+
+
+def test_native_graph_picking_navigation_and_reopen(application, tmp_path):
+    """Pick a graph in the native viewport and reopen its original node data."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    graph = Graph(default_node_attributes={"enabled": True})
+    graph.add_node("inlet", x=-0.8, label="Supply", capacity=18.5, tags=["water", "north"])
+    graph.add_node("outlet", x=0.8, enabled=False)
+    graph.add_edge("inlet", "outlet")
+    scene = Scene()
+    target = scene.add(graph, name="Distribution", node_size=14, edge_width=3)
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+
+    def screen(x):
+        clip = viewport._camera.matrix(viewport.width(), viewport.height()) @ np.array([x, 0, 0, 1])
+        cx, cy = clip[:2] / clip[3]
+        return QPoint(round((cx + 1) * viewport.width() / 2), round((1 - cy) * viewport.height() / 2))
+
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        QTest.mouseClick(viewport, Qt.MouseButton.RightButton, pos=screen(-0.8))
+        assert window.findChild(QDialog, "graphNodeAttributes") is None
+        assert viewer.selected_object_guid is None
+
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=screen(-0.8))
+        assert viewer.selected_object_guid == target.guid
+        viewer.set_view(View.PERSPECTIVE)
+        start = screen(-0.8)
+        yaw = viewport._camera.yaw
+        QTest.mousePress(viewport, Qt.MouseButton.RightButton, pos=start)
+        QTest.mouseMove(viewport, start + QPoint(35, 15))
+        QTest.mouseRelease(viewport, Qt.MouseButton.RightButton, pos=start + QPoint(35, 15))
+        assert viewport._camera.yaw != yaw
+
+        path = tmp_path / "graph.compasscene"
+        viewer.save_document(path)
+        viewer.open_document(path)
+        viewer.set_view(View.TOP)
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=screen(0.8))
+        assert viewer.selected_object_guid == target.guid
+        restored = viewer.scene.object(target.guid).item
+        assert isinstance(restored, Graph) and restored.guid == graph.guid
+        assert dict(restored.node_attributes("inlet")) == dict(graph.node_attributes("inlet"))
+        assert restored.node_attribute("outlet", "enabled") is False
+        assert not viewer.has_unsaved_changes
     finally:
         window.close()
 
