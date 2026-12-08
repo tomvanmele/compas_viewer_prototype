@@ -2,10 +2,12 @@
 
 from dataclasses import replace
 from math import pi
+from threading import Event
 
 import numpy as np
 import pytest
 from OpenGL import GL
+from PySide6.QtCore import QEvent
 from PySide6.QtCore import QPoint
 from PySide6.QtCore import QPointF
 from PySide6.QtCore import QRect
@@ -15,6 +17,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtGui import QDropEvent
 from PySide6.QtGui import QIcon
 from PySide6.QtGui import QImage
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtGui import QPalette
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
@@ -101,6 +104,7 @@ from compas_viewer_prototype import ViewerConfig
 from compas_viewer_prototype import ViewportColors
 from compas_viewer_prototype import ViewportConfig
 from compas_viewer_prototype import WindowConfig
+from compas_viewer_prototype.desktop.distance_overlay import DistanceOverlay
 from compas_viewer_prototype.desktop.orientation_overlay import OrientationOverlay
 from compas_viewer_prototype.desktop.viewport import surface_format
 from compas_viewer_prototype.editor import RenameObject
@@ -111,6 +115,7 @@ from compas_viewer_prototype.extensions import WindowLayout
 from compas_viewer_prototype.persistence import SceneFileStore
 from compas_viewer_prototype.persistence import load_scene_json
 from compas_viewer_prototype.rendering import MeshRenderer
+from compas_viewer_prototype.rendering import SceneDrawing
 from compas_viewer_prototype.standard import register_sidebar_actions
 from compas_viewer_prototype.theme import DARK_THEME
 from compas_viewer_prototype.theme import LIGHT_THEME
@@ -148,7 +153,7 @@ def test_default_scene_panel_tracks_editor_and_edit_menu():
 
     toolbar = window.findChild(QToolBar)
     menu_bar = window.findChild(QMenuBar)
-    _, edit, _, _, _ = menu_bar.actions()
+    edit = next(action for action in menu_bar.actions() if action.text() == "Edit")
     assert toolbar.actions() == [
         *[_menu_action(viewer, "View", view.value) for view in View],
         _menu_action(viewer, "View", "Fit Scene"),
@@ -1889,6 +1894,149 @@ def _menu_action(viewer, *path):
         parents.append(next(action for action in menu.actions() if action.text() == name))
         menu = parents[-1].menu()
     return next(action for action in menu.actions() if action.text() == path[-1])
+
+
+def test_native_analysis_menu_measures_scene_geometry(application, monkeypatch, tmp_path):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    box = scene.add(Box(2, 3, 4))
+    point = scene.add(Point(3, 4, 0))
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP)))
+    viewer.save_document(tmp_path / "analysis.compasscene")
+    window = viewer.window
+    viewport = window.findChild(QOpenGLWidget)
+    prompt = viewport.findChild(QLabel, "distanceMeasurementPrompt")
+    overlay = viewport.findChild(DistanceOverlay)
+    results = []
+    monkeypatch.setattr(QMessageBox, "information", lambda parent, title, result: results.append((title, result)))
+    distance_action = _menu_action(viewer, "Analysis", "Measure Distance")
+    area_action = _menu_action(viewer, "Analysis", "Measure Area…")
+    volume_action = _menu_action(viewer, "Analysis", "Measure Volume…")
+
+    def pixel(x, y, z):
+        matrix = viewport._camera.matrix(viewport.width(), viewport.height())
+        clip = matrix @ np.array([x, y, z, 1])
+        cx, cy = clip[:2] / clip[3]
+        return QPoint(round((cx + 1) * viewport.width() / 2), round((1 - cy) * viewport.height() / 2))
+
+    def click(x, y, z):
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pixel(x, y, z))
+
+    def hover(position):
+        event = QMouseEvent(
+            QEvent.Type.MouseMove,
+            QPointF(position),
+            QPointF(viewport.mapToGlobal(position)),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(viewport, event)
+
+    window.show()
+    window.raise_()
+    window.activateWindow()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        assert not area_action.isEnabled() and not volume_action.isEnabled()
+        viewer.select_objects((box.guid, point.guid))
+        assert not area_action.isEnabled() and not volume_action.isEnabled()
+        viewer.select_object(box.guid)
+        area_action.trigger()
+        volume_action.trigger()
+        assert results == [("Measure Area", "Area  52 scene units²"), ("Measure Volume", "Volume  24 scene units³")]
+        viewer.select_object(point.guid)
+        volume_action.trigger()
+        assert results[-1] == ("Measure Volume", "Volume requires geometry that encloses a solid.")
+        viewer.select_object(box.guid)
+
+        distance_action.trigger()
+        assert prompt.isVisible()
+        grid_pixel = pixel(0, 4, 0)
+        hover(grid_pixel + QPoint(4, 0))
+        assert overlay.isVisible() and overlay._snapped
+        assert overlay._start is None
+        assert overlay._end.toTuple() == pytest.approx((grid_pixel.x(), grid_pixel.y()), abs=1)
+        click(0, 4, 0)
+        assert prompt.text().startswith("Picked (0, 4, 0)")
+        free_pixel = pixel(0.4, 4.4, 0)
+        hover(free_pixel)
+        assert overlay.isVisible() and not overlay._snapped
+        assert overlay._start.toTuple() == pytest.approx((grid_pixel.x(), grid_pixel.y()), abs=1)
+        assert overlay._end == QPointF(free_pixel)
+        QApplication.sendEvent(viewport, QEvent(QEvent.Type.Leave))
+        assert overlay.isHidden()
+        point_pixel = pixel(3, 4, 0)
+        hover(point_pixel + QPoint(-4, 0))
+        assert overlay.isVisible() and overlay._snapped
+        assert overlay._start.toTuple() == pytest.approx((grid_pixel.x(), grid_pixel.y()), abs=1)
+        assert overlay._end.toTuple() == pytest.approx((point_pixel.x(), point_pixel.y()), abs=1)
+        QTest.keyClick(viewport, Qt.Key.Key_Escape)
+        assert prompt.isHidden() and overlay.isHidden()
+
+        distance_action.trigger()
+        click(0.4, 4.4, 0)
+        assert "No snap point nearby" in prompt.text()
+        click(0, 4, 0)
+        click(3, 4, 0)
+        assert results[-1] == ("Measure Distance", "Distance  3 scene units")
+        assert prompt.isHidden() and overlay.isHidden()
+
+        viewer.toggle_grid()
+        distance_action.trigger()
+        click(0, 4, 0)
+        assert "No snap point nearby" in prompt.text()
+        click(1, 1.5, 2)
+        assert prompt.text().startswith("Picked (1, 1.5, 2)")
+        click(3, 4, 0)
+        assert results[-1] == ("Measure Distance", "Distance  3.7749172 scene units")
+        assert viewer.selected_object_guids == (box.guid,)
+        assert not viewer.has_unsaved_changes
+    finally:
+        window.close()
+
+
+def test_distance_hover_replaces_a_pending_projection_after_camera_change(monkeypatch):
+    scene = Scene()
+    scene.add(Point(0, 0, 0))
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP)))
+    viewport = viewer._viewport
+    started, release = Event(), Event()
+    build_query = SceneDrawing.snap_query
+    projections = []
+
+    def build(drawing, matrix, size):
+        projections.append(matrix)
+        started.set()
+        assert release.wait(3)
+        return build_query(drawing, matrix, size)
+
+    monkeypatch.setattr("compas_viewer_prototype.desktop.viewport._BACKGROUND_SNAP_ROWS", 0)
+    monkeypatch.setattr(SceneDrawing, "snap_query", build)
+    try:
+        viewer.measure_distance()
+        assert started.wait(2)
+        position = QPointF(viewport.width() / 2, viewport.height() / 2)
+        viewport._preview_distance_at(position)
+        assert viewport._distance_query is None
+        assert viewport._distance_overlay.isHidden()
+        viewer.set_view(View.FRONT)
+        release.set()
+        for _ in range(100):
+            if not viewport._distance_overlay.isHidden():
+                break
+            QTest.qWait(20)
+        assert len(projections) == 2
+        assert not np.array_equal(*projections)
+        assert np.array_equal(viewport._distance_query.matrix, projections[1])
+        assert viewport._distance_overlay._snapped
+        assert not viewport._distance_overlay.isHidden()
+    finally:
+        release.set()
+        viewport._cancel_distance_measurement()
+        viewer.window.close()
 
 
 def test_flat_menu_dividers_and_render_mode_checks_follow_viewer_state():

@@ -58,7 +58,7 @@ def stroke_component(target: SceneObject, points: Iterable[Point], width: float,
 
 
 def draw_line(target: LineObject) -> ObjectDrawing:
-    """Draw the exact segment between the two Core line endpoints.
+    """Draw the exact segment and expose its two endpoints for snapping.
 
     Parameters
     ----------
@@ -79,11 +79,11 @@ def draw_line(target: LineObject) -> ObjectDrawing:
 
     """
     stroke = stroke_component(target, target.line, target.stroke_width)
-    return ObjectDrawing(np.empty((0, 6), dtype=np.float32), (stroke,))
+    return ObjectDrawing(np.empty((0, 6), dtype=np.float32), (stroke,), snap_points=(stroke.rows[:, :3],))
 
 
 def draw_polyline(target: PolylineObject) -> ObjectDrawing:
-    """Draw each consecutive segment of the original path.
+    """Draw the original path and expose its vertices for snapping.
 
     Parameters
     ----------
@@ -105,7 +105,7 @@ def draw_polyline(target: PolylineObject) -> ObjectDrawing:
     """
     points = target.polyline.points
     components = (stroke_component(target, points, target.stroke_width),) if len(points) >= 2 else ()
-    return ObjectDrawing(np.empty((0, 6), dtype=np.float32), components)
+    return ObjectDrawing(np.empty((0, 6), dtype=np.float32), components, snap_points=tuple(batch.rows[:, :3] for batch in components))
 
 
 def draw_curve(target: CurveObject) -> ObjectDrawing:

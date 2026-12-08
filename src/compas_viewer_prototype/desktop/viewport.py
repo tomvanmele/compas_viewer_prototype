@@ -1,16 +1,22 @@
 """Host the OpenGL renderer and translate Qt input to navigation and picking."""
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from math import dist
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+import numpy as np
 from PySide6.QtCore import QPointF
 from PySide6.QtCore import QRectF
 from PySide6.QtCore import Qt
+from PySide6.QtCore import QTimer
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QMessageBox
 
 from ..config import GridSettings
 from ..config import RenderMode
@@ -21,16 +27,20 @@ from ..interaction.shortcuts import FOCUS_SELECTED_SHORTCUT
 from ..interaction.shortcuts import VIEW_SHORTCUTS
 from ..rendering import SceneDrawing
 from ..rendering.opengl_renderer import OpenGLRenderer
+from ..rendering.snap_query import project_snap_point
 from ..rendering.viewport_helpers import grid_vertices
 from ..theme import LIGHT_THEME
 from ..theme import Theme
 from ..theme import ViewportColors
+from .distance_overlay import DistanceOverlay
 from .orientation_overlay import OrientationOverlay
 from .selection_overlay import SelectionOverlay
 
 if TYPE_CHECKING:
-    import numpy as np
+    from concurrent.futures import Future
+
     from numpy.typing import NDArray
+    from PySide6.QtCore import QEvent
     from PySide6.QtGui import QKeyEvent
     from PySide6.QtGui import QMouseEvent
     from PySide6.QtGui import QResizeEvent
@@ -38,9 +48,13 @@ if TYPE_CHECKING:
 
     from ..config import ViewportConfig
     from ..interaction import CameraSettings
+    from ..rendering.snap_query import SnapQuery
+    from ..rendering.snap_query import WorldPoint
 
 
 _KEY_VIEWS = {ord(key): view for view, key in VIEW_SHORTCUTS.items()}
+_SNAP_WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="viewer-snap")
+_BACKGROUND_SNAP_ROWS = 60_000
 
 
 def surface_format(samples: int = 4) -> QSurfaceFormat:
@@ -104,7 +118,7 @@ class Viewport(QOpenGLWidget):
     focus_selected_requested = Signal()
 
     def __init__(self, drawing: SceneDrawing, config: "ViewportConfig") -> None:
-        """Build the viewport and frame its initial drawing.
+        """Build the viewport, interaction overlays, and initial drawing.
 
         Parameters
         ----------
@@ -127,6 +141,20 @@ class Viewport(QOpenGLWidget):
         self._render_mode = config.initial_render_mode
         self._orientation = OrientationOverlay(self._camera, self)
         self._selection_overlay = SelectionOverlay(self)
+        self._distance_overlay = DistanceOverlay(self)
+        self._distance_prompt = QLabel(self)
+        self._distance_prompt.setObjectName("distanceMeasurementPrompt")
+        self._distance_prompt.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._distance_prompt.setAutoFillBackground(True)
+        self._distance_prompt.setMargin(8)
+        self._distance_prompt.move(12, 12)
+        self._distance_start: WorldPoint | None = None
+        self._distance_position: QPointF | None = None
+        self._distance_query: SnapQuery | None = None
+        self._distance_future: Future[SnapQuery] | None = None
+        self._distance_timer = QTimer(self)
+        self._distance_timer.setSingleShot(True)
+        self._distance_timer.timeout.connect(self._refresh_distance_preview)
         self._colors = ViewportColors(background=config.background)
         self._base_theme = LIGHT_THEME
         self._theme = self._colors.apply(self._base_theme)
@@ -252,7 +280,7 @@ class Viewport(QOpenGLWidget):
         return self._base_theme
 
     def set_drawing(self, drawing: SceneDrawing) -> None:
-        """Queue new geometry for upload when Qt next paints.
+        """Queue new geometry for upload and reset pending measurement points.
 
         Parameters
         ----------
@@ -265,9 +293,33 @@ class Viewport(QOpenGLWidget):
 
         """
         self._drawing = drawing
+        self._cancel_distance_measurement()
         self._update_clip_bounds()
         self._upload_pending = True
         self.update()
+
+    def measure_distance(self) -> None:
+        """Start a distance measurement with hover feedback and two clicks.
+
+        Examples
+        --------
+        Start measuring, then click two visible snap points.
+
+        >>> viewport.measure_distance()  # doctest: +SKIP
+
+        """
+        self._distance_start = None
+        self._distance_position = None
+        self._distance_overlay.hide()
+        self._distance_prompt.setText("Pick the first grid point, point, or vertex. Esc to cancel.")
+        self._distance_prompt.adjustSize()
+        self._distance_prompt.raise_()
+        self._distance_prompt.show()
+        self.setMouseTracking(True)
+        self.setFocus()
+        if self._distance_index(self._camera.matrix(self.width(), self.height())) is None:
+            self._distance_prompt.setText("Preparing snap points. Esc to cancel.")
+            self._distance_prompt.adjustSize()
 
     def fit_scene(self) -> None:
         """Frame the current scene drawing.
@@ -293,7 +345,7 @@ class Viewport(QOpenGLWidget):
 
         """
         self._camera.fit(points)
-        self.update()
+        self._camera_changed()
 
     def set_view(self, view: View) -> None:
         """Change the camera orientation.
@@ -310,7 +362,7 @@ class Viewport(QOpenGLWidget):
         """
         self._camera.set_view(view)
         self._orientation.update()
-        self.update()
+        self._camera_changed()
 
     def set_render_mode(self, mode: RenderMode) -> None:
         """Set the display mode and request a repaint.
@@ -342,7 +394,7 @@ class Viewport(QOpenGLWidget):
 
         """
         self._camera.set_field_of_view(degrees)
-        self.update()
+        self._camera_changed()
 
     def set_camera_settings(self, settings: "CameraSettings") -> None:
         """Apply camera settings and repaint the scene and world axes.
@@ -359,7 +411,7 @@ class Viewport(QOpenGLWidget):
         """
         self._camera.set_settings(settings)
         self._orientation.update()
-        self.update()
+        self._camera_changed()
 
     def set_theme(self, theme: Theme) -> None:
         """Change the base theme while retaining explicit color overrides.
@@ -449,7 +501,7 @@ class Viewport(QOpenGLWidget):
             self._guides = self._grid_vertices()
             self._update_clip_bounds()
             self._upload_pending = True
-            self.update()
+            self._camera_changed()
 
     def initializeGL(self) -> None:
         """Create GPU resources for the current Qt OpenGL context.
@@ -464,7 +516,7 @@ class Viewport(QOpenGLWidget):
         self.context().aboutToBeDestroyed.connect(self.release_renderer)
 
     def resizeEvent(self, event: "QResizeEvent") -> None:
-        """Keep the orientation and selection overlays aligned with the viewport.
+        """Align the viewport overlays after a resize.
 
         Parameters
         ----------
@@ -481,6 +533,27 @@ class Viewport(QOpenGLWidget):
         super().resizeEvent(event)
         self._orientation.move(12, max(0, self.height() - self._orientation.height() - 12))
         self._selection_overlay.setGeometry(self.rect())
+        self._distance_overlay.setGeometry(self.rect())
+        self._camera_changed()
+
+    def leaveEvent(self, event: "QEvent") -> None:
+        """Hide measurement feedback when the cursor leaves the viewport.
+
+        Parameters
+        ----------
+        event
+            The leave event supplied by Qt.
+
+        Examples
+        --------
+        Move the cursor out of the viewport while measuring.
+
+        >>> QTest.mouseMove(viewer.window, outside_viewport)  # doctest: +SKIP
+
+        """
+        self._distance_position = None
+        self._distance_overlay.hide()
+        super().leaveEvent(event)
 
     def paintGL(self) -> None:
         """Upload pending data and draw the current frame.
@@ -562,7 +635,7 @@ class Viewport(QOpenGLWidget):
             super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: "QMouseEvent") -> None:
-        """Update the selection rectangle or navigate with the active drag.
+        """Navigate, track a measurement, or update an active selection rectangle.
 
         Parameters
         ----------
@@ -578,12 +651,18 @@ class Viewport(QOpenGLWidget):
         """
         if self._selection_start is not None:
             position = event.position()
-            if self._is_selection_drag(self._selection_start, position):
+            if not self._distance_prompt.isHidden():
+                self._preview_distance_at(position)
+            elif self._is_selection_drag(self._selection_start, position):
                 bounds = QRectF(self._selection_start, position).normalized()
                 self._selection_overlay.show_rectangle(bounds, self._theme.accent)
             event.accept()
             return
         if self._last_position is None:
+            if not self._distance_prompt.isHidden():
+                self._preview_distance_at(event.position())
+                event.accept()
+                return
             super().mouseMoveEvent(event)
             return
         delta = event.position() - self._last_position
@@ -593,11 +672,13 @@ class Viewport(QOpenGLWidget):
         else:
             self._camera.orbit(delta.x(), delta.y())
             self._orientation.update()
-        self.update()
+        if not self._distance_prompt.isHidden():
+            self._distance_position = event.position()
+        self._camera_changed()
         event.accept()
 
     def mouseReleaseEvent(self, event: "QMouseEvent") -> None:
-        """Finish navigation, a single pick, or a directional window pick.
+        """Finish navigation or dispatch the completed left-button gesture.
 
         Parameters
         ----------
@@ -613,6 +694,8 @@ class Viewport(QOpenGLWidget):
         """
         if self._last_position is not None and event.button() in (Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton):
             self._last_position = None
+            if not self._distance_prompt.isHidden():
+                self._preview_distance_at(event.position())
             event.accept()
         elif self._selection_start is not None and event.button() == Qt.MouseButton.LeftButton:
             start = self._selection_start
@@ -623,7 +706,10 @@ class Viewport(QOpenGLWidget):
             width, height = self.width(), self.height()
             matrix = self._camera.matrix(width, height)
             extend = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
-            if dragged:
+            if not self._distance_prompt.isHidden():
+                if not dragged:
+                    self._measure_distance_at(matrix, position)
+            elif dragged:
                 guids = self._drawing.pick_window(matrix, start.toTuple(), position.toTuple(), width, height)
                 self.objects_picked.emit(guids, extend)
             else:
@@ -651,11 +737,11 @@ class Viewport(QOpenGLWidget):
         pixels = event.pixelDelta().y()
         steps = pixels / 40 if pixels else event.angleDelta().y() / 120
         self._camera.zoom(steps)
-        self.update()
+        self._camera_changed()
         event.accept()
 
     def keyPressEvent(self, event: "QKeyEvent") -> None:
-        """Apply a viewport shortcut or cancel a selection drag.
+        """Apply a viewport shortcut or cancel the active left-button interaction.
 
         Parameters
         ----------
@@ -670,9 +756,10 @@ class Viewport(QOpenGLWidget):
 
         """
         key = event.key()
-        if key == Qt.Key.Key_Escape and self._selection_start is not None:
+        if key == Qt.Key.Key_Escape and (self._selection_start is not None or not self._distance_prompt.isHidden()):
             self._selection_start = None
             self._selection_overlay.hide()
+            self._cancel_distance_measurement()
         elif key in _KEY_VIEWS:
             self.set_view(_KEY_VIEWS[key])
         elif key == ord(FIT_SCENE_SHORTCUT):
@@ -683,6 +770,202 @@ class Viewport(QOpenGLWidget):
             super().keyPressEvent(event)
             return
         event.accept()
+
+    def _measure_distance_at(self, matrix: "NDArray[np.float32]", position: QPointF) -> None:
+        """Accept a snapped point and report the distance after the second click.
+
+        Parameters
+        ----------
+        matrix
+            The current world-to-clip transformation.
+        position
+            The viewport click in logical pixels.
+
+        Examples
+        --------
+        Activate Measure Distance and click near a visible point.
+
+        >>> QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=point)  # doctest: +SKIP
+
+        """
+        point = self._distance_target(matrix, position)
+        if point is None and self._distance_future is not None:
+            self._distance_prompt.setText("Preparing snap points. Esc to cancel.")
+        elif point is None:
+            self._distance_prompt.setText("No snap point nearby. Pick a grid point, point, or vertex. Esc to cancel.")
+        elif self._distance_start is None:
+            self._distance_start = point
+            coordinates = ", ".join(f"{coordinate:.8g}" for coordinate in point)
+            self._distance_prompt.setText(f"Picked ({coordinates}). Pick the second point. Esc to cancel.")
+        else:
+            distance = dist(self._distance_start, point)
+            self._cancel_distance_measurement()
+            QMessageBox.information(self.window(), "Measure Distance", f"Distance  {distance:.8g} scene units")
+            return
+        self._distance_prompt.adjustSize()
+        self._show_distance_preview(matrix, position, point)
+
+    def _preview_distance_at(self, position: QPointF) -> None:
+        """Update the distance overlay for the cursor in the current view.
+
+        Parameters
+        ----------
+        position
+            The cursor in logical viewport pixels.
+
+        Examples
+        --------
+        Move near a point with the distance tool active.
+
+        >>> QTest.mouseMove(viewport, point_pixel)  # doctest: +SKIP
+
+        """
+        matrix = self._camera.matrix(self.width(), self.height())
+        self._show_distance_preview(matrix, position, self._distance_target(matrix, position))
+
+    def _distance_target(self, matrix: "NDArray[np.float32]", position: QPointF) -> "WorldPoint | None":
+        """Resolve a hover or click against the current view's snap index.
+
+        Parameters
+        ----------
+        matrix
+            The camera projection for this input event.
+        position
+            The cursor in logical viewport pixels.
+
+        Returns
+        -------
+        tuple[float, float, float] | None
+            The visible snap candidate, or None.
+
+        Examples
+        --------
+        >>> viewport._distance_target(matrix, position)  # doctest: +SKIP
+
+        """
+        query = self._distance_index(matrix)
+        return query.point_at(position.toTuple(), self._grid) if query is not None else None
+
+    def _distance_index(self, matrix: "NDArray[np.float32]") -> "SnapQuery | None":
+        """Reuse the current projection or prepare it without blocking on dense scenes.
+
+        Parameters
+        ----------
+        matrix
+            The camera's current world-to-clip transform.
+
+        Returns
+        -------
+        SnapQuery | None
+            The current index, or None while the background job is pending.
+
+        Examples
+        --------
+        >>> viewport.measure_distance()  # doctest: +SKIP
+
+        """
+        size = self.width(), self.height()
+        query = self._distance_query
+        if query is not None and query.viewport == size and np.array_equal(query.matrix, matrix):
+            return query
+        if self._distance_future is not None:
+            return None
+        self._distance_query = None
+        drawing = self._drawing
+        rows = len(drawing.vertices) + sum(len(points) for points in drawing.snap_points) + sum(len(batch.rows) for batch in drawing.components)
+        if rows >= _BACKGROUND_SNAP_ROWS:
+            self._distance_future = _SNAP_WORKER.submit(drawing.snap_query, matrix, size)
+            self._distance_timer.start(16)
+            return None
+        self._distance_query = drawing.snap_query(matrix, size)
+        return self._distance_query
+
+    def _refresh_distance_preview(self) -> None:
+        """Accept a completed index and resume hover for the latest camera view.
+
+        Examples
+        --------
+        Hold the cursor in place while a dense scene prepares its snap targets.
+
+        >>> QTest.qWait(200)  # doctest: +SKIP
+
+        """
+        future = self._distance_future
+        if future is not None:
+            if not future.done():
+                self._distance_timer.start(16)
+                return
+            self._distance_future = None
+            self._distance_query = future.result()
+            if self._distance_prompt.text().startswith("Preparing snap points"):
+                point = "first" if self._distance_start is None else "second"
+                self._distance_prompt.setText(f"Pick the {point} grid point, point, or vertex. Esc to cancel.")
+                self._distance_prompt.adjustSize()
+        if self._distance_position is not None and self._last_position is None:
+            self._preview_distance_at(self._distance_position)
+
+    def _show_distance_preview(self, matrix: "NDArray[np.float32]", position: QPointF, target: "WorldPoint | None") -> None:
+        """Draw the snap marker and the line from the confirmed first endpoint.
+
+        Parameters
+        ----------
+        matrix
+            The camera projection for both preview endpoints.
+        position
+            The cursor in logical viewport pixels.
+        target
+            The current world-space snap candidate, if any.
+
+        Examples
+        --------
+        >>> viewport._show_distance_preview(matrix, position, (0.0, 0.0, 0.0))  # doctest: +SKIP
+
+        """
+        if not QRectF(self.rect()).contains(position):
+            self._distance_position = None
+            self._distance_overlay.hide()
+            return
+        self._distance_position = position
+        viewport = self.width(), self.height()
+        start = project_snap_point(self._distance_start, matrix, viewport) if self._distance_start is not None else None
+        end = project_snap_point(target, matrix, viewport) if target is not None else None
+        self._distance_overlay.show_preview(QPointF(*start) if start is not None else None, QPointF(*end) if end is not None else position, end is not None, self._theme)
+
+    def _camera_changed(self) -> None:
+        """Reproject the saved endpoint while navigating without a hover query.
+
+        Examples
+        --------
+        >>> viewport.set_view(View.PERSPECTIVE)  # doctest: +SKIP
+
+        """
+        if self._distance_position is not None:
+            matrix = self._camera.matrix(self.width(), self.height())
+            self._show_distance_preview(matrix, self._distance_position, None)
+            if self._last_position is None:
+                self._distance_timer.start(45)
+        self.update()
+
+    def _cancel_distance_measurement(self) -> None:
+        """Clear measurement state and disable temporary pointer tracking.
+
+        Examples
+        --------
+        Start measuring, then use Escape or refresh the drawing to cancel.
+
+        >>> viewport._cancel_distance_measurement()  # doctest: +SKIP
+
+        """
+        self._distance_start = None
+        self._distance_position = None
+        self._distance_query = None
+        self._distance_timer.stop()
+        if self._distance_future is not None:
+            self._distance_future.cancel()
+            self._distance_future = None
+        self._distance_overlay.hide()
+        self._distance_prompt.hide()
+        self.setMouseTracking(False)
 
     def _is_selection_drag(self, start: QPointF, end: QPointF) -> bool:
         """Check whether a left gesture has started drawing a selection window.

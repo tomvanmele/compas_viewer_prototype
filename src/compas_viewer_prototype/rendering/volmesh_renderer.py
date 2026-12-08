@@ -26,7 +26,7 @@ type Face = tuple[list[int], Color]
 
 
 def draw_volmesh(target: VolMeshObject) -> ObjectDrawing:
-    """Draw each selected vertex, edge, and cell interface once.
+    """Draw unique selected components and expose their topology for snapping.
 
     Parameters
     ----------
@@ -76,7 +76,9 @@ def draw_volmesh(target: VolMeshObject) -> ObjectDrawing:
         markers = [(*positions[key], *vertex_colors[key].rgb) for key in vertices]
         components.append(ComponentDrawing(target.guid, Primitive.POINTS, np.asarray(markers, dtype=np.float32), target.vertex_size))
     outline = partial(_face_outline, target, faces, edges, positions) if faces else None
-    return ObjectDrawing(np.asarray(rows, dtype=np.float32).reshape(-1, 6), tuple(components), outline)
+    triangles = np.asarray(rows, dtype=np.float32).reshape(-1, 6)
+    snap_points = (triangles[:, :3],) if batch is None else (triangles[:, :3], batch.rows[:, :3])
+    return ObjectDrawing(triangles, tuple(components), outline, snap_points=snap_points)
 
 
 def _selected_faces(target: VolMeshObject) -> list[Face]:

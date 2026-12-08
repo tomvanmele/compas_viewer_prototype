@@ -575,6 +575,18 @@ class Viewer:
         """
         self._actions[action_id].run(self)
 
+    def measure_distance(self) -> None:
+        """Start a transient distance measurement in the viewport.
+
+        Examples
+        --------
+        Open the Viewer and click two grid points or geometry vertices.
+
+        >>> viewer.measure_distance()  # doctest: +SKIP
+
+        """
+        self._viewport.measure_distance()
+
     def fit_scene(self) -> None:
         """Frame the displayed scene geometry.
 

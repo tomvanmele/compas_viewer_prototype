@@ -16,7 +16,7 @@ from .scene_drawing import ObjectDrawing
 
 
 def draw_brep(target: GeometryObject) -> ObjectDrawing:
-    """Draw trimmed faces, edges, and vertices with the owning occurrence GUID.
+    """Draw trimmed faces and edges and expose the BRep vertices for snapping.
 
     Parameters
     ----------
@@ -69,7 +69,11 @@ def draw_brep(target: GeometryObject) -> ObjectDrawing:
         if points := brep.points:
             components.append(point_component(target, points, settings.vertex_size, color=settings.vertex_color))
     outline = (lambda: edges) if edges is not None and show_fill and not show_edges else None
-    return ObjectDrawing(faces, tuple(components), outline, normals)
+    snap_points = ()
+    if (len(faces) or (show_edges and edges is not None)) and (points := brep.points):
+        vertices = transform_points_numpy([tuple(point) for point in points], target.worldtransformation)
+        snap_points = (vertices.astype(np.float32),)
+    return ObjectDrawing(faces, tuple(components), outline, normals, snap_points)
 
 
 def _indexed_vertex_normals(positions: NDArray[np.float64], triangles: NDArray[np.intp]) -> NDArray[np.float64]:

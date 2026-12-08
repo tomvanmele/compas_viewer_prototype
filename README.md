@@ -89,6 +89,11 @@ Click a color square to open the color picker. A split square indicates mixed co
 | Edit | Undo, Redo, Document History, Delete Selected, Hide Selected, and Show All. |
 | View | Camera, rendering modes, framing, grid and axes, appearance, and sidebar controls. |
 | Select | Select by an object name substring, a base color from the scene, or an exact scene-object type. Invert Selection selects the remaining scene objects. |
+| Analysis | Measure Distance, Measure Area, and Measure Volume. |
+
+Choose **Analysis → Measure Distance** and hover near a target to see its snap marker. Click to set the first point, then follow the temporary line as you move the cursor to the second. Targets include visible XY grid intersections, displayed point markers, and original vertices of lines, polylines, polygons, boxes, meshes, polygonal surfaces, VolMeshes, and BReps. Press Escape to cancel.
+
+Select one object for **Measure Area** or **Measure Volume**. Results use the object's full scene placement and are reported in scene units, squared or cubed as appropriate. VolMesh area follows the exterior boundary. Volume requires an enclosed solid. Area sampled from curved geometry is labeled as estimated. Measurements are temporary and leave the document unchanged.
 
 Focus Selected frames the visible selected geometry. Isolate Selected displays and frames just that geometry, including visible descendants of selected groups. End Isolation restores and fits the full visible scene. Isolation is a temporary view setting. Hide Selected and Show All edit the document and can be undone. Show All also ends active isolation and fits the whole scene. The stock Scene panel occupies the right sidebar. The left toggle is enabled in layouts that place a panel on the left.
 

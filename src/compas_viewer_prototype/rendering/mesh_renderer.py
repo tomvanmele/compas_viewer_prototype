@@ -75,7 +75,7 @@ class MeshRenderer:
 
     @staticmethod
     def draw(target: IndexedSurfaceObject) -> ObjectDrawing:
-        """Prepare all enabled mesh or polygonal surface channels.
+        """Prepare the enabled channels and their source vertices for snapping.
 
         Parameters
         ----------
@@ -110,9 +110,10 @@ class MeshRenderer:
             vertex_coordinates = surface.vertices.__getitem__
             face_vertices = surface.faces.__getitem__
 
-        faces = MeshRenderer._faces(target, vertex_coordinates, face_vertices)
+        faces, face_points = MeshRenderer._faces(target, vertex_coordinates, face_vertices)
         components = MeshRenderer._components(target, vertex_coordinates)
-        return ObjectDrawing(faces, components, partial(MeshRenderer._face_outline, target, vertex_coordinates, face_vertices))
+        snap_points = (face_points, *(batch.rows[:, :3] for batch in components if batch.primitive is Primitive.LINES))
+        return ObjectDrawing(faces, components, partial(MeshRenderer._face_outline, target, vertex_coordinates, face_vertices), snap_points=snap_points)
 
     @staticmethod
     def _face_outline(target: IndexedSurfaceObject, vertex_coordinates: VertexCoordinates, face_vertices: FaceVertices) -> ComponentDrawing | None:
@@ -163,8 +164,8 @@ class MeshRenderer:
         return ComponentDrawing(target.guid, Primitive.LINES, _rows(target, points, colors), width)
 
     @staticmethod
-    def _faces(target: IndexedSurfaceObject, vertex_coordinates: VertexCoordinates, face_vertices: FaceVertices) -> VertexRows:
-        """Triangulate the enabled source faces and assign their colors.
+    def _faces(target: IndexedSurfaceObject, vertex_coordinates: VertexCoordinates, face_vertices: FaceVertices) -> tuple[VertexRows, VertexRows]:
+        """Triangulate the enabled faces and collect their unique source vertices.
 
         Parameters
         ----------
@@ -177,34 +178,38 @@ class MeshRenderer:
 
         Returns
         -------
-        VertexRows
-            The XYZ and RGB rows of the triangles making up the visible faces.
+        tuple[VertexRows, VertexRows]
+            Colored triangle rows and the world-space positions of the unique source vertices.
 
         Examples
         --------
         >>> from compas.geometry import Box
         >>> mesh = Box(1, 1, 1).to_polygonal_surface().to_mesh()
         >>> mesh_object = MeshObject(item=mesh)
-        >>> face_rows = MeshRenderer._faces(mesh_object, mesh.vertex_coordinates, mesh.face_vertices)
-        >>> face_rows.shape
-        (36, 6)
+        >>> face_rows, face_points = MeshRenderer._faces(mesh_object, mesh.vertex_coordinates, mesh.face_vertices)
+        >>> face_rows.shape, face_points.shape
+        ((36, 6), (8, 3))
 
         """
         points = []
         colors = []
+        source_vertices = {}
         # These Core descriptors return ColorDict on reads and accept color inputs on writes.
         face_colors = cast(ColorDict, target.face_color)
         vertex_colors = cast(ColorDict, target.vertex_color)
         for face in target.selected_faces() if target.show_faces else ():
             keys = face_vertices(face)
             corners = [vertex_coordinates(key) for key in keys]
+            source_vertices.update(zip(keys, corners))
             triangles = [(0, 1, 2)] if len(keys) == 3 else triangulate_polygon(corners)
             for triangle in triangles:
                 for index in triangle:
                     points.append(corners[index])
                     color = vertex_colors[keys[index]] if target.use_vertex_colors else face_colors[face]
                     colors.append(color.rgb)
-        return _rows(target, points, colors)
+        vertices = np.asarray(list(source_vertices.values())).reshape(-1, 3)
+        snap_points = transform_points_numpy(vertices, target.worldtransformation).astype(np.float32) if len(vertices) else np.empty((0, 3), dtype=np.float32)
+        return _rows(target, points, colors), snap_points
 
     @staticmethod
     def _components(target: IndexedSurfaceObject, vertex_coordinates: VertexCoordinates) -> tuple[ComponentDrawing, ...]:

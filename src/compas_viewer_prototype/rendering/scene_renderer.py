@@ -151,7 +151,7 @@ class SceneRenderer:
         self._draw.register(scene_object_type, draw)
 
     def draw(self, scene: Scene, *, include: frozenset[UUID] | None = None, wireframe: bool = False) -> SceneDrawing:
-        """Build world-space drawing data and retain the owning object GUIDs.
+        """Build world-space drawing data and retain ownership and snap vertices.
 
         Parameters
         ----------
@@ -181,6 +181,7 @@ class SceneRenderer:
         normal_batches = []
         ranges = {}
         components = []
+        snap_points = []
         start = 0
         for obj in scene.objects:
             if include is not None and obj.guid not in include:
@@ -189,10 +190,12 @@ class SceneRenderer:
                 continue
             drawing = self.draw_object(obj)
             rows = drawing.faces
+            channels = drawing.wireframe() if wireframe else drawing.components
+            components.extend(channels)
+            if channels or (len(rows) and not wireframe):
+                snap_points.extend(drawing.snap_points)
             if wireframe:
-                components.extend(drawing.wireframe())
                 continue
-            components.extend(drawing.components)
             if len(rows):
                 batches.append(rows)
                 ranges[obj.guid] = range(start, start + len(rows))
@@ -205,7 +208,7 @@ class SceneRenderer:
             normals = np.zeros((len(vertices), 3), dtype=np.float32)
             for span, batch in normal_batches:
                 normals[span.start : span.stop] = batch
-        return SceneDrawing(vertices, ranges, tuple(components), normals)
+        return SceneDrawing(vertices, ranges, tuple(components), normals, tuple(snap_points))
 
     def draw_object(self, obj: SceneObject) -> ObjectDrawing:
         """Prepare and validate the drawing for one scene occurrence.

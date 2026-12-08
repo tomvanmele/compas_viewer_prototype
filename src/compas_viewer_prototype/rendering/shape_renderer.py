@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 
 def draw_shape(target: "ShapeObject") -> ObjectDrawing:
-    """Draw the bound solid and its geometric edges and seams.
+    """Draw the solid and its geometric edges, with snap vertices for boxes.
 
     Parameters
     ----------
@@ -76,7 +76,11 @@ def draw_shape(target: "ShapeObject") -> ObjectDrawing:
         edges = sampled_strokes(target, _shape_paths(shape, nu, nv), target.edge_color, target.edge_width)
     components = (edges,) if target.show_edges and edges is not None else ()
     outline = (lambda: edges) if edges is not None and target.show_fill and not target.show_edges else None
-    return ObjectDrawing(faces, components, outline, normals)
+    snap_points = ()
+    if isinstance(shape, Box) and (len(faces) or components):
+        corners = transform_points_numpy([tuple(point) for point in shape.points], transformation)
+        snap_points = (corners.astype(np.float32),)
+    return ObjectDrawing(faces, components, outline, normals, snap_points)
 
 
 def _shape_tessellation(shape: "Shape", nu: int, nv: int) -> "Tessellation | None":

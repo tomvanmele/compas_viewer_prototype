@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import IntEnum
 from itertools import chain
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 import numpy as np
@@ -12,7 +13,11 @@ from numpy.typing import NDArray
 
 from .arrowheads import ProjectedArrowhead
 from .arrowheads import project_arrowheads
+from .snap_query import SnapQuery
 from .window_picking import WindowPicker
+
+if TYPE_CHECKING:
+    from ..config import GridSettings
 
 type VertexRows = NDArray[np.float32]
 
@@ -177,6 +182,8 @@ class ObjectDrawing:
         Optional factory for source geometry edges, evaluated in Wireframe mode.
     normals
         Optional world-space normal for each face row, for smooth lighting.
+    snap_points
+        World-space XYZ rows for visible geometric vertices without point markers.
 
     Examples
     --------
@@ -193,6 +200,7 @@ class ObjectDrawing:
     components: tuple[ComponentDrawing, ...]
     face_outline: Callable[[], ComponentDrawing | None] | None = None
     normals: VertexRows | None = None
+    snap_points: tuple[VertexRows, ...] = ()
 
     def wireframe(self) -> tuple[ComponentDrawing, ...]:
         """Combine native drawing channels with the supplied source edges.
@@ -231,6 +239,8 @@ class SceneDrawing:
     normals
         World-space normals aligned with `vertices`, with zeros for flat-shaded faces.
         None when no occurrence supplies normals.
+    snap_points
+        World-space XYZ batches for geometry vertices eligible for distance measurement.
 
     Examples
     --------
@@ -244,6 +254,7 @@ class SceneDrawing:
     ranges: Mapping[UUID, range]
     components: tuple[ComponentDrawing, ...] = ()
     normals: VertexRows | None = None
+    snap_points: tuple[VertexRows, ...] = ()
 
     @property
     def object_guids(self) -> frozenset[UUID]:
@@ -345,6 +356,61 @@ class SceneDrawing:
             if line_distance <= _LINE_PICK_RADIUS and line_distance < nearby_distance:
                 nearby_guid, nearby_distance = component.guid, line_distance
         return nearby_guid if guid is None else guid
+
+    def snap_point(self, matrix: VertexRows, position: tuple[float, float], viewport: tuple[int, int], grid: "GridSettings") -> tuple[float, float, float] | None:
+        """Resolve the nearest visible measurement point within the click tolerance.
+
+        Parameters
+        ----------
+        matrix
+            The world-to-clip transform.
+        position
+            The pointer position in logical pixels.
+        viewport
+            The viewport width and height in logical pixels.
+        grid
+            The XY grid settings.
+
+        Returns
+        -------
+        tuple[float, float, float] | None
+            The world-space point, or None if no candidate is close enough.
+
+        Examples
+        --------
+        >>> from compas_viewer_prototype.config import GridSettings
+        >>> drawing = SceneDrawing(np.empty((0, 6), dtype=np.float32), {})
+        >>> drawing.snap_point(np.eye(4, dtype=np.float32), (50, 50), (100, 100), GridSettings())
+        (0.0, 0.0, 0.0)
+
+        """
+        return self.snap_query(matrix, viewport).point_at(position, grid)
+
+    def snap_query(self, matrix: VertexRows, viewport: tuple[int, int]) -> SnapQuery:
+        """Prepare reusable measurement picking for the current view.
+
+        Parameters
+        ----------
+        matrix
+            The world-to-clip transform.
+        viewport
+            The viewport dimensions in logical pixels.
+
+        Returns
+        -------
+        SnapQuery
+            The indexed scene points and nearby occluding faces for the fixed view.
+
+        Examples
+        --------
+        >>> drawing = SceneDrawing(np.empty((0, 6), dtype=np.float32), {})
+        >>> drawing.snap_query(np.eye(4, dtype=np.float32), (100, 100)).viewport
+        (100, 100)
+
+        """
+        markers = (batch.rows[:, :3] for batch in self.components if batch.primitive is Primitive.POINTS)
+        points = np.concatenate((np.empty((0, 3), dtype=np.float32), *self.snap_points, *markers))
+        return SnapQuery(points, self.vertices[:, :3].reshape(-1, 3, 3), matrix, viewport)
 
     def arrowheads(self, matrix: VertexRows, viewport: tuple[int, int]) -> tuple[ProjectedArrowhead, ...]:
         """Project the arrowheads of the drawn scene into the viewport.

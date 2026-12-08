@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 def draw_polygon(target: "PolygonObject") -> ObjectDrawing:
-    """Prepare polygon triangles and the original boundary in world coordinates.
+    """Prepare polygon triangles, boundary strokes, and snap vertices.
 
     Parameters
     ----------
@@ -54,4 +54,5 @@ def draw_polygon(target: "PolygonObject") -> ObjectDrawing:
 
     boundary = partial(stroke_component, target, [*polygon.points, polygon.points[0]], target.boundary_width, color=target.boundary_color)
     components = (boundary(),) if target.show_boundary else ()
-    return ObjectDrawing(faces, components, boundary if target.show_fill and not target.show_boundary else None)
+    snap_points = (faces[:, :3], *(batch.rows[:, :3] for batch in components))
+    return ObjectDrawing(faces, components, boundary if target.show_fill and not target.show_boundary else None, snap_points=snap_points)
