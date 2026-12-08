@@ -21,8 +21,10 @@ from PySide6.QtWidgets import QVBoxLayout
 from compas.datastructures import Graph
 from compas.datastructures import Mesh
 from compas.datastructures import VolMesh
+from compas.geometry import PlanarRegion
 from compas.geometry import Pointcloud
 from compas.geometry import PolygonalSurface
+from compas.geometry import Polyhedron
 
 from ..assets import icon_resource
 from ..desktop.icons import svg_icon
@@ -287,7 +289,7 @@ def _show_item_details(viewer: "Viewer", item: "Data") -> None:
 
 
 def _item_counts(item: "Data") -> dict[str, int]:
-    """Return concise topology counts for common kinds of data.
+    """Summarize the number of source components in common data types.
 
     Parameters
     ----------
@@ -311,8 +313,10 @@ def _item_counts(item: "Data") -> dict[str, int]:
         return {"Vertices": item.number_of_vertices(), "Cells": item.number_of_cells()}
     if isinstance(item, Mesh):
         return {"Vertices": item.number_of_vertices(), "Faces": item.number_of_faces()}
-    if isinstance(item, PolygonalSurface):
+    if isinstance(item, (PolygonalSurface, Polyhedron)):
         return {"Vertices": len(item.vertices), "Faces": len(item.faces)}
+    if isinstance(item, PlanarRegion):
+        return {"Boundary loops": len(item.boundaries)}
     if isinstance(item, Pointcloud):
         return {"Points": len(item)}
     return {}

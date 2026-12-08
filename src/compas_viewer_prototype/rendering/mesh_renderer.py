@@ -14,6 +14,7 @@ from compas.geometry import triangulate_polygon
 from compas.itertools import pairwise
 from compas.scene import MeshObject
 from compas.scene import PolygonalSurfaceObject
+from compas.scene import PolyhedronObject
 from compas.typing import RealInput
 
 from .scene_drawing import ComponentDrawing
@@ -22,7 +23,7 @@ from .scene_drawing import ObjectDrawing
 from .scene_drawing import Primitive
 from .scene_drawing import VertexRows
 
-type IndexedSurfaceObject = MeshObject | PolygonalSurfaceObject
+type IndexedSurfaceObject = MeshObject | PolygonalSurfaceObject | PolyhedronObject
 type VertexCoordinates = Callable[[int], Sequence[RealInput]]
 type FaceVertices = Callable[[int], Sequence[int]]
 

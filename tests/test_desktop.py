@@ -67,13 +67,16 @@ from compas.geometry import Frame
 from compas.geometry import Hyperbola
 from compas.geometry import Line
 from compas.geometry import Parabola
+from compas.geometry import PlanarRegion
 from compas.geometry import PlanarSurface
 from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Pointcloud
 from compas.geometry import Polygon
 from compas.geometry import PolygonalSurface
+from compas.geometry import Polyhedron
 from compas.geometry import Polyline
+from compas.geometry import Quaternion
 from compas.geometry import Translation
 from compas.geometry import Vector
 from compas.scene import ArcObject
@@ -86,10 +89,13 @@ from compas.scene import HyperbolaObject
 from compas.scene import LineObject
 from compas.scene import MeshObject
 from compas.scene import ParabolaObject
+from compas.scene import PlanarRegionObject
 from compas.scene import PlaneObject
+from compas.scene import PointcloudObject
 from compas.scene import PointObject
 from compas.scene import PolygonalSurfaceObject
 from compas.scene import PolygonObject
+from compas.scene import PolyhedronObject
 from compas.scene import PolylineObject
 from compas.scene import Scene
 from compas.scene import SceneStateField
@@ -508,7 +514,7 @@ def test_open_action_replaces_document_and_updates_scene_panel(tmp_path, monkeyp
 
     previous = viewer.editor
     unsupported = Scene(context="ViewerPrototype")
-    unsupported.add(Pointcloud([[0, 0, 0]]))
+    unsupported.add(Quaternion(1, 0, 0, 0))
     SceneFileStore().save(SceneDocument(unsupported), path)
     with pytest.raises(TypeError, match="No renderer"):
         viewer.open_document(path)
@@ -1842,6 +1848,74 @@ def test_native_mesh_vertex_respects_foreground_primitives_in_same_mesh(applicat
         assert red == green == 0 and blue >= 127
     finally:
         viewer.window.close()
+
+
+def test_native_planar_region_polyhedron_and_pointcloud_pick_and_reopen(application, tmp_path):
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    region = PlanarRegion(
+        [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],
+        holes=[[[-0.35, -0.35, 0], [-0.35, 0.35, 0], [0.35, 0.35, 0], [0.35, -0.35, 0]]],
+    )
+    region_object = scene.add(region, transformation=Translation.from_vector([-4, 0, 0]), boundary_width=3)
+    solid = Polyhedron.from_platonicsolid(6)
+    solid_object = scene.add(solid, show_edges=True, show_vertices=True, vertex_size=7)
+    cloud = Pointcloud([[0, 0, 0], [0.3, 0.45, 0], [0.4, -0.3, 0]])
+    cloud_object = scene.add(cloud, transformation=Translation.from_vector([3, 0, 0]), point_size=12)
+    copy_object = scene.add(cloud, transformation=Translation.from_vector([4.8, 0, 0]))
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
+    window = viewer.window
+    viewport = viewer._viewport
+
+    def pick(x, y):
+        matrix = viewport._camera.matrix(viewport.width(), viewport.height())
+        clip = matrix @ np.array([x, y, 0, 1])
+        cx, cy = clip[:2] / clip[3]
+        pixel = QPoint(round((cx + 1) * viewport.width() / 2), round((1 - cy) * viewport.height() / 2))
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pixel)
+        return viewer.selected_object_guid
+
+    window.show()
+    window.raise_()
+    window.activateWindow()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        tree = window.findChild(QTreeWidget)
+        assert all(not tree.topLevelItem(row).icon(0).isNull() for row in range(4))
+        assert pick(-4, 0) is None
+        assert pick(-4.35, 0) == region_object.guid
+        assert pick(-4.7, 0) == region_object.guid
+        assert pick(0, 0) == solid_object.guid
+        assert pick(4.8, 0) == copy_object.guid
+        assert pick(3, 0) == cloud_object.guid
+
+        show_points = window.findChild(QCheckBox, "object.show_points")
+        assert show_points.isChecked()
+        show_points.click()
+        assert not cloud_object.show_points
+        assert pick(3, 0) is None
+        assert viewer.editor.undo()
+        assert pick(3, 0) == cloud_object.guid
+
+        path = tmp_path / "three-types.compasscene"
+        viewer.save_document(path)
+        viewer.open_document(path)
+        restored_region = viewer.scene.object(region_object.guid)
+        restored_solid = viewer.scene.object(solid_object.guid)
+        restored_cloud = viewer.scene.object(cloud_object.guid)
+        restored_copy = viewer.scene.object(copy_object.guid)
+        assert isinstance(restored_region, PlanarRegionObject) and restored_region.region == region and restored_region.boundary_width == 3
+        assert isinstance(restored_solid, PolyhedronObject) and restored_solid.show_vertices
+        assert restored_solid.polyhedron.guid == solid.guid
+        assert restored_solid.polyhedron.to_vertices_and_faces() == solid.to_vertices_and_faces()
+        assert isinstance(restored_cloud, PointcloudObject) and restored_cloud.point_size == 12 and restored_cloud.pointcloud == cloud
+        assert restored_copy.item is restored_cloud.pointcloud
+        assert pick(-4, 0) is None
+        assert pick(3, 0) == restored_cloud.guid
+    finally:
+        window.close()
 
 
 def test_native_mesh_subset_draws_and_picks_edges_and_vertices(application):

@@ -8,7 +8,9 @@ from compas.geometry import Box
 from compas.geometry import Circle
 from compas.geometry import CylindricalSurface
 from compas.geometry import Frame
+from compas.geometry import PlanarRegion
 from compas.geometry import PolygonalSurface
+from compas.geometry import Polyhedron
 from compas.geometry import Scale
 from compas.geometry import Sphere
 from compas.scene import Scene
@@ -19,11 +21,11 @@ from compas_viewer_prototype.rendering import SceneRenderer
 from compas_viewer_prototype.rendering.snap_query import SnapQuery
 
 
-@pytest.mark.parametrize("representation", ["shape", "mesh", "polygonal surface"])
+@pytest.mark.parametrize("representation", ["shape", "mesh", "polygonal surface", "polyhedron"])
 def test_measure_a_closed_box_after_parent_scale(representation):
     box = Box(2, 3, 4)
     surface = box.to_polygonal_surface()
-    item = {"shape": box, "mesh": surface.to_mesh(), "polygonal surface": surface}[representation]
+    item = {"shape": box, "mesh": surface.to_mesh(), "polygonal surface": surface, "polyhedron": Polyhedron(surface.vertices, surface.faces)}[representation]
     scene = Scene()
     parent = scene.add_group("Scaled", transformation=Scale.from_factors([-2, 3, 0.5]))
     occurrence = scene.add(item, parent=parent, show=False)
@@ -31,6 +33,16 @@ def test_measure_a_closed_box_after_parent_scale(representation):
     assert object_area(occurrence) == (124.0, False)
     assert object_volume(occurrence) == pytest.approx(72.0)
     assert box.volume() == 24.0
+
+
+def test_planar_region_area_subtracts_holes_after_scene_scale():
+    region = PlanarRegion(
+        [[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]],
+        holes=[[[1, 1, 0], [1, 3, 0], [3, 3, 0], [3, 1, 0]]],
+    )
+    scene = Scene()
+    occurrence = scene.add(region, transformation=Scale.from_factors([2, 3, 1]))
+    assert object_area(occurrence) == (72.0, False)
 
 
 def test_measure_curved_geometry_and_open_surfaces():

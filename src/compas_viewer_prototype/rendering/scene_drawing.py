@@ -63,6 +63,8 @@ class ComponentDrawing:
         Whether each line ends in a screen-space arrowhead.
     vertex_keys
         Optional source vertex key for each row, used for topology-aware marker overlays.
+    snap_enabled
+        Whether point markers participate in distance measurement snapping.
 
     Examples
     --------
@@ -80,6 +82,7 @@ class ComponentDrawing:
     size: float
     arrowhead: bool = False
     vertex_keys: tuple[int, ...] | None = None
+    snap_enabled: bool = True
 
     def pick_depth(self, matrix: VertexRows, screen: NDArray[np.float64], viewport: NDArray[np.float64]) -> float:
         """Return the closest projected depth of a direct hit, or infinity.
@@ -398,7 +401,7 @@ class SceneDrawing:
         return self.snap_query(matrix, viewport).point_at(position, grid)
 
     def snap_query(self, matrix: VertexRows, viewport: tuple[int, int]) -> SnapQuery:
-        """Prepare reusable measurement picking for the current view.
+        """Index eligible markers, snap vertices, and occluding faces for the view.
 
         Parameters
         ----------
@@ -419,7 +422,7 @@ class SceneDrawing:
         (100, 100)
 
         """
-        markers = (batch.rows[:, :3] for batch in self.components if batch.primitive is Primitive.POINTS)
+        markers = (batch.rows[:, :3] for batch in self.components if batch.primitive is Primitive.POINTS and batch.snap_enabled)
         points = np.concatenate((np.empty((0, 3), dtype=np.float32), *self.snap_points, *markers))
         return SnapQuery(points, self.vertices[:, :3].reshape(-1, 3, 3), matrix, viewport)
 

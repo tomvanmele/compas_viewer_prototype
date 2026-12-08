@@ -27,13 +27,16 @@ from compas.geometry import LineCurve
 from compas.geometry import NurbsCurve
 from compas.geometry import NurbsSurface
 from compas.geometry import Parabola
+from compas.geometry import PlanarRegion
 from compas.geometry import PlanarSurface
 from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Pointcloud
 from compas.geometry import Polygon
 from compas.geometry import PolygonalSurface
+from compas.geometry import Polyhedron
 from compas.geometry import Polyline
+from compas.geometry import Quaternion
 from compas.geometry import Scale
 from compas.geometry import Sphere
 from compas.geometry import SphericalSurface
@@ -45,6 +48,7 @@ from compas.scene import CurveObject
 from compas.scene import MeshObject
 from compas.scene import Scene
 from compas.scene import ShapeObject
+from compas_viewer_prototype import GridSettings
 from compas_viewer_prototype import ViewportConfig
 from compas_viewer_prototype.__main__ import _example_document
 from compas_viewer_prototype.editor import DocumentChange
@@ -295,12 +299,75 @@ def test_polygonal_surface_uses_source_topology_for_drawing_and_picking():
 
 def test_unsupported_visible_objects_report_the_scene_object_type():
     scene = Scene(context="ViewerPrototype")
-    target = scene.add(Pointcloud([[0, 0, 0]]), name="Survey cloud")
-    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Survey cloud'"):
+    target = scene.add(Quaternion(1, 0, 0, 0), name="Orientation data")
+    with pytest.raises(TypeError, match=f"No renderer for {type(target).__name__} 'Orientation data'"):
         SceneRenderer().draw(scene)
 
     target.show = False
     assert SceneRenderer().draw(scene).vertices.shape == (0, 6)
+
+
+def test_planar_region_draws_and_picks_both_loops_without_filling_the_hole():
+    region = PlanarRegion(
+        [[-0.8, -0.8, 0], [0.8, -0.8, 0], [0.8, 0.8, 0], [-0.8, 0.8, 0]],
+        holes=[[[-0.2, -0.2, 0], [-0.2, 0.2, 0], [0.2, 0.2, 0], [0.2, -0.2, 0]]],
+    )
+    scene = Scene()
+    target = scene.add(region, show_boundary=False)
+    renderer = SceneRenderer()
+    matrix = np.eye(4, dtype=np.float32)
+    filled = renderer.draw(scene)
+    assert target.item is region
+    assert filled.vertices.shape == (24, 6)
+    assert filled.pick(matrix, 75, 50, 100, 100) == target.guid
+    assert filled.pick(matrix, 50, 50, 100, 100) is None
+
+    wireframe = renderer.draw(scene, wireframe=True)
+    assert wireframe.components[0].rows.shape == (16, 6)
+    assert wireframe.pick(matrix, 60, 52, 100, 100) == target.guid
+    assert wireframe.pick(matrix, 75, 50, 100, 100) is None
+    target.show_fill, target.show_boundary = False, True
+    boundary_only = renderer.draw(scene)
+    assert len(boundary_only.vertices) == 0
+    np.testing.assert_array_equal(boundary_only.components[0].rows, wireframe.components[0].rows)
+
+
+def test_polyhedron_reuses_source_edges_and_vertex_adjacency():
+    solid = Polyhedron.from_platonicsolid(6)
+    scene = Scene()
+    target = scene.add(solid, show_vertices=True)
+    renderer = SceneRenderer()
+    drawing = renderer.draw(scene)
+    assert target.item is solid
+    assert drawing.vertices.shape == (36, 6)
+    assert drawing.components[0].vertex_keys == tuple(range(8))
+    assert drawing.face_vertex_keys[target.guid][:2] == (tuple(solid.faces[0]),) * 2
+
+    wireframe = renderer.draw(scene, wireframe=True)
+    outline = next(batch for batch in wireframe.components if batch.primitive is Primitive.LINES)
+    assert outline.vertex_keys is not None
+    edges = {tuple(sorted(edge)) for edge in zip(outline.vertex_keys[::2], outline.vertex_keys[1::2])}
+    assert edges == {tuple(sorted(edge)) for edge in solid.edges}
+    assert len(edges) == 12 and outline.rows.shape == (24, 6)
+
+
+def test_pointcloud_instances_pick_independently_and_do_not_supply_measurement_snaps():
+    cloud = Pointcloud([[-0.5, 0, 0], [-0.5, 0.2, 0]])
+    scene = Scene()
+    left = scene.add(cloud, point_size=7)
+    right = scene.add(cloud, transformation=Translation.from_vector([1, 0, 0]))
+    empty = scene.add(Pointcloud([]))
+    renderer = SceneRenderer()
+    drawing = renderer.draw(scene)
+    matrix = np.eye(4, dtype=np.float32)
+    assert left.item is right.item is cloud
+    assert empty.guid not in drawing.object_guids
+    assert drawing.components[0].size == 7
+    assert drawing.pick(matrix, 25, 50, 100, 100) == left.guid
+    assert drawing.pick(matrix, 75, 50, 100, 100) == right.guid
+    assert drawing.snap_point(matrix, (25, 50), (100, 100), GridSettings(visible=False)) is None
+    left.show_points = False
+    assert renderer.draw(scene).object_guids == {right.guid}
 
 
 def test_graph_draws_selected_nodes_and_edges_for_owner_picking():

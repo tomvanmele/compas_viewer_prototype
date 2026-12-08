@@ -27,6 +27,7 @@ from ..interaction.shortcuts import FOCUS_SELECTED_SHORTCUT
 from ..interaction.shortcuts import VIEW_SHORTCUTS
 from ..rendering import SceneDrawing
 from ..rendering.opengl_renderer import OpenGLRenderer
+from ..rendering.scene_drawing import Primitive
 from ..rendering.snap_query import project_snap_point
 from ..rendering.viewport_helpers import grid_vertices
 from ..theme import LIGHT_THEME
@@ -854,7 +855,7 @@ class Viewport(QOpenGLWidget):
         return query.point_at(position.toTuple(), self._grid) if query is not None else None
 
     def _distance_index(self, matrix: "NDArray[np.float32]") -> "SnapQuery | None":
-        """Reuse the current projection or prepare it without blocking on dense scenes.
+        """Reuse the current projection or index eligible geometry in the background.
 
         Parameters
         ----------
@@ -879,7 +880,8 @@ class Viewport(QOpenGLWidget):
             return None
         self._distance_query = None
         drawing = self._drawing
-        rows = len(drawing.vertices) + sum(len(points) for points in drawing.snap_points) + sum(len(batch.rows) for batch in drawing.components)
+        marker_rows = sum(len(batch.rows) for batch in drawing.components if batch.primitive is Primitive.POINTS and batch.snap_enabled)
+        rows = len(drawing.vertices) + sum(len(points) for points in drawing.snap_points) + marker_rows
         if rows >= _BACKGROUND_SNAP_ROWS:
             self._distance_future = _SNAP_WORKER.submit(drawing.snap_query, matrix, size)
             self._distance_timer.start(16)

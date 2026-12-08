@@ -6,6 +6,8 @@ import numpy as np
 
 from compas.colors import Color
 from compas.geometry import Point
+from compas.geometry import transform_points_numpy
+from compas.scene import PointcloudObject
 from compas.scene import PointObject
 from compas.scene import SceneObject
 
@@ -70,3 +72,35 @@ def draw_point(target: PointObject) -> ObjectDrawing:
     """
     marker = point_component(target, (target.point,), target.point_size)
     return ObjectDrawing(np.empty((0, 6), dtype=np.float32), (marker,))
+
+
+def draw_pointcloud(target: PointcloudObject) -> ObjectDrawing:
+    """Upload the cloud as one occurrence-owned batch of depth-tested markers.
+
+    Parameters
+    ----------
+    target
+        The occurrence supplying the cloud, placement, and point appearance.
+
+    Returns
+    -------
+    ObjectDrawing
+        A point batch when the cloud is visible and nonempty.
+
+    Examples
+    --------
+    >>> from compas.geometry import Pointcloud
+    >>> occurrence = PointcloudObject(Pointcloud([[0, 0, 0], [1, 0, 0]]), point_size=3)
+    >>> draw_pointcloud(occurrence).components[0].rows.shape
+    (2, 6)
+
+    """
+    faces = np.empty((0, 6), dtype=np.float32)
+    cloud = target.pointcloud
+    if not target.show_points or not len(cloud):
+        return ObjectDrawing(faces, ())
+    points = transform_points_numpy(np.asarray(cloud.points, dtype=np.float64), target.worldtransformation)
+    rows = np.empty((len(points), 6), dtype=np.float32)
+    rows[:, :3] = points
+    rows[:, 3:] = (target.color or Color.white()).rgb
+    return ObjectDrawing(faces, (ComponentDrawing(target.guid, Primitive.POINTS, rows, target.point_size, snap_enabled=False),))

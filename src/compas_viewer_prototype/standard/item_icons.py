@@ -15,10 +15,13 @@ from compas.geometry import Hyperbola
 from compas.geometry import Line
 from compas.geometry import LineCurve
 from compas.geometry import Parabola
+from compas.geometry import PlanarRegion
 from compas.geometry import Plane
 from compas.geometry import Point
+from compas.geometry import Pointcloud
 from compas.geometry import Polygon
 from compas.geometry import PolygonalSurface
+from compas.geometry import Polyhedron
 from compas.geometry import Polyline
 from compas.geometry import Shape
 from compas.geometry import Surface
@@ -33,6 +36,7 @@ _GEOMETRY_ICONS = {
     Graph: "geometry_graph",
     VolMesh: "geometry_volmesh",
     Point: "geometry_point",
+    Pointcloud: "geometry_pointcloud",
     Line: "geometry_line",
     LineCurve: "geometry_line",
     Arc: "geometry_arc",
@@ -44,6 +48,8 @@ _GEOMETRY_ICONS = {
     Plane: "geometry_plane",
     Vector: "geometry_vector",
     Polygon: "geometry_polygon",
+    PlanarRegion: "geometry_planar_region",
+    Polyhedron: "geometry_polyhedron",
     PolygonalSurface: "geometry_polygonal_surface",
     Polyline: "geometry_polyline",
     Curve: "geometry_curve",

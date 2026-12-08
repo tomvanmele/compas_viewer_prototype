@@ -20,10 +20,13 @@ from compas.scene import HyperbolaObject
 from compas.scene import LineObject
 from compas.scene import MeshObject
 from compas.scene import ParabolaObject
+from compas.scene import PlanarRegionObject
 from compas.scene import PlaneObject
+from compas.scene import PointcloudObject
 from compas.scene import PointObject
 from compas.scene import PolygonalSurfaceObject
 from compas.scene import PolygonObject
+from compas.scene import PolyhedronObject
 from compas.scene import PolylineObject
 from compas.scene import Scene
 from compas.scene import SceneObject
@@ -37,6 +40,7 @@ from .conic_renderer import draw_closed_conic
 from .graph_renderer import draw_graph
 from .mesh_renderer import MeshRenderer
 from .point_renderer import draw_point
+from .point_renderer import draw_pointcloud
 from .polygon_renderer import draw_polygon
 from .reference_renderer import draw_frame
 from .reference_renderer import draw_plane
@@ -111,10 +115,12 @@ class SceneRenderer:
         self.register(GraphObject, draw_graph)
         self.register(VolMeshObject, draw_volmesh)
         self.register(PolygonalSurfaceObject, MeshRenderer.draw)
+        self.register(PolyhedronObject, MeshRenderer.draw)
         self.register(BrepObject, draw_brep)
         self.register(ShapeObject, draw_shape)
         self.register(SurfaceObject, draw_surface)
         self.register(PointObject, draw_point)
+        self.register(PointcloudObject, draw_pointcloud)
         self.register(LineObject, draw_line)
         self.register(CurveObject, draw_curve)
         self.register(ArcObject, draw_arc)
@@ -123,6 +129,7 @@ class SceneRenderer:
         self.register(HyperbolaObject, draw_unbounded_conic)
         self.register(ParabolaObject, draw_unbounded_conic)
         self.register(PolygonObject, draw_polygon)
+        self.register(PlanarRegionObject, draw_polygon)
         self.register(PolylineObject, draw_polyline)
         self.register(FrameObject, draw_frame)
         self.register(PlaneObject, draw_plane)

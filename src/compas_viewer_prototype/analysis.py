@@ -12,9 +12,11 @@ from compas.geometry import Circle
 from compas.geometry import ConicalSurface
 from compas.geometry import CylindricalSurface
 from compas.geometry import Ellipse
+from compas.geometry import PlanarRegion
 from compas.geometry import PlanarSurface
 from compas.geometry import Polygon
 from compas.geometry import PolygonalSurface
+from compas.geometry import Polyhedron
 from compas.geometry import Shape
 from compas.geometry import SphericalSurface
 from compas.geometry import Surface
@@ -31,7 +33,7 @@ if TYPE_CHECKING:
 
 
 def object_area(occurrence: "SceneObject") -> tuple[float, bool]:
-    """Measure the area of the bound item with its full scene placement.
+    """Measure the bound area's or solid's surface area in scene coordinates.
 
     Parameters
     ----------
@@ -62,6 +64,10 @@ def object_area(occurrence: "SceneObject") -> tuple[float, bool]:
     gram = linear.T @ linear
     area_scale = float(np.trace(gram) / 3)
     similarity = area_scale == 0 or np.allclose(gram / area_scale, np.eye(3), rtol=1e-12, atol=1e-12)
+    if isinstance(item, PlanarRegion):
+        return (item.area() * area_scale if similarity else _triangle_area(item.triangulated(), linear)), False
+    if isinstance(item, Polyhedron):
+        item = item.boundary
     if isinstance(item, VolMesh):
         boundary = item.halffaces_on_boundaries()
         if similarity:
@@ -86,7 +92,7 @@ def object_area(occurrence: "SceneObject") -> tuple[float, bool]:
 
 
 def object_volume(occurrence: "SceneObject") -> float:
-    """Measure the volume enclosed by the bound item with its full scene placement.
+    """Measure the volume enclosed by the bound solid in scene coordinates.
 
     Parameters
     ----------
@@ -107,8 +113,8 @@ def object_volume(occurrence: "SceneObject") -> float:
 
     """
     item = occurrence.item
-    if isinstance(item, (Shape, SphericalSurface, ToroidalSurface)):
-        volume = item.volume()
+    if isinstance(item, (Polyhedron, Shape, SphericalSurface, ToroidalSurface)):
+        volume = float(item.volume())
     elif isinstance(item, Brep):
         solids = [item] if item.is_solid else item.solids
         if not solids:

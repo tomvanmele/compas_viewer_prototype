@@ -81,6 +81,8 @@ Open the **Reference geometry** group to try a Frame, Plane, and Vector. Frame *
 
 Click a color square to open the color picker. A split square indicates mixed colors in the selection. For meshes, **Show vertices**, **Show edges**, and **Show faces** switch their respective sets on or off. Enter `All` in a key field for the whole channel, `[1, 3]` to select vertices or faces, or `[[1, 2], [4, 5]]` to select edges by their endpoint keys. Turning a channel off preserves its set. Channel color squares edit the default display colors and preserve per-component overrides.
 
+**PlanarRegion** has separate **Show fill** and **Show boundary** settings. The boundaries include the perimeter and every hole loop. **Polyhedron** exposes the indexed face, edge, and vertex controls used by polygonal surfaces. **Pointcloud** uses **Show points**, **Point size**, and the base color, with selection at the occurrence level.
+
 ## Menus
 
 | Menu | Actions |
