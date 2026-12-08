@@ -9,12 +9,14 @@ from compas.geometry import Arc
 from compas.geometry import Bezier
 from compas.geometry import Box
 from compas.geometry import Circle
+from compas.geometry import CylindricalSurface
 from compas.geometry import Ellipse
 from compas.geometry import Frame
 from compas.geometry import Hyperbola
 from compas.geometry import Line
 from compas.geometry import LineCurve
 from compas.geometry import Parabola
+from compas.geometry import PlanarSurface
 from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
@@ -113,6 +115,19 @@ def _example_document() -> SceneDocument:
     curves.add(bezier, name="Survey Bézier", color=Color.from_hex("#4BADAB"), resolution=32, stroke_width=3, show_endpoints=True, endpoint_size=8)
     line_curve = LineCurve([2.15, 2.45, 0.2], [3.25, 2.95, 0.55])
     curves.add(line_curve, name="Survey line curve", color=Color.from_hex("#BB70A4"), resolution=1, stroke_width=2, show_endpoints=True)
+    surfaces = scene.add_group("Parametric surfaces")
+    patch = PlanarSurface(1.2, 0.8, frame=Frame([-3.1, 3.75, 0.35]))
+    surfaces.add(patch, name="Planar patch", color=Color.from_hex("#586CB1"), boundary_color=Color.from_hex("#B5C7FF"), boundary_width=2, u_resolution=3, v_resolution=2)
+    cylinder = CylindricalSurface(0.48, frame=Frame([4.15, 1.75, 0.1]))
+    surfaces.add(
+        cylinder,
+        name="Cylinder surface",
+        color=Color.from_hex("#368E84"),
+        boundary_color=Color.from_hex("#93DBCE"),
+        isocurve_color=Color.from_hex("#70BDB2"),
+        u_resolution=48,
+        v_resolution=3,
+    )
     references = scene.add_group("Reference geometry")
     frame = Frame([-2.35, -1.7, 0.15], [2, 1, 0], [-1, 2, 0])
     references.add(frame, name="Reference frame", axis_length=0.65, axis_width=3, show_origin=True, origin_size=7)

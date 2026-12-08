@@ -52,11 +52,13 @@ from compas.geometry import Arc
 from compas.geometry import Bezier
 from compas.geometry import Box
 from compas.geometry import Circle
+from compas.geometry import CylindricalSurface
 from compas.geometry import Ellipse
 from compas.geometry import Frame
 from compas.geometry import Hyperbola
 from compas.geometry import Line
 from compas.geometry import Parabola
+from compas.geometry import PlanarSurface
 from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
@@ -80,6 +82,7 @@ from compas.scene import PolygonObject
 from compas.scene import PolylineObject
 from compas.scene import Scene
 from compas.scene import SceneStateField
+from compas.scene import SurfaceObject
 from compas.scene import VectorObject
 from compas_viewer_prototype import GridSettings
 from compas_viewer_prototype import RenderMode
@@ -924,6 +927,150 @@ def test_native_parametric_curve_settings_picking_and_reopen(application, tmp_pa
         window.close()
 
 
+def test_native_parametric_surface_lighting_interpolates_analytic_normals(application):
+    """Check lighting within one facet of an analytic cylinder and its polygonal conversion."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    surface = CylindricalSurface(1)
+    scene = Scene()
+    scene.add(
+        surface,
+        color=Color.red(),
+        transformation=Translation.from_vector([-1.4, 0, 0]),
+        u_resolution=8,
+        v_resolution=2,
+        show_boundary=False,
+    )
+    scene.add(
+        surface.to_polygonal_surface(nu=8, nv=2),
+        color=Color.red(),
+        transformation=Translation.from_vector([1.4, 0, 0]),
+        show_edges=False,
+        show_vertices=False,
+    )
+    config = ViewerConfig(viewport=ViewportConfig(initial_view=View.FRONT, show_grid=False))
+    viewer = Viewer(SceneDocument(scene), config=config)
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        matrix = viewport._camera.matrix(viewport.width(), viewport.height())
+
+        def sample(framebuffer, center):
+            values = []
+            for x in (-0.58, -0.36, -0.12):
+                clip = matrix @ np.array([center + x, 0, 0.35, 1])
+                cx, cy = clip[:2] / clip[3]
+                pixel = QPoint(round((cx + 1) * framebuffer.width() / 2), round((1 - cy) * framebuffer.height() / 2))
+                values.append(framebuffer.pixelColor(pixel).red())
+            return values
+
+        lit = viewport.grabFramebuffer()
+        analytic = sample(lit, -1.4)
+        polygonal = sample(lit, 1.4)
+        assert analytic[0] + 4 < analytic[1] < analytic[2] - 4
+        assert max(polygonal) - min(polygonal) <= 1
+
+        viewer.set_render_mode(RenderMode.FLAT)
+        flat = viewport.grabFramebuffer()
+        assert sample(flat, -1.4) == sample(flat, 1.4) == [255, 255, 255]
+    finally:
+        window.close()
+
+
+def test_native_surface_settings_picking_and_reopen(application, tmp_path):
+    """Edit Core surface channels and reopen the analytic patch."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    surface = PlanarSurface(1.6, 1.4, frame=Frame([-0.8, -0.7, 0]))
+    target = scene.add(surface, u_resolution=2, v_resolution=2, color=Color.red(), isocurve_color=Color.green())
+    viewer = Viewer(SceneDocument(scene), config=ViewerConfig(viewport=ViewportConfig(initial_view=View.TOP, show_grid=False)))
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+    window.activateWindow()
+
+    def pick(x, y):
+        clip = viewport._camera.matrix(viewport.width(), viewport.height()) @ np.array([x, y, 0, 1])
+        cx, cy = clip[:2] / clip[3]
+        pixel = QPoint(round((cx + 1) * viewport.width() / 2), round((1 - cy) * viewport.height() / 2))
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pixel)
+
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        viewer.set_render_mode(RenderMode.FLAT)
+        framebuffer = viewport.grabFramebuffer()
+        assert framebuffer.pixelColor(framebuffer.rect().center()).red() == 255
+        pick(0.2, 0.3)
+        assert viewer.selected_object_guid == target.guid
+        resolution = window.findChild(QLineEdit, "object.u_resolution")
+        resolution.selectAll()
+        QTest.keyClicks(resolution, "4")
+        QTest.keyClick(resolution, Qt.Key.Key_Return)
+        assert target.u_resolution == 4 and viewer._presenter.drawing.vertices.shape == (48, 6)
+        assert viewer.editor.undo() and target.u_resolution == 2
+        assert viewer.editor.redo() and target.u_resolution == 4
+        for setting in ("show_fill", "show_boundary", "show_isocurves"):
+            window.findChild(QCheckBox, f"object.{setting}").click()
+        assert not target.show_fill and not target.show_boundary and target.show_isocurves
+        pick(0.2, 0.3)
+        assert viewer.selected_object_guid is None
+        pick(0, 0.3)
+        assert viewer.selected_object_guid == target.guid
+
+        filename = tmp_path / "parametric-surface.compasscene"
+        viewer.save_document(filename)
+        viewer.open_document(filename)
+        restored = viewer.scene.object(target.guid)
+        assert isinstance(restored, SurfaceObject) and restored.surface == surface
+        assert restored.surface.guid == surface.guid
+        assert restored.u_resolution == 4 and restored.isocurve_color == Color.green()
+        assert not restored.show_fill and not restored.show_boundary and restored.show_isocurves
+        pick(0, 0.3)
+        assert viewer.selected_object_guid == target.guid
+    finally:
+        window.close()
+
+
+def test_native_periodic_surface_seam_follows_boundary_visibility_and_picking(application):
+    """Exercise the boundary control and pick the seam in an exposed viewport."""
+    if application.platformName() not in {"cocoa", "windows", "xcb"}:
+        pytest.skip("This check needs a native Qt desktop and OpenGL.")
+
+    scene = Scene()
+    target = scene.add(CylindricalSurface(1), color=Color.red(), boundary_color=Color.green(), boundary_width=4)
+    config = ViewerConfig(viewport=ViewportConfig(initial_view=View.RIGHT, show_grid=False))
+    viewer = Viewer(SceneDocument(scene), config=config)
+    window = viewer.window
+    viewport = viewer._viewport
+    window.show()
+    try:
+        assert QTest.qWaitForWindowExposed(window, 4000)
+        framebuffer = viewport.grabFramebuffer()
+        assert framebuffer.pixelColor(framebuffer.rect().center()).green() == 255
+
+        viewer.select_object(target.guid)
+        window.findChild(QCheckBox, "object.show_fill").click()
+        viewer.select_object(None)
+        viewer.set_render_mode(RenderMode.WIREFRAME)
+        center = viewport.rect().center()
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=center)
+        assert viewer.selected_object_guid == target.guid
+
+        window.findChild(QCheckBox, "object.show_boundary").click()
+        viewer.select_object(None)
+        framebuffer = viewport.grabFramebuffer()
+        assert framebuffer.pixelColor(framebuffer.rect().center()).green() < 255
+        QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=center)
+        assert viewer.selected_object_guid is None
+    finally:
+        window.close()
+
+
 def test_native_polygon_and_polyline_settings_picking_and_reopen(application, tmp_path):
     """Exercise the typed occurrences through the stock Viewer UI and archive."""
     if application.platformName() not in {"cocoa", "windows", "xcb"}:
@@ -1704,6 +1851,7 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
     group.add(Polygon([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), name="Polygon")
     group.add(Box(1).to_polygonal_surface(), name="Polygonal surface")
     group.add(Bezier([[0, 0, 0], [1, 2, 0], [2, 0, 0]]), name="Bézier")
+    group.add(PlanarSurface(), name="Planar surface")
     viewer = Viewer(SceneDocument(scene))
     window = viewer.window
     tree = window.findChild(QTreeWidget)
@@ -1730,6 +1878,7 @@ def test_native_scene_tree_geometry_icons_and_group_disclosure(application):
             "Polygon",
             "Polygonal surface",
             "Bézier",
+            "Planar surface",
         ]
         for appearance, theme in (("dark", DARK_THEME), ("light", LIGHT_THEME), ("dark", DARK_THEME)):
             viewer.set_appearance(appearance)

@@ -501,7 +501,7 @@ class Viewport(QOpenGLWidget):
             self._upload_pending = True
         renderer = self._renderer
         if self._upload_pending:
-            renderer.upload(self._drawing.vertices, self._guides, self._drawing.components, ranges=self._drawing.ranges)
+            renderer.upload(self._drawing.vertices, self._guides, self._drawing.components, ranges=self._drawing.ranges, normals=self._drawing.normals)
             self._upload_pending = False
         ratio = self.devicePixelRatioF()
         width, height = size

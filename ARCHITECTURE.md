@@ -80,6 +80,8 @@ An extension can register its own pairing in `register(registry)` with `registry
 
 `CurveObject` supplies the display settings for `Bezier`, `LineCurve`, and `NurbsCurve`. The Viewer samples the bound curve's native domain through Core. The stroke and endpoint markers share the occurrence GUID for picking and selection.
 
+`SurfaceObject` supplies the fill, boundary, isocurve, and resolution settings for parametric surfaces. The Viewer samples linework over the native parameter domains and interpolates Core's analytic normals across the display triangles for smooth lighting. Boundary strokes include geometric edges and one seam per periodic direction. Wireframe uses these strokes for the outline of filled surfaces and displays any enabled interior isocurves.
+
 Core `FrameObject`, `PlaneObject`, and `VectorObject` provide settings for reference geometry in the scene. Their renderers draw the frame axes, the finite plane patch, and the anchored vector. Plane Wireframe uses the square perimeter. Vector and normal shafts use world-space strokes with screen-space arrowheads. The Viewer shares the projected arrowhead polygons between painting and picking.
 
 ## Configuration, assets, and storage

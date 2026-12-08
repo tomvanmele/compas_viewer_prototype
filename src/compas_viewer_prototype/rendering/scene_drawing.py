@@ -175,6 +175,8 @@ class ObjectDrawing:
         The batches of styled point and line geometry.
     face_outline
         Optional factory for source geometry edges, evaluated in Wireframe mode.
+    normals
+        Optional world-space normal for each face row, for smooth lighting.
 
     Examples
     --------
@@ -190,6 +192,7 @@ class ObjectDrawing:
     faces: VertexRows
     components: tuple[ComponentDrawing, ...]
     face_outline: Callable[[], ComponentDrawing | None] | None = None
+    normals: VertexRows | None = None
 
     def wireframe(self) -> tuple[ComponentDrawing, ...]:
         """Combine native drawing channels with the supplied source edges.
@@ -225,6 +228,9 @@ class SceneDrawing:
         The triangle row range owned by each scene occurrence.
     components
         The batches of styled point and line geometry.
+    normals
+        World-space normals aligned with `vertices`, with zeros for flat-shaded faces.
+        None when no occurrence supplies normals.
 
     Examples
     --------
@@ -237,6 +243,7 @@ class SceneDrawing:
     vertices: VertexRows
     ranges: Mapping[UUID, range]
     components: tuple[ComponentDrawing, ...] = ()
+    normals: VertexRows | None = None
 
     @property
     def object_guids(self) -> frozenset[UUID]:

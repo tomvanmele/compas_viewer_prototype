@@ -23,6 +23,7 @@ from compas.scene import PolygonObject
 from compas.scene import PolylineObject
 from compas.scene import Scene
 from compas.scene import SceneObject
+from compas.scene import SurfaceObject
 from compas.scene import VectorObject
 
 from .conic_renderer import draw_closed_conic
@@ -39,6 +40,7 @@ from .stroke_renderer import draw_curve
 from .stroke_renderer import draw_line
 from .stroke_renderer import draw_polyline
 from .stroke_renderer import draw_unbounded_conic
+from .surface_renderer import draw_surface
 
 
 def _unsupported(target: SceneObject) -> ObjectDrawing:
@@ -95,6 +97,7 @@ class SceneRenderer:
         self._draw = singledispatch(_unsupported)
         self.register(MeshObject, MeshRenderer.draw)
         self.register(PolygonalSurfaceObject, MeshRenderer.draw)
+        self.register(SurfaceObject, draw_surface)
         self.register(PointObject, draw_point)
         self.register(LineObject, draw_line)
         self.register(CurveObject, draw_curve)
@@ -159,6 +162,7 @@ class SceneRenderer:
 
         """
         batches = []
+        normal_batches = []
         ranges = {}
         components = []
         start = 0
@@ -176,9 +180,16 @@ class SceneRenderer:
             if len(rows):
                 batches.append(rows)
                 ranges[obj.guid] = range(start, start + len(rows))
+                if drawing.normals is not None:
+                    normal_batches.append((ranges[obj.guid], drawing.normals))
                 start += len(rows)
         vertices = np.concatenate(batches) if batches else np.empty((0, 6), dtype=np.float32)
-        return SceneDrawing(vertices, ranges, tuple(components))
+        normals = None
+        if normal_batches:
+            normals = np.zeros((len(vertices), 3), dtype=np.float32)
+            for span, batch in normal_batches:
+                normals[span.start : span.stop] = batch
+        return SceneDrawing(vertices, ranges, tuple(components), normals)
 
     def draw_object(self, obj: SceneObject) -> ObjectDrawing:
         """Prepare and validate the drawing for one scene occurrence.
@@ -207,4 +218,9 @@ class SceneRenderer:
             raise TypeError(f"Renderer for {obj.name!r} must return float32 triangle data.")
         if rows.shape != (len(rows), 6) or len(rows) % 3:
             raise ValueError(f"Renderer for {obj.name!r} must return complete triangles with XYZ and RGB.")
+        if drawing.normals is not None:
+            if drawing.normals.dtype != np.float32:
+                raise TypeError(f"Renderer for {obj.name!r} must return float32 normals.")
+            if drawing.normals.shape != (len(rows), 3):
+                raise ValueError(f"Renderer for {obj.name!r} must return one XYZ normal per face row.")
         return drawing

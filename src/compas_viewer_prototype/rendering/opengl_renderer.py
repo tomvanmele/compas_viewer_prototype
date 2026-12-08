@@ -70,6 +70,7 @@ class OpenGLRenderer:
         self._edge_opacity = GL.glGetUniformLocation(self._edge_program, "opacity")
         self._array = int(GL.glGenVertexArrays(1))
         self._buffer = int(GL.glGenBuffers(1))
+        self._normal_buffer = int(GL.glGenBuffers(1))
         self._overlay_array = int(GL.glGenVertexArrays(1))
         self._overlay_buffer = int(GL.glGenBuffers(1))
         self._indices = int(GL.glGenBuffers(1))
@@ -93,6 +94,9 @@ class OpenGLRenderer:
             for location, offset in ((0, 0), (1, stride // 2)):
                 GL.glEnableVertexAttribArray(location)
                 GL.glVertexAttribPointer(location, 3, GL.GL_FLOAT, GL.GL_FALSE, stride, c_void_p(offset))
+        GL.glBindVertexArray(self._array)
+        GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self._normal_buffer)
+        GL.glVertexAttribPointer(2, 3, GL.GL_FLOAT, GL.GL_FALSE, 0, c_void_p(0))
         GL.glBindVertexArray(0)
         GL.glEnable(GL.GL_DEPTH_TEST)
         GL.glEnable(GL.GL_MULTISAMPLE)
@@ -105,6 +109,7 @@ class OpenGLRenderer:
         components: tuple[ComponentDrawing, ...] = (),
         *,
         ranges: Mapping[UUID, range] | None = None,
+        normals: NDArray[np.float32] | None = None,
     ) -> None:
         """Replace the mesh and viewport guide data.
 
@@ -118,6 +123,8 @@ class OpenGLRenderer:
             The batches of styled point and line geometry.
         ranges
             Face row ranges keyed by the owning occurrence.
+        normals
+            Optional world-space normals aligned with the scene triangle rows.
 
         Examples
         --------
@@ -153,6 +160,16 @@ class OpenGLRenderer:
         vertices = np.concatenate(rows)
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self._buffer)
         GL.glBufferData(GL.GL_ARRAY_BUFFER, vertices.nbytes, vertices, GL.GL_STATIC_DRAW)
+        GL.glBindVertexArray(self._array)
+        if normals is None:
+            GL.glDisableVertexAttribArray(2)
+        else:
+            normal_rows = np.zeros((len(vertices), 3), dtype=np.float32)
+            normal_rows[: self._count] = normals
+            GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self._normal_buffer)
+            GL.glBufferData(GL.GL_ARRAY_BUFFER, normal_rows.nbytes, normal_rows, GL.GL_STATIC_DRAW)
+            GL.glEnableVertexAttribArray(2)
+        GL.glBindVertexArray(0)
 
     def draw(
         self,
@@ -579,7 +596,7 @@ class OpenGLRenderer:
         >>> renderer.close()  # doctest: +SKIP
 
         """
-        GL.glDeleteBuffers(3, [self._buffer, self._indices, self._overlay_buffer])
+        GL.glDeleteBuffers(4, [self._buffer, self._indices, self._overlay_buffer, self._normal_buffer])
         GL.glDeleteVertexArrays(2, [self._array, self._overlay_array])
         GL.glDeleteProgram(self._program)
         GL.glDeleteProgram(self._edge_program)

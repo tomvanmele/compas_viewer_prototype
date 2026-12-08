@@ -12,18 +12,24 @@ from compas.geometry import Arc
 from compas.geometry import Bezier
 from compas.geometry import Box
 from compas.geometry import Circle
+from compas.geometry import ConicalSurface
+from compas.geometry import CylindricalSurface
 from compas.geometry import Ellipse
 from compas.geometry import Frame
 from compas.geometry import Hyperbola
 from compas.geometry import Line
 from compas.geometry import LineCurve
 from compas.geometry import NurbsCurve
+from compas.geometry import NurbsSurface
 from compas.geometry import Parabola
+from compas.geometry import PlanarSurface
 from compas.geometry import Plane
 from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import PolygonalSurface
 from compas.geometry import Polyline
+from compas.geometry import SphericalSurface
+from compas.geometry import ToroidalSurface
 from compas.geometry import Translation
 from compas.geometry import Vector
 from compas.scene import CurveObject
@@ -285,6 +291,110 @@ def test_unsupported_visible_objects_report_the_scene_object_type():
 
     target.show = False
     assert SceneRenderer().draw(scene).vertices.shape == (0, 6)
+
+
+def test_parametric_surface_fill_boundary_and_grid_are_independent_and_pickable():
+    scene = Scene()
+    patch = PlanarSurface(1, 1, frame=Frame([-0.6, -0.7, 0]))
+    parent = scene.add_group("Surfaces", transformation=Translation.from_vector([0.1, 0.2, 0]))
+    target = scene.add(
+        patch,
+        parent=parent,
+        u_resolution=2,
+        v_resolution=3,
+        color=Color.red(),
+        boundary_color=Color.blue(),
+        boundary_width=2,
+        isocurve_color=Color.green(),
+        isocurve_width=3,
+        show_isocurves=True,
+    )
+    renderer = SceneRenderer()
+    drawing = renderer.draw(scene)
+    assert target.surface is patch
+    assert drawing.vertices.shape == (36, 6)
+    np.testing.assert_allclose(drawing.normals, [[0, 0, 1]] * 36)
+    boundary, grid = drawing.components
+    assert boundary.primitive is Primitive.LINES and boundary.size == 2 and boundary.rows.shape == (20, 6)
+    assert grid.primitive is Primitive.LINES and grid.size == 3 and grid.rows.shape == (14, 6)
+    np.testing.assert_array_equal(boundary.rows[:, 3:], [Color.blue().rgb] * 20)
+    np.testing.assert_array_equal(grid.rows[:, 3:], [Color.green().rgb] * 14)
+    for component in (boundary, grid):
+        segments = component.rows[:, :3].reshape(-1, 2, 3)
+        assert np.all(np.count_nonzero(segments[:, 1] - segments[:, 0], axis=1) == 1)
+
+    matrix = np.eye(4, dtype=np.float32)
+    assert drawing.pick(matrix, 75, 100, 200, 200) == target.guid
+    target.show_fill = False
+    assert renderer.draw(scene).pick(matrix, 75, 100, 200, 200) is None
+    assert renderer.draw(scene).normals is None
+    target.show_boundary = False
+    assert renderer.draw(scene).pick(matrix, 50, 100, 200, 200) is None
+    assert renderer.draw(scene).pick(matrix, 100, 100, 200, 200) == target.guid
+
+    target.show_fill = True
+    target.show_isocurves = False
+    assert not renderer.draw(scene).components
+    wireframe = renderer.draw(scene, wireframe=True)
+    (outline,) = wireframe.components
+    assert not wireframe.vertices.size
+    assert wireframe.normals is None
+    np.testing.assert_array_equal(outline.rows, boundary.rows)
+    assert wireframe.pick(matrix, 50, 100, 200, 200) == target.guid
+    assert wireframe.pick(matrix, 75, 100, 200, 200) is None
+
+
+@pytest.mark.parametrize(
+    ("surface", "boundary_segments", "isocurve_segments", "triangles"),
+    [(CylindricalSurface(1), 8, 7, 12), (ConicalSurface(1, 2), 5, 7, 9), (SphericalSurface(1), 2, 7, 6), (ToroidalSurface(2, 1), 6, 12, 18)],
+)
+def test_coarse_periodic_surfaces_draw_each_seam_once_in_the_boundary_channel(surface, boundary_segments, isocurve_segments, triangles):
+    scene = Scene()
+    target = scene.add(surface, u_resolution=1, v_resolution=1, boundary_color=Color.blue(), isocurve_color=Color.green(), show_isocurves=True)
+    renderer = SceneRenderer()
+    drawing = renderer.draw(scene)
+    assert drawing.vertices.shape == (triangles * 3, 6)
+    np.testing.assert_allclose(np.linalg.norm(drawing.normals, axis=1), 1)
+    boundary, isocurves = drawing.components
+    assert len(boundary.rows) == 2 * boundary_segments
+    assert len(isocurves.rows) == 2 * isocurve_segments
+    np.testing.assert_array_equal(boundary.rows[:, 3:], [Color.blue().rgb] * len(boundary.rows))
+    np.testing.assert_array_equal(isocurves.rows[:, 3:], [Color.green().rgb] * len(isocurves.rows))
+    segments = np.concatenate((boundary.rows[:, :3], isocurves.rows[:, :3])).reshape(-1, 6)
+    assert len(np.unique(segments.round(6), axis=0)) == len(segments)
+
+    target.show_boundary = False
+    (interior,) = renderer.draw(scene).components
+    np.testing.assert_array_equal(interior.rows, isocurves.rows)
+    outline, _ = renderer.draw(scene, wireframe=True).components
+    np.testing.assert_array_equal(outline.rows, boundary.rows)
+    target.show_fill = False
+    (interior,) = renderer.draw(scene, wireframe=True).components
+    np.testing.assert_array_equal(interior.rows, isocurves.rows)
+
+
+def test_nurbs_surface_uses_its_rational_geometry_and_native_parameter_domains():
+    pytest.importorskip("compas_occ")
+    pytest.importorskip("OCC.Core.Geom")
+    patch = NurbsSurface.from_parameters(
+        [[[0, 0, 0], [1, 0, 0]], [[0, 1, 0], [1, 1, 1]]],
+        [[1, 0.7], [1, 1]],
+        [3, 8],
+        [2, 4],
+        [2, 2],
+        [2, 2],
+        1,
+        1,
+    )
+    scene = Scene()
+    target = scene.add(patch, u_resolution=4, v_resolution=2, show_isocurves=True)
+    drawing = SceneRenderer().draw(scene)
+    assert (patch.domain_u, patch.domain_v) == ((3.0, 8.0), (2.0, 4.0))
+    assert target.surface is patch
+    assert drawing.vertices.shape == (48, 6)
+    expected = patch.point_at(5.5, 3)
+    assert any(np.allclose(corner, list(expected)) for corner in drawing.vertices[:, :3])
+    assert [len(batch.rows) for batch in drawing.components] == [24, 20]
 
 
 @pytest.mark.parametrize("curve_type", [Bezier, LineCurve, NurbsCurve])
